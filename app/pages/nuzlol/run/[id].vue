@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from '#app'
 import { useGameOnLol } from '~/composables/useGameOnLol'
-import { useNuzlolBridge } from '~/composables/useNuzlolBridge'
 import { useNuzlolVoice } from '~/composables/useNuzlolVoice'
 import { useAuthStore } from '~/stores/auth'
 import { useNuzlolStore } from '~/stores/nuzlol'
@@ -23,9 +22,10 @@ import NuzlolUnlock from '~/components/nuzlol/NuzlolUnlock.vue'
 import NuzlolWheel from '~/components/nuzlol/NuzlolWheel.vue'
 
 /**
- * A run. Read after mount, since what the viewer may do (`canEdit`) depends on the session. The
- * owner's page also drives the local bridge: a game that ends asks the API to sync at once, which
- * the background job would otherwise do within a few minutes.
+ * A run. Read after mount, since what the viewer may do (`canEdit`) depends on the session. New
+ * games arrive through the API's background job (every few minutes) or a manual sync; reading the
+ * League client from the page is still to be done (see "NuzLoL and the League client" in the
+ * instructions).
  */
 const route = useRoute()
 const api = useGameOnLol()
@@ -54,7 +54,6 @@ const run = computed(() => dto.value?.run ?? null)
 const live = computed(() => run.value?.status === 'active' || run.value?.status === 'paused')
 // Rules are an admin setting: the API refuses the action to anyone else.
 const rulesEditable = computed(() => !!dto.value?.canEdit && live.value && auth.isAdmin)
-const bridgeEnabled = computed(() => !!dto.value?.canEdit && (live.value || run.value?.status === 'starter'))
 
 const load = async (quiet = false) => {
   if (!quiet) loading.value = true
@@ -118,8 +117,6 @@ const sync = async (refresh: boolean) => {
     syncing.value = false
   }
 }
-
-const bridge = useNuzlolBridge(bridgeEnabled, () => { void sync(true) })
 
 onMounted(async () => {
   now.value = Date.now()
@@ -299,20 +296,6 @@ useSeoMeta({
 
           <p class="m-0 flex flex-wrap items-center gap-2">
             <span v-if="syncedAgo" class="nz-chip rounded-full border-nz-green/45 bg-nz-green/8 px-2.5 py-[5px] text-nz-green">Synchro {{ syncedAgo }}</span>
-            <span
-              v-if="dto.canEdit"
-              class="nz-chip rounded-full px-2.5 py-[5px]"
-              :class="!bridge.available.value
-                ? 'border-nz-line-2 text-nz-muted'
-                : bridge.status.value?.client !== 'connected'
-                  ? 'border-nz-amber/45 text-nz-amber'
-                  : 'border-nz-green/45 bg-nz-green/8 text-nz-green'"
-            >
-              Pont local :
-              <template v-if="!bridge.available.value">non lancé</template>
-              <template v-else-if="bridge.status.value?.client !== 'connected'">client LoL fermé</template>
-              <template v-else>connecté{{ bridge.status.value?.summoner?.riotId ? ` (${bridge.status.value.summoner.riotId})` : '' }}</template>
-            </span>
             <span v-if="dto.syncMessage" class="text-[12.5px] text-nz-muted">{{ nuzlolPlainText(dto.syncMessage) }}</span>
           </p>
         </div>
@@ -347,7 +330,7 @@ useSeoMeta({
             </ul>
           </nav>
 
-          <NuzlolAdventure v-if="tab === 'adventure'" :dto="dto" :live="bridge.live.value" @open="openUid = $event" @tab="setTab" />
+          <NuzlolAdventure v-if="tab === 'adventure'" :dto="dto" @open="openUid = $event" @tab="setTab" />
 
           <NuzlolTeam v-else-if="tab === 'team'" :dto="dto" :busy="busy" @open="openUid = $event" @act="act" />
 

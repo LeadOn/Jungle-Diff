@@ -342,12 +342,18 @@ export class GameOnClient extends BaseApiService {
     return this.get<LoLNuzlolMeDto>('/lol/nuzlol/me', GameOnClient.opts(signal))
   }
 
-  /** Stores the skins the League client says the player owns (read by the local bridge). */
+  /**
+   * Stores the skins the League client says the player owns. Nothing calls it yet: it waits for the
+   * League client reader, still to be built (see "NuzLoL and the League client" in the instructions).
+   */
   public setNuzlolOwnedSkins(request: LoLNuzlolOwnedSkinsRequest, signal?: AbortSignal) {
     return this.post<LoLNuzlolMeDto>('/lol/nuzlol/me/skins', request, GameOnClient.opts(signal))
   }
 
-  /** What the game in progress means for the run: whether it counts, and the drops already earned. */
+  /**
+   * What the game in progress means for the run: whether it counts, and the drops already earned.
+   * Nothing calls it yet, for the same reason as `setNuzlolOwnedSkins`.
+   */
   public getNuzlolLiveStatus(request: LoLNuzlolLiveRequestDto, signal?: AbortSignal) {
     return this.post<LoLNuzlolLiveStatusDto>('/lol/nuzlol/me/live', request, GameOnClient.opts(signal))
   }
@@ -376,8 +382,8 @@ export class GameOnClient extends BaseApiService {
   }
 
   /**
-   * Applies the games the run has not seen yet. `refresh` asks Riot first: sent when the local
-   * bridge saw a game end, or on a manual click.
+   * Applies the games the run has not seen yet. `refresh` asks Riot first: sent on a manual
+   * click.
    */
   public syncNuzlolRun(runId: number, refresh = false, signal?: AbortSignal) {
     const query = refresh ? '?refresh=true' : ''

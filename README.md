@@ -5,7 +5,7 @@ OIDC authentication.
 
 ## 🚀 Technology Stack
 
-- **Framework:** Nuxt 4.6.2 (SSR enabled, `app/` structure, Nitro server routes under `server/`)
+- **Framework:** Nuxt 4.7.1 (SSR enabled, `app/` structure, Nitro server routes under `server/`)
 - **Language:** TypeScript (strict mode, no `any`)
 - **Styling:** Tailwind CSS v4 with a custom CSS-variable design system
 - **State:** Pinia (setup stores)
@@ -213,16 +213,19 @@ leaderboard ranks each player's best run by games survived, then average elo.
   no voice on a drop.
 - **Nicknames**: given when the champion arrives — in the starter or wheel reveal, or in the
   "Débloqué" popup of a drop or an egg (now or never) — and again only when it evolves.
-- **Local bridge** (`tools/nuzlol-bridge/`, see its README): a zero-dependency Node script a player
-  starts on their PC so the page can read the League client — a game that ends is synced at once,
-  owned skins are used for captures, kills in progress are announced as drops. It only reads, listens
-  on `127.0.0.1:47821`, checks `Origin` and `Host`, and the page relays what it reads through the
-  usual proxy. NuzLoL works without it.
+- **Reading the League client — to do.** The goal: a signed-in player's browser reads their own
+  League client, so a game that ends is synced at once, owned skins are used for captures and
+  evolutions, and kills in progress are announced as drops. Not built yet: games arrive through the
+  API's background job (every 3 min) or "Synchroniser", and every champion wears its base skin. The
+  API routes are ready (`POST lol/nuzlol/me/skins`, `POST lol/nuzlol/me/live`). A first attempt, a
+  Node script run on the player's PC, was removed on 2026-12-07 — the target is the browser, not an
+  external script. The client's own API (random port, rotating password, Riot-signed certificate,
+  CORS pinned to its own origin) cannot be called from a page, so the design is still open; see
+  "NuzLoL and the League client: TO DO" in `CLAUDE.md`.
 - **Status**: front and API written on 2026-12-07; lint, types and build pass. The run page has been
   rendered against a run built by the real engine (mock upstream): every tab, the champion sheets,
   the egg dialog and the unlock popup. Not yet exercised end
-  to end against a deployed API with the migration `Added_Nuzlol` applied, nor with the bridge
-  against a running League client.
+  to end against a deployed API with the migration `Added_Nuzlol` applied.
 
 ## 🛠️ Admin space
 
@@ -264,9 +267,8 @@ Each action prints the API route it calls. A few API behaviours shape the screen
 
 - Nonce-based Content Security Policy: `script-src 'self' 'nonce-…'`, `frame-ancestors 'none'`,
   `object-src 'none'`, `base-uri`/`form-action` locked to `'self'`, and `connect-src` restricted to
-  our own origin plus the Riot CDNs — so an injected script has nowhere to send stolen data. The one
-  exception is NuzLoL's local bridge on `http://127.0.0.1:47821`, a read-only server on the player's
-  own machine; `media-src` allows CommunityDragon for the champion voices.
+  our own origin plus the Riot CDNs — so an injected script has nowhere to send stolen data.
+  `media-src` allows CommunityDragon for the NuzLoL champion voices.
 - `X-Content-Type-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`,
   and HSTS when served over TLS.
 - Route params are encoded before reaching the API, and the proxy rejects path traversal outright.

@@ -2,17 +2,16 @@
 import { computed } from 'vue'
 import { formatClock, formatDayMonth } from '~/utils/date'
 import { nuzlolPlainText, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
-import type { LoLNuzlolLiveStatusDto, LoLNuzlolRunDto } from '~/lib/types'
+import type { LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolMountain from './NuzlolMountain.vue'
 import NuzlolPortrait from './NuzlolPortrait.vue'
 
 /**
- * The run at a glance: the mountain, what the next game is worth, the team, the game in progress
- * when the local bridge reads one, and the last lines of the journal.
+ * The run at a glance: the mountain, what the next game is worth, the team and the last lines of
+ * the journal.
  */
 const props = defineProps<{
   dto: LoLNuzlolRunDto
-  live: LoLNuzlolLiveStatusDto | null
 }>()
 
 const emit = defineEmits<{
@@ -26,7 +25,6 @@ const team = computed(() => nuzlolTeam(run.value))
 const placement = computed(() => run.value.validGames < run.value.rules.placementGames)
 const pendingWheels = computed(() => run.value.wheels.filter(w => w.status === 'ready' || w.status === 'spun').length)
 const roundProgress = computed(() => Math.max(0, Math.min(100, (run.value.rounds.progress / Math.max(1, run.value.rules.roundEveryLP)) * 100)))
-const liveDrops = computed(() => (props.live?.drops ?? []).map(d => d.name).join(', '))
 const nextEvent = computed(() => (run.value.rounds.pending > 0 ? null : run.value.nextEvent))
 const capricious = computed(() => team.value.filter(c => props.dto.championStatus[c.uid]?.resting && c.whim))
 const recent = computed(() => [...run.value.journal].reverse().slice(0, 8))
@@ -44,25 +42,6 @@ const kpis = computed(() => [
 <template>
   <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
     <div class="flex min-w-0 flex-col gap-5">
-      <section
-        v-if="live"
-        aria-live="polite"
-        class="flex flex-wrap items-center gap-3.5 px-4 py-3"
-        :class="live.counts ? 'nz-panel-red' : 'nz-panel'"
-      >
-        <span class="nz-ping nz-ping-red" aria-hidden="true" />
-        <b class="nz-cond text-[15px] tracking-[0.08em] uppercase">En partie</b>
-        <span class="min-w-0 flex-1 text-[13.5px] text-nz-text-2">
-          <template v-if="!live.counts">Cette game ne compte pas pour la run{{ live.reason ? ` : ${nuzlolPlainText(live.reason)}` : '' }}.</template>
-          <template v-else>
-            Game {{ live.capture ? 'de capture' : 'de la run' }} en cours.
-            <template v-if="live.event && live.event.kind !== 'capture'"> {{ live.event.label }}{{ live.event.gold ? ` (+${live.event.gold} or)` : '' }}.</template>
-            <template v-if="live.whim"> Caprice : build {{ live.whim }} imposé.</template>
-            <template v-if="liveDrops"> Drops : {{ liveDrops }}.</template>
-          </template>
-        </span>
-      </section>
-
       <button
         v-if="pendingWheels"
         type="button"

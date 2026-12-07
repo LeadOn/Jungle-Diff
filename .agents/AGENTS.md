@@ -18,7 +18,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
 
 ## Technology Stack
 
-- Nuxt 4.6.2, SSR enabled, `app/` directory structure, Nitro server routes under `server/`
+- Nuxt 4.7.1, SSR enabled, `app/` directory structure, Nitro server routes under `server/`
 - Vue Composition API, `<script setup>` only
 - TypeScript strict; `any` is a lint error
 - Tailwind CSS v4 driven by a custom CSS-variable design system
@@ -168,7 +168,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
   - **Something happens every game.** `run.nextEvent` is what the next valid game is worth, planned by
     the API: the capture game when a round is open, else a rare double XP game
     (`rules.doubleXpChance`, 8 %) or an objective paid in shop gold (win with N kills, the dragon soul,
-    a Baron, deathless…). Aventure's "Prochaine game" shows it, the live strip repeats it, and each
+    a Baron, deathless…). Aventure's "Prochaine game" shows it, and each
     game keeps its `event` (`done` once played). A win is one level, +1 in double XP, +1 for the MVP —
     the bonuses add up, they do not multiply: 3 levels at most (`game.xp`). Rounds open every 70 LP.
   - **Caprice, not rest.** A champion whose affinity reaches `rules.obedienceLimit` draws a `whim`
@@ -179,15 +179,15 @@ public sign-up — authentication exists so a crew member can edit their own pro
     evolves (action `evolve` with a `skin` among `dto.ownedSkins`, or 0): a second life, and its next
     death sends it back to level 1 as it was before (`preEvolution`, `game.devolved`).
   - **A kill drop wears the skin of the champion killed** when the player owns it, the base skin
-    otherwise. The bridge sends each enemy's `skinNum` with the live game; the API keeps it until the
-    game is applied.
+    otherwise. The enemy's `skinNum` comes from the League client (`POST me/live`), which the front
+    does not read yet (see "NuzLoL and the League client"): until then every drop wears the base skin.
   - **Team changes.** One is earned every `rules.teamChangeEvery` valid games (10), won or lost — no
     longer every 5 wins. A run created before keeps the value its rules were saved with.
   - **A build is fixed before the first game, always.** A champion arrives with the API's memorised
     OP.GG build (`kit.from` `snapshot`, shipped with the API for every champion) or, failing that, its
     archetype alone (`archetype`, items filled in by games); OP.GG replaces it while the champion has
-    not played. A game played with a champion whose build is not fixed does not count, and the live
-    strip says so beforehand. No position is ever imposed: the front never shows the kit's role.
+    not played. A game played with a champion whose build is not fixed does not count (the API's
+    `POST me/live` can say so during the game, once the League client is read). No position is ever imposed: the front never shows the kit's role.
   - **The build check is lenient.** Item order never matters; a part of the build, a component or an
     upgrade respects it; once every build item is there, extra items from a long game do not count; a
     support item is ignored (short game, ended up support) unless the player has six finished items.
@@ -204,11 +204,10 @@ public sign-up — authentication exists so a crew member can edit their own pro
     which ends the chance. Afterwards only an evolved champion (`preEvolution`) can be renamed, from
     its sheet. The API closes arrival chances left open by earlier builds (`RepairNicknames`).
   - **Shop**: the Rappel costs 2000, the Lien d’amitié (`bond`, 350) gives +3 affinity without reaching
-    the whim. Shiny odds are 1/1000. A game of another queue never counts; the bridge sends the
-    queue (`queueId`) so the live strip says so during the game.
+    the whim. Shiny odds are 1/1000. A game of another queue never counts.
   - **Voices, and one chime.** A starter reveal, a capture and the sheet play the champion's pick line
     from CommunityDragon (`champion-choose-vo`, French first). The one sound effect is the unlock
-    chime, asked for by the players: a champion joining the run (a kill drop, live or synced, or a
+    chime, asked for by the players: a champion joining the run (a kill drop or a
     hatched egg — toasts of kind `drop`) is not a toast but `NuzlolUnlock`, a queued popup with a
     short arpeggio synthesized by Web Audio (`useNuzlolVoice().chime`: nothing downloaded, no CSP
     entry), under half a second. No voice on a drop, and no other bleep. The toggle ("Son activé / coupé") mutes both and is remembered in
@@ -217,13 +216,37 @@ public sign-up — authentication exists so a crew member can edit their own pro
     item names (Gangplank's upgrades: `<rarityLegendary>…<br>…`). The API now strips it from its
     catalogue, but journals written before keep it: journal lines, notes, toasts, the sync message and
     item names go through the helper.
-  - **The local bridge** (`tools/nuzlol-bridge/`, zero-dependency Node, `start.bat`) is the only way a
-    web page can read the League client (random port, lockfile password, self-signed certificate).
-    It reads only and listens on `127.0.0.1:47821` (`NUZLOL_BRIDGE_ORIGIN` in
-    `shared/utils/nuzlol-bridge.ts`). `useNuzlolBridge`, on the owner's run page only, relays it to the
-    API through the proxy: a game that ends → sync with a Riot refresh; owned skins →
-    `POST me/skins`; the game in progress → `POST me/live`, whose drops are toasted as they fall.
-    Without the bridge everything still works, minus the skins and the immediacy.
+  - **NuzLoL and the League client: TO DO.** The goal is for a signed-in player's browser to read
+    their own League client, so the run reacts to the game as it happens. Nothing does it today:
+    games arrive through the API's background job (every 3 min) or "Synchroniser", the owned skins
+    are unknown (`dto.ownedSkins` stays empty, evolutions and drops wear the base skin), and there is
+    no live status. The API side already exists and waits for a caller: `POST me/skins`
+    (`setNuzlolOwnedSkins`), `POST me/live` (`getNuzlolLiveStatus`: whether the game counts, its
+    event, the whim, the drops so far), and `POST runs/{id}/sync?refresh=true` for a game that just
+    ended. A first attempt — a Node script on the player's PC (`tools/nuzlol-bridge/`) polled by the
+    run page on `127.0.0.1:47821` — was removed (2026-12-07): the target is the browser, not an
+    external script. What a design has to get around:
+    - **The client API (LCU) cannot be reached from a page.** Its port is random and its password
+      changes at every launch (both in the `lockfile` and the `LeagueClientUx` command line, neither
+      readable by a page), its certificate is signed by Riot's own root, which browsers do not trust,
+      and its CORS is closed: Riot's local servers (`RiotRemoting`) answer
+      `access-control-allow-origin: http://127.0.0.1:<own port>` whatever the `Origin` (checked on the
+      Riot Client, 2026-12-07). Only the LCU knows the owned skins, the game id and the queue.
+    - **The Live Client Data API** (`https://127.0.0.1:2999/liveclientdata/allgamedata`, in game only,
+      no password) has the same certificate problem and its CORS is unverified; it gives champions,
+      enemy `skinID` and kill events, but no game id, no queue and no owned skins.
+    - **Part of it needs no client at all.** `GET /lol/live` (server-side, Riot spectator) already
+      knows `gameId`, `championId`, `queueId` and `teamId`: enough for "this game counts / does not"
+      and to notice a game's end. Only the live kills, the enemies' skins and the owned skins need
+      the client.
+    - **Chrome asks the player for "local network access"** before a public site may call the
+      loopback (the former `Access-Control-Allow-Private-Network` preflight is superseded), and
+      Firefox and Safari may refuse outright. Never poll the loopback before the player has opted in,
+      or every run owner gets the prompt.
+    - **What the client says is the player's word.** Anything relayed from the browser can be forged
+      through the proxy: the API must recompute drops from match-v5 when the game is applied, and
+      check that a skins `puuid` belongs to one of the player's accounts.
+    Any loopback origin added to `connect-src` must be scoped and documented under Authentication.
 - `/healthz` — liveness probe, not a user-facing page.
 
 ## Directory Layout
@@ -233,8 +256,6 @@ public sign-up — authentication exists so a crew member can edit their own pro
 - `app/components/home/`, `app/components/lol/`, `app/components/lol/game/` — business components.
 - `app/components/admin/` — the admin space's components, all prefixed `Admin`.
 - `app/components/nuzlol/` — NuzLoL's components, all prefixed `Nuzlol`.
-- `tools/nuzlol-bridge/` — the NuzLoL local bridge, run by a player on their own PC; not part of the
-  build or the image.
 - `app/composables/` — reusable logic and API client injection.
 - `app/stores/` — Pinia setup stores.
 - `app/lib/api/` — typed HTTP clients built on `BaseApiService`.
@@ -299,11 +320,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
 - All data calls go to `/api/gameon/...`; the proxy attaches the bearer. Never call the GameOn API
   directly from the browser — the only exception is anonymous `<img src>` URLs built from
   `config.public.gameOnApiUrl`.
-- The CSP (`server/utils/csp.ts`) keeps `connect-src` to our origin and the Riot CDNs, with one
-  deliberate exception: the NuzLoL local bridge (`http://127.0.0.1:47821`), which runs on the
-  player's own machine and only answers reads. `media-src` allows CommunityDragon for the champion
-  voices. The bridge refuses any origin outside its list (`NUZLOL_ORIGINS`) and any `Host` other than
-  the loopback (DNS rebinding), and never sees a JungleDiff cookie or token.
+- The CSP (`server/utils/csp.ts`) keeps `connect-src` to our origin and the Riot CDNs. `media-src`
+  allows CommunityDragon for the NuzLoL champion voices.
 - `ALLOWED_PREFIXES` in the proxy bounds what the front end may reach. Widen it deliberately.
   `DELETE` is allowlisted by exact path shape on top (`DELETE_PATHS`, today only
   `lol/summoner/smurfs/{id}`); any other `DELETE` is a `405`.
@@ -541,12 +559,6 @@ Each of these is easy to reintroduce and hard to diagnose.
   generic sentence instead.
 - **Undo only covers deterministic steps.** The API drops the undo point on a wheel spin, a purchase
   or an item use, or undoing would re-roll them. `canUndo` says when it is offered.
-- **The bridge's first `lastEnded` is a baseline, not an event.** A game that ended before the page
-  opened is the background job's; only a later change triggers a sync, or every page load would ask
-  Riot for a refresh.
-- **Skins are sent once per reading.** The bridge moves `skins.readAt` only when the owned list
-  changes, and the page remembers the last one sent in `sessionStorage`; resending on every poll
-  would rewrite every live run's skins.
 - **rAImmus' `noteSur10` is not the header's rating.** The header shows
   `LoLGameParticipantStat.Rating`, computed and reproducible; the coach's is editorial and can
   diverge by several points on the same game. Render it explicitly as rAImmus' opinion, or not at all.
@@ -758,10 +770,9 @@ Each of these is easy to reintroduce and hard to diagnose.
   without a count. There is no per-player "all queues over 7 days" figure upstream.
 - **No CI pipeline.** Delivery is manual by choice; lint, types, audit, build and the e2e suite only
   run when someone runs them. Nothing verifies the Docker image builds or boots.
-- **NuzLoL's bridge is opt-in and per player.** It is a script each player starts on their own PC;
-  nothing installs or updates it. Its default origin list assumes `https://junglediff.fr` — set
-  `NUZLOL_ORIGINS` if the site is served elsewhere. Firefox and Safari may block a public page from
-  calling the loopback; the page then simply reports "non lancé".
+- **NuzLoL does not read the League client yet.** No live status, no owned skins, no sync the
+  moment a game ends: see "NuzLoL and the League client: TO DO" under Features for what exists on
+  the API side and what a browser-based reader has to get around.
 - **NuzLoL's run lock is in-process.** The API serialises actions on a run with an in-memory lock,
   which holds only while the API runs as a single instance.
 - **No error tracking.** Failures are reported through `console.error` only, which in production goes
@@ -800,3 +811,9 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 `typescript` is pinned to `^6.0.3` on purpose: `typescript-eslint` (via `@nuxt/eslint-config`) still
 declares `typescript >=4.8.4 <6.1.0` and crashes under the v7 "Corsa" line. Re-check that peer range
 before bumping.
+
+`overrides` in `package.json` force two transitive dependencies past advisories their parents' ranges
+cannot reach (2026-12-07, version 1.10.0): `tar` `^8.1.5` under `@mapbox/node-pre-gyp` (which asks for
+`^7`; Nitro's file tracer only uses its binary lookup, never `tar`) and `minimatch` `^11.0.11` under
+`readdir-glob`. Both are build-time only. Drop each one as soon as its parent allows the fixed range,
+and rerun `npm audit` and `npm run build` after touching them.

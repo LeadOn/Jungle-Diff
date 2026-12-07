@@ -237,7 +237,7 @@ const rename = () => {
               </button>
             </li>
           </ul>
-          <p v-if="evolveSkins.length === 1" class="m-0 text-[12.5px] text-nz-muted">Aucun skin de lui lu dans ta collection : lance le pont NuzLoL pour la lire.</p>
+          <p v-if="evolveSkins.length === 1" class="m-0 text-[12.5px] text-nz-muted">Aucun skin de lui connu dans ta collection : il évoluera avec son skin de base.</p>
           <button type="button" class="nz-btn nz-btn-sm w-fit" :disabled="busy" :aria-busy="busy || undefined" @click="act('evolve', { skin: evolveSkin })">Faire évoluer</button>
         </section>
         <p v-else-if="c.preEvolution" class="m-0 rounded-1 border border-nz-gold/35 bg-nz-gold/8 px-3 py-2.5 text-[13px] text-nz-gold-2">

@@ -189,7 +189,6 @@ const create = async () => {
                 Tirer mes starters
               </button>
               <span v-if="me.ownedSkins != null" class="text-[12.5px] text-nz-muted">{{ me.ownedSkins }} skins lus depuis ton client LoL</span>
-              <span v-else class="text-[12.5px] text-nz-muted">Skins : lance le pont NuzLoL pour jouer avec les tiens</span>
             </div>
           </section>
 
