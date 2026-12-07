@@ -1,0 +1,207 @@
+import type {
+  LoLNuzlolChampion,
+  LoLNuzlolMode,
+  LoLNuzlolRank,
+  LoLNuzlolRunDto,
+  LoLNuzlolRunState,
+  LoLNuzlolRunStatus,
+  LoLNuzlolKit,
+  LoLNuzlolMetaChampionDto,
+  LoLNuzlolRole,
+} from '~/lib/types'
+
+/**
+ * NuzLoL helpers. The rules live on the API; what is here only labels and draws what it answers.
+ */
+
+export const NUZLOL_MODE_LABELS: Record<LoLNuzlolMode, string> = {
+  solo: 'Solo/Duo',
+  flex: 'Flex',
+  normal: 'Normale',
+}
+
+export const NUZLOL_STATUS_LABELS: Record<LoLNuzlolRunStatus, string> = {
+  starter: 'Choix du starter',
+  active: 'En cours',
+  paused: 'En pause',
+  over: 'Terminée',
+  abandoned: 'Archivée',
+}
+
+export const NUZLOL_HOW_LABELS: Record<LoLNuzlolChampion['obtainedHow'], string> = {
+  starter: 'Starter',
+  wheel: 'Capture',
+  kill: 'Drop',
+  egg: 'Œuf',
+}
+
+/** The tiers, lowest first, as the API spells them. */
+export const NUZLOL_TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'] as const
+
+const DIVISIONS = ['IV', 'III', 'II', 'I']
+const APEX_FROM = 7
+
+/** Same scale as the engine (`NuzlolRanks.AbsLp`): Iron IV 0 LP is 0, a division is 100, Master 0 LP is 2800. */
+export function nuzlolAbsLp(rank: LoLNuzlolRank | null | undefined): number | null {
+  if (!rank) return null
+  const tier = NUZLOL_TIERS.indexOf(rank.tier?.toUpperCase() as typeof NUZLOL_TIERS[number])
+  if (tier < 0) return null
+  if (tier >= APEX_FROM) return 2800 + rank.lp
+  const division = Math.max(0, DIVISIONS.indexOf((rank.division || 'IV').toUpperCase()))
+  return tier * 400 + division * 100 + rank.lp
+}
+
+/** The champion's displayed name: its nickname when it has one. */
+export function nuzlolDisplayName(champion: Pick<LoLNuzlolChampion, 'name' | 'nickname'>): string {
+  return champion.nickname ? `${champion.nickname} (${champion.name})` : champion.name
+}
+
+export function nuzlolShortName(champion: Pick<LoLNuzlolChampion, 'name' | 'nickname'>): string {
+  return champion.nickname || champion.name
+}
+
+/** Data Dragon's loading-screen art for a skin: the portrait the cards and the wheel use. */
+export function nuzlolLoadingArt(championId: string, skinNum = 0): string {
+  if (!championId) return ''
+  return `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${championId}_${skinNum}.jpg`
+}
+
+/** Data Dragon's splash art for a skin: only the run's hero and the reveals draw it. */
+export function nuzlolSplashArt(championId: string, skinNum = 0): string {
+  if (!championId) return ''
+  return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${championId}_${skinNum}.jpg`
+}
+
+/** A rune icon path from runesReforged, served unversioned by Data Dragon. */
+export function nuzlolRuneIcon(icon: string | null | undefined): string {
+  return icon ? `https://ddragon.leagueoflegends.com/cdn/img/${icon}` : ''
+}
+
+/**
+ * The champion's pick line from CommunityDragon, in French first. The handover's rule: champion
+ * voices only, no bleeps or sound effects anywhere.
+ */
+export function nuzlolVoiceUrls(championKey: string): string[] {
+  if (!championKey) return []
+  const base = 'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global'
+  return [
+    `${base}/fr_fr/v1/champion-choose-vo/${championKey}.ogg`,
+    `${base}/default/v1/champion-choose-vo/${championKey}.ogg`,
+  ]
+}
+
+export function nuzlolChampion(run: LoLNuzlolRunState, uid: string | null | undefined): LoLNuzlolChampion | undefined {
+  return uid ? run.champions.find(c => c.uid === uid) : undefined
+}
+
+export function nuzlolTeam(run: LoLNuzlolRunState): LoLNuzlolChampion[] {
+  return run.team.map(uid => nuzlolChampion(run, uid)).filter((c): c is LoLNuzlolChampion => !!c)
+}
+
+export function nuzlolPc(run: LoLNuzlolRunState): LoLNuzlolChampion[] {
+  return run.pc.map(uid => nuzlolChampion(run, uid)).filter((c): c is LoLNuzlolChampion => !!c)
+}
+
+/** The champion the run last played with, for the hero's backdrop: the starter before any game. */
+export function nuzlolHeroChampion(dto: LoLNuzlolRunDto): LoLNuzlolChampion | undefined {
+  const run = dto.run
+  const last = [...run.games].reverse().find(g => g.uid)
+  return nuzlolChampion(run, last?.uid) ?? run.champions.find(c => c.obtainedHow === 'starter') ?? run.champions[0]
+}
+
+/** How many extra item slots a level opens: one per level from 2, nine at most. */
+export function nuzlolExtraSlots(level: number): number {
+  return Math.max(0, Math.min(9, level - 1))
+}
+
+/** Where a build comes from, as a caption. An OP.GG build (`opgg`, `snapshot`) is simply the build: no caption. */
+export const NUZLOL_KIT_SOURCES: Record<string, string> = {
+  'first-game': 'Fixé par la 1re game qui respecte l’archétype',
+  game: 'Fixé par une game',
+  opgg: '',
+  snapshot: '',
+  archetype: 'Archétype imposé, objets complétés en jouant',
+  kill: 'Build exact du joueur tué',
+}
+
+const NUZLOL_DEATH_CAUSES: Record<string, string> = {
+  defeat: 'Une défaite, une vie.',
+  neglect: 'Trop longtemps délaissé dans l’équipe.',
+  pc: 'Trop longtemps au PC sans être joué.',
+}
+
+/** Why a champion left the run, in a sentence. */
+export function nuzlolDeathCause(cause: string | null | undefined): string {
+  return cause ? NUZLOL_DEATH_CAUSES[cause] ?? '' : ''
+}
+
+export function nuzlolKitSource(kit: LoLNuzlolKit | null | undefined): string {
+  if (!kit) return ''
+  const base = NUZLOL_KIT_SOURCES[kit.from] ?? kit.from
+  if (kit.from === 'kill' && kit.victim) return `${base} (${kit.victim})`
+  if (kit.from === 'game' && kit.game) return `${base} (game ${kit.game})`
+  return base
+}
+
+/**
+ * Toast kinds to the tone of their accent. Result colours only on what is won or lost; gold is the
+ * ladder's #1 and "Vous" in Canopée, so nothing here borrows it.
+ */
+export function nuzlolToastTone(kind: string): 'win' | 'loss' | 'neutral' {
+  if (kind === 'capture' || kind === 'drop' || kind === 'level' || kind === 'round') return 'win'
+  if (kind === 'death' || kind === 'warn') return 'loss'
+  return 'neutral'
+}
+
+export const NUZLOL_ROLE_LABELS: Record<LoLNuzlolRole, string> = {
+  TOP: 'Top',
+  JUNGLE: 'Jungle',
+  MID: 'Mid',
+  ADC: 'ADC',
+  SUPPORT: 'Support',
+}
+
+export function nuzlolRoleLabel(role: string | null | undefined): string {
+  return role ? NUZLOL_ROLE_LABELS[role as LoLNuzlolRole] ?? role : ''
+}
+
+/** Champions that may parent an egg right now: alive, and past their last egg's wait. */
+export function nuzlolEggParents(run: LoLNuzlolRunState): LoLNuzlolChampion[] {
+  return run.champions.filter(c => c.status === 'alive' && run.validGames >= (c.eggCooldownUntil ?? 0))
+}
+
+/** Valid games a champion still waits before parenting another egg (0 when it may). */
+export function nuzlolEggWait(run: LoLNuzlolRunState, champion: LoLNuzlolChampion): number {
+  return Math.max(0, (champion.eggCooldownUntil ?? 0) - run.validGames)
+}
+
+/**
+ * What two parents could hatch, as the API draws it: any champion not yet in the run sharing a parent's
+ * main position or region. A preview only — the API decides when the egg is laid.
+ */
+export function nuzlolEggPreview(champions: readonly LoLNuzlolMetaChampionDto[], run: LoLNuzlolRunState, parentKeys: readonly string[]) {
+  const byKey = new Map(champions.map(c => [c.key, c]))
+  const parents = parentKeys.map(k => byKey.get(k)).filter((c): c is LoLNuzlolMetaChampionDto => !!c)
+  const roles = [...new Set(parents.map(p => p.role).filter((r): r is string => !!r))]
+  const regions = [...new Set(parents.map(p => p.region).filter((r): r is string => !!r))]
+  const regionNames = [...new Set(parents.map(p => p.regionName).filter((r): r is string => !!r))]
+  const owned = new Set(run.champions.map(c => c.key))
+  const pool = champions.filter(c => !owned.has(c.key) && ((!!c.role && roles.includes(c.role)) || (!!c.region && regions.includes(c.region))))
+  return { roles, regionNames, pool }
+}
+
+/**
+ * A text from the API as plain text. Riot's data carries client markup in a few names (Gangplank's
+ * upgrades: `<rarityLegendary>…</rarityLegendary><br><subtitleLeft>…`), and journals written before the
+ * API cleaned them keep it: the part before a line break, without tags, is what reads.
+ */
+export function nuzlolPlainText(text: string): string
+export function nuzlolPlainText(text: string | null | undefined): string | null
+export function nuzlolPlainText(text: string | null | undefined): string | null {
+  if (text == null || !text.includes('<')) return text ?? null
+  return text
+    .split(/<br\s*\/?>/i)
+    .map(part => part.replace(/<[^>]*>/g, '').trim())
+    .filter(Boolean)
+    .join(' — ')
+}

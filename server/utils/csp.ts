@@ -1,3 +1,5 @@
+import { NUZLOL_BRIDGE_ORIGIN } from '#shared/utils/nuzlol-bridge'
+
 const RIOT_CDNS = ['https://ddragon.leagueoflegends.com', 'https://raw.communitydragon.org']
 
 /**
@@ -28,7 +30,11 @@ export const documentCsp = (nonce: string, gameOnApiUrl: string): string => {
     `img-src 'self' data: ${imageOrigins.join(' ')}`.trim(),
     // Data goes through the `/api/gameon` proxy, so only our own origin is needed. This is what
     // stops an injected script from posting stolen page data to an attacker-controlled host.
-    `connect-src 'self' ${RIOT_CDNS.join(' ')}`,
+    // The NuzLoL local bridge is the one exception: it runs on the player's own machine, on the
+    // loopback interface, and the page must read it to relay the League client to the API.
+    `connect-src 'self' ${RIOT_CDNS.join(' ')} ${NUZLOL_BRIDGE_ORIGIN}`,
+    // Champion voice lines (NuzLoL), served by CommunityDragon.
+    "media-src 'self' https://raw.communitydragon.org",
     "manifest-src 'self'"
   ].join('; ')
 }

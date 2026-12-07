@@ -100,6 +100,43 @@
   --d-3: 360ms; /* appearance */
   --d-glide: 620ms; /* the ladder reordering, the one orchestrated moment */
 
+  /*
+   * NuzLoL's skin: the standalone NuzLoL app's look (dark panels, red actions, gold accents),
+   * identical in both themes — like `night`, the NuzLoL space stays dark. Only `.nz-skin` and the
+   * `nz-*` utilities read these; see the "NuzLoL skin" block at the end of this file.
+   */
+  --nz-bg: oklch(0.145 0.006 270);
+  --nz-bg-2: oklch(0.17 0.009 270);
+  --nz-panel: oklch(0.195 0.012 270);
+  --nz-panel-2: oklch(0.22 0.015 270);
+  --nz-panel-deep: oklch(0.175 0.01 270);
+  --nz-deep: oklch(0.11 0.005 270); /* behind art, pills over art */
+  --nz-line: oklch(0.275 0.018 270);
+  --nz-line-2: oklch(0.33 0.022 270);
+  --nz-text: oklch(0.935 0.014 85);
+  --nz-text-2: oklch(0.84 0.014 80);
+  --nz-muted: oklch(0.68 0.016 265);
+  --nz-faint: oklch(0.5 0.018 265); /* decoration and disabled only, never body text */
+  --nz-red: oklch(0.63 0.2 23);
+  --nz-red-top: oklch(0.6 0.2 24);
+  --nz-red-bottom: oklch(0.51 0.185 25);
+  --nz-red-ink: oklch(0.79 0.11 18); /* red text on the dark panels */
+  --nz-red-deep: oklch(0.28 0.09 22);
+  --nz-gold: oklch(0.78 0.13 75);
+  --nz-gold-2: oklch(0.87 0.1 82);
+  --nz-gold-deep: oklch(0.3 0.06 75);
+  --nz-on-gold: oklch(0.2 0.03 75);
+  --nz-green: oklch(0.78 0.15 160);
+  --nz-teal: oklch(0.77 0.11 185);
+  --nz-blue: oklch(0.74 0.13 255);
+  --nz-amber: oklch(0.78 0.15 68);
+  --nz-heart: oklch(0.7 0.19 10);
+  --nz-shiny: oklch(0.91 0.06 315);
+  --nz-shiny-deep: oklch(0.3 0.08 310);
+  --nz-stone: oklch(0.38 0.012 265); /* the memorial's headstones */
+  --nz-stone-deep: oklch(0.23 0.008 265);
+  --nz-white: oklch(1 0 0);
+
   color-scheme: light;
 }
 
@@ -194,6 +231,36 @@
   --color-picked: var(--picked);
   --color-focus: var(--focus);
 
+  /* NuzLoL's skin (raw values above, the same in both themes) */
+  --color-nz-bg: var(--nz-bg);
+  --color-nz-bg-2: var(--nz-bg-2);
+  --color-nz-panel: var(--nz-panel);
+  --color-nz-panel-2: var(--nz-panel-2);
+  --color-nz-deep: var(--nz-deep);
+  --color-nz-line: var(--nz-line);
+  --color-nz-line-2: var(--nz-line-2);
+  --color-nz-text: var(--nz-text);
+  --color-nz-text-2: var(--nz-text-2);
+  --color-nz-muted: var(--nz-muted);
+  --color-nz-faint: var(--nz-faint);
+  --color-nz-red: var(--nz-red);
+  --color-nz-red-ink: var(--nz-red-ink);
+  --color-nz-red-deep: var(--nz-red-deep);
+  --color-nz-gold: var(--nz-gold);
+  --color-nz-gold-2: var(--nz-gold-2);
+  --color-nz-gold-deep: var(--nz-gold-deep);
+  --color-nz-on-gold: var(--nz-on-gold);
+  --color-nz-green: var(--nz-green);
+  --color-nz-teal: var(--nz-teal);
+  --color-nz-blue: var(--nz-blue);
+  --color-nz-amber: var(--nz-amber);
+  --color-nz-heart: var(--nz-heart);
+  --color-nz-shiny: var(--nz-shiny);
+  --color-nz-shiny-deep: var(--nz-shiny-deep);
+  --color-nz-stone: var(--nz-stone);
+  --color-nz-stone-deep: var(--nz-stone-deep);
+  --color-nz-white: var(--nz-white);
+
   /* Radii: a child is never rounder than its parent. Pills (rounded-full) are for avatars,
      number chips (LP, gap, win rate, level, position) and the live dot; text badges stay at 1. */
   --radius-1: 4px;  /* text badges (Vous, Smurf), items */
@@ -264,4 +331,234 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/*
+ * NuzLoL skin — the standalone NuzLoL app's look, inside JungleDiff.
+ *
+ * `.nz-skin` wraps the NuzLoL pages (and their teleported dialogs). It points every Canopée name at
+ * the NuzLoL palette, so a `bg-surface`, a `text-ink`, a `UiSwitch` or a `UiEmptyState` inside it
+ * draws on the dark panels without a second vocabulary; the `nz-*` utilities below add what the
+ * zip has and Canopée does not (red actions, condensed uppercase labels, holo shinies, headstones).
+ * The values are the same in both themes: the NuzLoL space stays dark, like the night band.
+ * It sits in the base layer, so a utility on the same element (a dialog's overlay) still wins.
+ */
+@layer base {
+.nz-skin {
+  --paper: var(--nz-bg);
+  --surface: var(--nz-panel);
+  --sunken: var(--nz-bg-2);
+  --raised: var(--nz-panel-2);
+  --line: var(--nz-line);
+  --line-strong: var(--nz-line-2);
+  --ink: var(--nz-text);
+  --ink-2: var(--nz-text-2);
+  --ink-3: var(--nz-muted);
+  --night: var(--nz-deep);
+  --focus: var(--nz-gold);
+
+  --color-paper: var(--nz-bg);
+  --color-surface: var(--nz-panel);
+  --color-sunken: var(--nz-bg-2);
+  --color-raised: var(--nz-panel-2);
+  --color-line: var(--nz-line);
+  --color-line-strong: var(--nz-line-2);
+  --color-ink: var(--nz-text);
+  --color-ink-2: var(--nz-text-2);
+  --color-ink-3: var(--nz-muted);
+  --color-canopy: var(--nz-gold);
+  --color-canopy-soft: color-mix(in oklch, var(--nz-gold) 16%, var(--nz-panel));
+  --color-gold: var(--nz-gold);
+  --color-gold-ink: var(--nz-gold-2);
+  --color-gold-soft: var(--nz-gold-deep);
+  --color-win: var(--nz-green);
+  --color-win-ink: var(--nz-green);
+  --color-win-soft: color-mix(in oklch, var(--nz-green) 14%, var(--nz-panel));
+  --color-loss: var(--nz-red);
+  --color-loss-ink: var(--nz-red-ink);
+  --color-loss-soft: var(--nz-red-deep);
+  --color-neutral-soft: var(--nz-panel-2);
+  --color-night: var(--nz-deep);
+  --color-night-2: var(--nz-panel);
+  --color-on-night: var(--nz-text);
+  --color-on-night-2: var(--nz-text-2);
+  --color-on-night-gold: var(--nz-gold-2);
+  --color-on-night-win: var(--nz-green);
+  --color-on-night-loss: var(--nz-red-ink);
+  --color-on-night-line: oklch(1 0 0 / 0.12);
+  --color-on-tier: var(--nz-on-gold);
+  --color-violet-ink: var(--nz-shiny);
+  --color-violet-soft: var(--nz-shiny-deep);
+  --color-focus: var(--nz-gold);
+
+  --shadow-card-value: 0 1px 2px oklch(0 0 0 / 0.35), 0 14px 30px -14px oklch(0 0 0 / 0.6);
+  --shadow-float-value: 0 0 0 1px var(--nz-line-2), 0 30px 80px -20px oklch(0 0 0 / 0.75);
+  --shadow-hair-value: 0 1px 2px oklch(0 0 0 / 0.45);
+  --overlay-value: color-mix(in oklch, var(--nz-deep) 72%, transparent);
+  --scrim-rise-value: linear-gradient(180deg, transparent 38%, color-mix(in oklch, var(--nz-deep) 92%, transparent) 100%);
+  --scrim-side-value: linear-gradient(90deg, var(--nz-bg) 0%, color-mix(in oklch, var(--nz-bg) 88%, transparent) 38%, color-mix(in oklch, var(--nz-bg) 25%, transparent) 100%);
+
+  color-scheme: dark;
+  background-color: var(--nz-bg);
+  color: var(--nz-text);
+}
+}
+
+/* The page behind a NuzLoL view: the zip's red glow in a corner and its one diagonal stroke. */
+@utility nz-stage {
+  background-color: var(--nz-bg);
+  background-image:
+    radial-gradient(1200px 600px at 85% -10%, color-mix(in oklch, var(--nz-red) 13%, transparent), transparent 60%),
+    linear-gradient(115deg, transparent 0 62%, color-mix(in oklch, var(--nz-red) 6%, transparent) 62% 62.2%, transparent 62.2%);
+}
+
+/* Type: Archivo at its narrowest stands in for the zip's Barlow Condensed. */
+@utility nz-cond { font-stretch: 62%; font-weight: 800; letter-spacing: 0.01em; line-height: 1; }
+@utility nz-huge { font-stretch: 62%; font-weight: 800; font-size: clamp(2.75rem, 1.8rem + 3.6vw, 4.5rem); line-height: 0.92; letter-spacing: 0; text-transform: uppercase; }
+@utility nz-title { font-stretch: 62%; font-weight: 800; font-size: clamp(1.9rem, 1.4rem + 1.8vw, 2.9rem); line-height: 1; letter-spacing: 0.005em; }
+@utility nz-kicker { font-stretch: 62%; font-weight: 700; font-size: 0.75rem; line-height: 1.1; letter-spacing: 0.16em; text-transform: uppercase; }
+@utility nz-label { font-stretch: 62%; font-weight: 700; font-size: 0.6875rem; line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; }
+@utility nz-num { font-stretch: 62%; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+
+/* Surfaces */
+@utility nz-panel {
+  border: 1px solid var(--nz-line);
+  border-radius: 6px;
+  background: linear-gradient(180deg, var(--nz-panel), var(--nz-panel-deep));
+}
+@utility nz-panel-gold {
+  border: 1px solid color-mix(in oklch, var(--nz-gold) 50%, transparent);
+  border-radius: 6px;
+  background: linear-gradient(90deg, color-mix(in oklch, var(--nz-gold) 14%, var(--nz-panel)), var(--nz-panel) 60%);
+}
+@utility nz-panel-red {
+  border: 1px solid color-mix(in oklch, var(--nz-red) 45%, transparent);
+  border-radius: 6px;
+  background: linear-gradient(90deg, color-mix(in oklch, var(--nz-red) 12%, var(--nz-panel)), var(--nz-panel) 60%);
+}
+/* Bottom fade of a champion card, so its caption reads over any art. */
+@utility nz-art-fade { background-image: linear-gradient(180deg, transparent 42%, color-mix(in oklch, var(--nz-deep) 94%, transparent)); }
+@utility nz-art-fade-both { background-image: linear-gradient(180deg, color-mix(in oklch, var(--nz-deep) 80%, transparent), transparent 28%, transparent 62%, color-mix(in oklch, var(--nz-deep) 92%, transparent)); }
+@utility nz-glow-gold { box-shadow: 0 0 0 1px color-mix(in oklch, var(--nz-gold) 40%, transparent), 0 0 30px color-mix(in oklch, var(--nz-gold) 28%, transparent); }
+@utility nz-glow-red { box-shadow: 0 0 0 2px var(--nz-red), 0 20px 50px color-mix(in oklch, var(--nz-red) 30%, transparent); }
+@utility nz-lift { box-shadow: 0 14px 30px oklch(0 0 0 / 0.5); }
+@utility nz-shadow { box-shadow: 0 14px 34px oklch(0 0 0 / 0.5); }
+@utility nz-shadow-lg { box-shadow: 0 30px 80px oklch(0 0 0 / 0.6); }
+@utility nz-stone-frame { box-shadow: inset 0 0 0 2px var(--nz-stone-deep), 0 24px 50px oklch(0 0 0 / 0.5); }
+
+/* Actions: red is the zip's call to action, ghost its secondary button, light its inverted one. */
+@utility nz-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--nz-btn-h, 2.5rem); padding: 0 var(--nz-btn-px, 18px); border-radius: 4px;
+  border: 1px solid var(--nz-red);
+  background: linear-gradient(180deg, var(--nz-red-top), var(--nz-red-bottom));
+  box-shadow: 0 6px 24px color-mix(in oklch, var(--nz-red) 30%, transparent);
+  color: var(--nz-white);
+  font-stretch: 62%; font-weight: 700; font-size: var(--nz-btn-fs, 0.9375rem); line-height: 1; letter-spacing: 0.1em; text-transform: uppercase;
+  white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: filter 150ms ease-out, transform 100ms ease-out;
+  &:hover:not(:disabled) { filter: brightness(1.12); }
+  &:active:not(:disabled) { transform: translateY(1px); }
+  &:disabled { cursor: not-allowed; opacity: 0.45; box-shadow: none; }
+}
+@utility nz-btn-ghost {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--nz-btn-h, 2.25rem); padding: 0 var(--nz-btn-px, 14px); border-radius: 4px;
+  border: 1px solid var(--nz-line-2);
+  background: oklch(1 0 0 / 0.02);
+  color: var(--nz-text);
+  font-stretch: 62%; font-weight: 700; font-size: var(--nz-btn-fs, 0.875rem); line-height: 1; letter-spacing: 0.08em; text-transform: uppercase;
+  white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: border-color 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out;
+  &:hover:not(:disabled) { border-color: var(--nz-gold); background: color-mix(in oklch, var(--nz-gold) 7%, transparent); }
+  &:disabled { cursor: not-allowed; opacity: 0.45; }
+}
+@utility nz-btn-light {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--nz-btn-h, 2.5rem); padding: 0 var(--nz-btn-px, 18px); border-radius: 4px;
+  border: 1px solid var(--nz-text);
+  background: var(--nz-text);
+  color: var(--nz-deep);
+  font-stretch: 62%; font-weight: 700; font-size: var(--nz-btn-fs, 0.9375rem); line-height: 1; letter-spacing: 0.1em; text-transform: uppercase;
+  white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: filter 150ms ease-out;
+  &:hover:not(:disabled) { filter: brightness(0.92); }
+  &:disabled { cursor: not-allowed; opacity: 0.45; }
+}
+/* Sizes go through variables, so they never depend on the order Tailwind emits utilities in. */
+@utility nz-btn-sm { --nz-btn-h: 1.875rem; --nz-btn-px: 11px; --nz-btn-fs: 0.8125rem; }
+@utility nz-btn-lg { --nz-btn-h: 3rem; --nz-btn-px: 30px; --nz-btn-fs: 1.0625rem; }
+@utility nz-link {
+  color: var(--nz-gold); font-weight: 600; cursor: pointer; text-decoration: none;
+  &:hover { color: var(--nz-gold-2); text-decoration: underline; }
+}
+@utility nz-input {
+  min-width: 0; height: 2.5rem; padding: 0 10px; border-radius: 4px;
+  border: 1px solid var(--nz-line-2); background: var(--nz-bg-2); color: var(--nz-text);
+  font-size: 0.875rem; outline: none;
+  &:focus-visible { border-color: var(--nz-gold); box-shadow: 0 0 0 2px color-mix(in oklch, var(--nz-gold) 18%, transparent); }
+  &:disabled { opacity: 0.6; }
+}
+
+/* Chips: an outlined tag in condensed capitals; the colour comes from `text-*` and `border-*`. */
+@utility nz-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 7px; border: 1px solid currentColor; border-radius: 3px;
+  font-stretch: 62%; font-weight: 700; font-size: 0.6875rem; line-height: 1; letter-spacing: 0.1em; text-transform: uppercase;
+  white-space: nowrap;
+}
+/* A tag laid over art (level, status). */
+@utility nz-tag {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 3px 6px; border-radius: 3px;
+  background: color-mix(in oklch, var(--nz-deep) 78%, transparent);
+  border: 1px solid oklch(1 0 0 / 0.14);
+  font-stretch: 62%; font-weight: 700; font-size: 0.6875rem; line-height: 1.1; letter-spacing: 0.08em; text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Shiny: the zip's holographic sheen, violet-pink like a rare knife, never gold. */
+@utility nz-holo {
+  background-image: linear-gradient(115deg, transparent 20%, oklch(0.75 0.17 340 / 0.35) 32%, oklch(0.85 0.1 220 / 0.4) 42%, oklch(0.93 0.12 100 / 0.38) 52%, oklch(0.9 0.13 150 / 0.3) 62%, transparent 75%);
+  background-size: 250% 250%;
+  mix-blend-mode: color-dodge;
+  animation: nz-holo 4.5s linear infinite;
+}
+@utility nz-shiny-frame { border-color: var(--nz-shiny); box-shadow: 0 0 0 1px color-mix(in oklch, var(--nz-shiny) 40%, transparent), 0 0 26px oklch(0.68 0.16 310 / 0.35); }
+@utility nz-shiny-tag {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 3px 6px; border-radius: 3px;
+  background: linear-gradient(90deg, oklch(0.88 0.08 340), oklch(0.9 0.07 220), oklch(0.93 0.1 100));
+  color: oklch(0.2 0.04 310);
+  font-stretch: 62%; font-weight: 800; font-size: 0.6875rem; line-height: 1.1; letter-spacing: 0.12em; text-transform: uppercase;
+}
+
+/* Gold coin and affinity hearts */
+@utility nz-coin {
+  display: inline-block; flex: none; width: 14px; height: 14px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--nz-gold-2), var(--nz-gold) 60%, var(--nz-gold-deep));
+  box-shadow: 0 0 0 1px var(--nz-gold-deep);
+}
+
+/* A waiting dot that rings outward (open wheel, game in progress). */
+@utility nz-ping {
+  display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--nz-gold);
+  animation: nz-ring 1.6s ease-out infinite;
+}
+@utility nz-ping-red { background: var(--nz-red); animation-name: nz-ring-red; }
+
+@keyframes nz-holo { from { background-position: 0% 0%; } to { background-position: 250% 250%; } }
+@keyframes nz-ring { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--nz-gold) 55%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
+@keyframes nz-ring-red { 0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--nz-red) 55%, transparent); } 100% { box-shadow: 0 0 0 12px transparent; } }
+@keyframes nz-rise { from { transform: translateY(10px); opacity: 0; } }
+@keyframes nz-pulse { 50% { opacity: 0.4; } }
+
+/* A face-down card: the zip's starter back, a red glow over a woven pattern inside a gold frame. */
+@utility nz-card-back {
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in oklch, var(--nz-red) 22%, transparent), transparent 55%),
+    repeating-linear-gradient(45deg, oklch(1 0 0 / 0.025) 0 10px, transparent 10px 20px),
+    linear-gradient(160deg, var(--nz-panel-2), var(--nz-deep));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--nz-gold) 55%, transparent), inset 0 0 0 7px var(--nz-deep), inset 0 0 0 8px color-mix(in oklch, var(--nz-gold) 25%, transparent);
 }

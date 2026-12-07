@@ -1,6 +1,6 @@
 import { BaseApiService, encodePathSegment as segment } from './BaseApiService'
 import type { RequestOptions } from './BaseApiService'
-import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto } from '../types'
+import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest } from '../types'
 
 /**
  * What either coach route may answer.
@@ -327,5 +327,65 @@ export class GameOnClient extends BaseApiService {
     formData.append('profilePicture', file)
     await this.post<unknown>('/player/pp', formData, GameOnClient.opts(signal))
   }
-}
 
+  // ───────── NuzLoL ─────────
+  // The rule engine runs on the API: these only read the run and send actions. Every write answers
+  // the run as it now stands, so a caller never has to read it again after acting.
+
+  /** Champions, items, keystones, shop and default rules of the patch. Anonymous. */
+  public getNuzlolMeta(signal?: AbortSignal) {
+    return this.get<LoLNuzlolMetaDto>('/lol/nuzlol/meta', GameOnClient.opts(signal))
+  }
+
+  /** The signed-in player's runs, the run being played and their default rules. Authenticated. */
+  public getNuzlolMe(signal?: AbortSignal) {
+    return this.get<LoLNuzlolMeDto>('/lol/nuzlol/me', GameOnClient.opts(signal))
+  }
+
+  /** Stores the skins the League client says the player owns (read by the local bridge). */
+  public setNuzlolOwnedSkins(request: LoLNuzlolOwnedSkinsRequest, signal?: AbortSignal) {
+    return this.post<LoLNuzlolMeDto>('/lol/nuzlol/me/skins', request, GameOnClient.opts(signal))
+  }
+
+  /** What the game in progress means for the run: whether it counts, and the drops already earned. */
+  public getNuzlolLiveStatus(request: LoLNuzlolLiveRequestDto, signal?: AbortSignal) {
+    return this.post<LoLNuzlolLiveStatusDto>('/lol/nuzlol/me/live', request, GameOnClient.opts(signal))
+  }
+
+  /** Each crew member's longest run, the longest first. Anonymous. */
+  public getNuzlolLeaderboard(signal?: AbortSignal) {
+    return this.get<LoLNuzlolLeaderboardEntryDto[]>('/lol/nuzlol/leaderboard', GameOnClient.opts(signal))
+  }
+
+  /** A player's runs, latest first. Anonymous. */
+  public getNuzlolPlayerRuns(playerId: number, signal?: AbortSignal) {
+    return this.get<LoLNuzlolRunCardDto[]>(`/lol/nuzlol/player/${segment(playerId)}/runs`, GameOnClient.opts(signal))
+  }
+
+  /**
+   * A run. Anonymous upstream, but read after mount on the run page: only a call carrying the
+   * session tells the API who is looking, which is what `canEdit` depends on.
+   */
+  public getNuzlolRun(runId: number, signal?: AbortSignal) {
+    return this.get<LoLNuzlolRunDto>(`/lol/nuzlol/runs/${segment(runId)}`, GameOnClient.opts(signal))
+  }
+
+  /** Starts a new run; the run being played is archived by the API. */
+  public createNuzlolRun(request: LoLNuzlolCreateRunRequest, signal?: AbortSignal) {
+    return this.post<LoLNuzlolRunDto>('/lol/nuzlol/runs', request, GameOnClient.opts(signal))
+  }
+
+  /**
+   * Applies the games the run has not seen yet. `refresh` asks Riot first: sent when the local
+   * bridge saw a game end, or on a manual click.
+   */
+  public syncNuzlolRun(runId: number, refresh = false, signal?: AbortSignal) {
+    const query = refresh ? '?refresh=true' : ''
+    return this.post<LoLNuzlolActionResultDto>(`/lol/nuzlol/runs/${segment(runId)}/sync${query}`, undefined, GameOnClient.opts(signal))
+  }
+
+  /** An action on a run the signed-in player owns. A refusal comes back as an `AppError` with a French message. */
+  public actOnNuzlolRun(runId: number, action: LoLNuzlolAction, request: LoLNuzlolActionRequest = {}, signal?: AbortSignal) {
+    return this.post<LoLNuzlolActionResultDto>(`/lol/nuzlol/runs/${segment(runId)}/actions/${segment(action)}`, request, GameOnClient.opts(signal))
+  }
+}

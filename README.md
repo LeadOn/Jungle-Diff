@@ -18,7 +18,7 @@ OIDC authentication.
 ### Application (`app/`)
 
 - `app/pages/` — page components and data orchestration via `useAsyncData`.
-- `app/components/` — reusable components, split into `ui/`, `home/`, `lol/` and `admin/` domains.
+- `app/components/` — reusable components, split into `ui/`, `home/`, `lol/`, `admin/` and `nuzlol/` domains.
   The default layout mounts `ui/AppHeader`, `ui/AppBottomNav` (phones) and `lol/LolPlayerPalette`
   (crew search) once; `app/layouts/admin.vue` is the admin space's own chrome. The header carries a
   button with PeekDiff's logo to the crew's Valorant twin, from `sm:` up; on phones a "PeekDiff ↗"
@@ -162,6 +162,68 @@ Five things shape the implementation:
 `generatedOn` and `modelName` are shown in the card's footer, alongside a plain statement that the
 text was written by an AI.
 
+## 🏔️ NuzLoL
+
+A League Nuzlocke played on the crew's real games: three starters drawn at random, champions captured
+by winning capture games (a case-opening wheel) or dropped by the enemies you kill, and a defeat costs
+the champion you played. Every crew member runs their own; everyone can read them; the crew
+leaderboard ranks each player's best run by games survived, then average elo.
+
+- **Rules of 2026-12-07**: a build is fixed before a champion's first game (a memorised OP.GG build
+  shipped with the API, OP.GG's live one if it answers first, at worst the archetype alone) — a game
+  without one does not count, and that case cannot arise any more; no position is imposed; a champion
+  left 20 games on the PC leaves at the 21st; nicknames only on arrival or on evolving; Rappel at 2000;
+  a Lien d’amitié (+3 affinity) in the shop; shiny at 1/1000; another queue never counts, live included.
+
+- **The rules run on the GameOn API** (`lol/nuzlol/...`): the run is a JSON document, the engine is a
+  C# port of the original NuzLoL engine, and games are read from the API's own match store as the
+  crew's accounts sync. A background job applies new games every 3 minutes. The front renders the
+  document and sends actions; it never decides a rule.
+- **Pages**: `/nuzlol` (leaderboard, your run, new run with its rules, memorial) and
+  `/nuzlol/run/[id]` (hero, starter reveal, then Aventure / Équipe / Roue / Mémorial / Boutique /
+  Journal / Règles, and a sheet per champion). The Mémorial tab draws the run's fallen champions on
+  headstones, like the standalone app.
+- **Its own skin**: the NuzLoL pages look like the standalone NuzLoL app, not like Canopée — dark
+  panels in both themes, red call-to-action buttons, gold accents, condensed capitals, tall
+  loading-screen cards, face-down starters that flip, the case-opening strip's red needle, a holo sheen
+  on shinies, headstones in the Mémorial. It is a scoped set of `--nz-*` tokens and `nz-*` utilities in
+  `app/assets/css/main.css`, applied by `.nz-skin` (see the instructions' "NuzLoL skin").
+- **Fusion eggs**: three eggs, told apart only by who picks the two parents (drawn, one picked, both
+  picked). A drawn parent rolls on the case-opening strip; the egg can hatch a champion sharing a
+  parent's main position (OP.GG) or region (Riot Universe), once two goals tied to the parents are
+  met. Nothing of the draw shows before the strips land. A parent waits 5 games before another egg.
+- **Every game is worth something**: the capture game, an objective paid in shop gold (win with N
+  kills, the dragon soul, a Baron, deathless…) or, rarely (8 %), double XP. The MVP earns gold (50 by
+  default) and one extra level too (3 levels at most with double XP: the bonuses add up). Rounds open every 70 LP.
+- **Caprice**: a champion at its affinity limit still counts, but played again at once it imposes
+  another archetype; playing someone else calms it.
+- **Levels**: level 5 changes the six items once (not the runes); level 10 evolves — a skin chosen
+  among the player's own and a second life that sends it back to level 1 as it was.
+- **Skins**: the wheel's strip rolls through the candidates and the skins the player owns of them
+  (about 11 s) — and once every champion never faced is in the run, it draws among every champion
+  not in it; a kill drop wears the skin of the champion killed when the player owns it.
+- **Team changes**: one every 10 games, won or lost (a "Ticket d’équipe" in the shop adds one).
+- **Lenient build check**: item order never matters, components and upgrades count, extra items are
+  fine once the build is complete, and a support item is ignored unless the player is full items.
+- **Playing together**: a game also played by another crew member's run carries an "À N nuzlockers"
+  chip in the Journal, with a preview of each run (champion, result, rank, team) and a link to it.
+- **Rules are for admins**: only `gameon_admin` holders see and change a run's rules (everyone else plays on the defaults, with no rules UI at all); the API enforces it.
+- **Sound**: champion pick lines from CommunityDragon, in French first, and one synthesized chime of
+  under half a second with the "Débloqué" popup when a champion joins the run (kill drop or egg) —
+  no voice on a drop.
+- **Nicknames**: given when the champion arrives — in the starter or wheel reveal, or in the
+  "Débloqué" popup of a drop or an egg (now or never) — and again only when it evolves.
+- **Local bridge** (`tools/nuzlol-bridge/`, see its README): a zero-dependency Node script a player
+  starts on their PC so the page can read the League client — a game that ends is synced at once,
+  owned skins are used for captures, kills in progress are announced as drops. It only reads, listens
+  on `127.0.0.1:47821`, checks `Origin` and `Host`, and the page relays what it reads through the
+  usual proxy. NuzLoL works without it.
+- **Status**: front and API written on 2026-12-07; lint, types and build pass. The run page has been
+  rendered against a run built by the real engine (mock upstream): every tab, the champion sheets,
+  the egg dialog and the unlock popup. Not yet exercised end
+  to end against a deployed API with the migration `Added_Nuzlol` applied, nor with the bridge
+  against a running League client.
+
 ## 🛠️ Admin space
 
 `/admin`, from the Claude Design mock-up "JungleDiff Admin v2", reachable from `/settings` by
@@ -202,7 +264,9 @@ Each action prints the API route it calls. A few API behaviours shape the screen
 
 - Nonce-based Content Security Policy: `script-src 'self' 'nonce-…'`, `frame-ancestors 'none'`,
   `object-src 'none'`, `base-uri`/`form-action` locked to `'self'`, and `connect-src` restricted to
-  our own origin plus the Riot CDNs — so an injected script has nowhere to send stolen data.
+  our own origin plus the Riot CDNs — so an injected script has nowhere to send stolen data. The one
+  exception is NuzLoL's local bridge on `http://127.0.0.1:47821`, a read-only server on the player's
+  own machine; `media-src` allows CommunityDragon for the champion voices.
 - `X-Content-Type-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`,
   and HSTS when served over TLS.
 - Route params are encoded before reaching the API, and the proxy rejects path traversal outright.
