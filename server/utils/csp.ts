@@ -29,6 +29,8 @@ export const documentCsp = (nonce: string, gameOnApiUrl: string): string => {
     // Data goes through the `/api/gameon` proxy, so only our own origin is needed. This is what
     // stops an injected script from posting stolen page data to an attacker-controlled host.
     `connect-src 'self' ${RIOT_CDNS.join(' ')}`,
+    // Champion voice lines (NuzLoL), served by CommunityDragon.
+    "media-src 'self' https://raw.communitydragon.org",
     "manifest-src 'self'"
   ].join('; ')
 }

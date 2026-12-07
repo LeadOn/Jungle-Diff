@@ -76,6 +76,7 @@ const toggleTheme = () => {
       <nav aria-label="Navigation principale" class="ml-3 hidden items-center gap-0.5 md:flex">
         <NuxtLink to="/" class="navtab">Accueil</NuxtLink>
         <NuxtLink to="/stats" class="navtab">Records</NuxtLink>
+        <NuxtLink to="/nuzlol" class="navtab">NuzLoL</NuxtLink>
       </nav>
 
       <span class="flex-1" />

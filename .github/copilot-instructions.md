@@ -7,7 +7,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
 
 # Technology Stack
 
-- Nuxt 4.6.2, SSR enabled, `app/` directory structure, Nitro server routes under `server/`
+- Nuxt 4.7.1, SSR enabled, `app/` directory structure, Nitro server routes under `server/`
 - Vue Composition API, `<script setup>` only
 - TypeScript strict; `any` is a lint error
 - Tailwind CSS v4 driven by a custom CSS-variable design system
@@ -111,6 +111,131 @@ public sign-up — authentication exists so a crew member can edit their own pro
     regenerate an existing one (`?force=true`), then follow it; "Demandes de cette session" lists the
     requests made from the page, since the API cannot list its queue.
   Every action prints the API route it calls in mono under it, as the mock-up does.
+- **NuzLoL** — a League Nuzlocke played on the crew's real games, ported from the standalone
+  NuzLoL app (its import was declined: everyone starts from zero). Every crew member can run their
+  own; anyone can read them. The **rule engine lives on the API** (`lol/nuzlol/...`, see the
+  GameOn-API `CLAUDE.md`): the run is a JSON document the front renders and acts on, and it never
+  decides a rule itself. Types in `app/lib/types/nuzlol.ts`, helpers in `app/utils/lol-nuzlol.ts`,
+  components in `app/components/nuzlol/` (prefixed `Nuzlol`), shared state (patch data, toasts) in
+  `useNuzlolStore`. Linked from the header and the mobile bar. It wears its own skin, the standalone
+  app's (see Design System, "NuzLoL skin").
+  - `/nuzlol` — the crew leaderboard (best run of each player, server-rendered: it is anonymous
+    upstream), then, after mount, the viewer's current run, the form that starts one (queue: Solo/Duo,
+    Flex or Normale with a virtual MMR rank) and their memorial. Starting a run archives the current
+    one, after a confirmation.
+  - **Rules are an admin setting.** Only `gameon_admin` holders edit them: on `/nuzlol` (the profile's
+    last rules, sent with the new run) and in a run's Règles tab. Everyone else never sees them —
+    no rules toggle on `/nuzlol`, no Règles tab on a run — and starts on the defaults. The API enforces it: `POST runs`
+    drops a non-admin's `rules`, the `rules` action answers 403, `GET me` offers the defaults.
+  - `/nuzlol/run/[id]` — read after mount (`canEdit` depends on the session): a night hero over the
+    last played champion's splash, Synchroniser (`POST runs/{id}/sync?refresh=true`), pause / resume /
+    undo / abandon, the voice toggle, then the starter reveal while the run is in `starter`, else seven
+    tabs — Aventure (the rank mountain `NuzlolMountain`, next round, team, journal), Équipe (team and
+    PC, swaps), Roue (`NuzlolWheel`, the case-opening strip), Mémorial (`NuzlolMemorial`, the
+    standalone app's headstones: the run's toll — fallen, games, LP, games per death, the nemesis —
+    the last fallen on a large arched stone over a night plate, the others on small stones that pick it,
+    and a revive from the bag), Boutique (shop, bag, incubator), Journal (games and events) and Règles. `NuzlolCaseStrip` is the case-opening strip itself, shared by the
+    wheel and the eggs: loading-screen tiles (champion art with its skin, falling back to the base art
+    when Data Dragon lacks a skin's), gliding for a `duration` — 11 s on the wheel, 7 s per egg parent.
+    The wheel's tiles mix the candidates with the skins the player owns of them (`dto.ownedSkins`) and
+    land on the winner in the skin drawn. A wheel of `kind` `any` draws among every champion not in
+    the run, once every champion never faced is already in it. A champion opens `NuzlolChampionSheet` (build, extra items,
+    runes, level perks, the level-10 evolution). Every action is `POST runs/{id}/actions/{action}` and answers the run plus toasts.
+    The page re-reads the run every 60 s; the API applies new games itself every 3 min.
+  - **Fusion eggs.** The three eggs differ only by who picks the parents: "Œuf mystère" draws both,
+    "Œuf croisé" lets the player pick one, "Œuf sur mesure" both. `NuzlolEggDialog` picks them, sends
+    `buy` with `parents`, then rolls one `NuzlolCaseStrip` per drawn parent to the API's draw and
+    shows the egg — nothing of the draw before the last strip lands: a strip gets its winner only when
+    its own roll starts (one resting on it would give the parent away), and the page drops the `buy`
+    toast of an egg, which names the parents. It then shows the egg (`NuzlolEggCard`: parents with their position and region, what may hatch — a
+    champion sharing a parent's main position or region — and the two goals tied to the parents). A
+    parent waits `rules.eggCooldown` games (5) before another egg; the sheet says so. Positions and
+    regions come from the API's meta (OP.GG and Riot Universe, read server-side: no CSP change). A
+    streak bonus gives an egg coupon, which pays instead of gold.
+  - **MVP bonus.** The game's MVP earns `rules.mvpGold` (50) for the shop and one extra level; the
+    journal notes it.
+  - **Something happens every game.** `run.nextEvent` is what the next valid game is worth, planned by
+    the API: the capture game when a round is open, else a rare double XP game
+    (`rules.doubleXpChance`, 8 %) or an objective paid in shop gold (win with N kills, the dragon soul,
+    a Baron, deathless…). Aventure's "Prochaine game" shows it, and each
+    game keeps its `event` (`done` once played). A win is one level, +1 in double XP, +1 for the MVP —
+    the bonuses add up, they do not multiply: 3 levels at most (`game.xp`). Rounds open every 70 LP.
+  - **Caprice, not rest.** A champion whose affinity reaches `rules.obedienceLimit` draws a `whim`
+    (another archetype): the game always counts, but played again at once it is checked on that
+    archetype. Playing someone else calms it. `championStatus.resting` keeps its name and means
+    capricious; the "Potion de calme" clears it.
+  - **Levels 5 and 10.** Level 5 changes the six items once — runes and extra items stay. Level 10
+    evolves (action `evolve` with a `skin` among `dto.ownedSkins`, or 0): a second life, and its next
+    death sends it back to level 1 as it was before (`preEvolution`, `game.devolved`).
+  - **A kill drop wears the skin of the champion killed** when the player owns it, the base skin
+    otherwise. The enemy's `skinNum` comes from the League client (`POST me/live`), which the front
+    does not read yet (see "NuzLoL and the League client"): until then every drop wears the base skin.
+  - **Team changes.** One is earned every `rules.teamChangeEvery` valid games (10), won or lost — no
+    longer every 5 wins. A run created before keeps the value its rules were saved with.
+  - **A build is fixed before the first game, always.** A champion arrives with the API's memorised
+    OP.GG build (`kit.from` `snapshot`, shipped with the API for every champion) or, failing that, its
+    archetype alone (`archetype`, items filled in by games); OP.GG replaces it while the champion has
+    not played. A game played with a champion whose build is not fixed does not count (the API's
+    `POST me/live` can say so during the game, once the League client is read). No position is ever imposed: the front never shows the kit's role.
+  - **The build check is lenient.** Item order never matters; a part of the build, a component or an
+    upgrade respects it; once every build item is there, extra items from a long game do not count; a
+    support item is ignored (short game, ended up support) unless the player has six finished items.
+  - **Playing together shows.** The API adds `dto.mates` (by `matchId`) on every run read: the other
+    crew runs that have the same game — who, `ally` or facing, their champion and result for *their*
+    run, and their rank and team **today**. Nothing is stored, so a mate whose run syncs later still
+    appears. `NuzlolJournal` puts an "À N nuzlockers" chip on the game and a row per mate with a link
+    to their run. `mates` is optional: older API builds lack it.
+  - **The PC is not a shelf.** A champion not played for `rules.pcLeaveAfter` games (20) leaves at the
+    next one (`deathCause` `pc`); the sheet shows its `pcIdle`.
+  - **Nicknames as in Pokémon, at the moment of arrival.** A starter and a wheel capture are named in
+    their reveal; a drop or an egg in `NuzlolUnlock`, which then shows a field and waits (the toast
+    carries the champion's `uid`): closing it without a name sends `rename` with `nickname: null`,
+    which ends the chance. Afterwards only an evolved champion (`preEvolution`) can be renamed, from
+    its sheet. The API closes arrival chances left open by earlier builds (`RepairNicknames`).
+  - **Shop**: the Rappel costs 2000, the Lien d’amitié (`bond`, 350) gives +3 affinity without reaching
+    the whim. Shiny odds are 1/1000. A game of another queue never counts.
+  - **Voices, and one chime.** A starter reveal, a capture and the sheet play the champion's pick line
+    from CommunityDragon (`champion-choose-vo`, French first). The one sound effect is the unlock
+    chime, asked for by the players: a champion joining the run (a kill drop or a
+    hatched egg — toasts of kind `drop`) is not a toast but `NuzlolUnlock`, a queued popup with a
+    short arpeggio synthesized by Web Audio (`useNuzlolVoice().chime`: nothing downloaded, no CSP
+    entry), under half a second. No voice on a drop, and no other bleep. The toggle ("Son activé / coupé") mutes both and is remembered in
+    `localStorage` (`jd-nuzlol-voice`).
+  - **API texts are rendered through `nuzlolPlainText`.** Riot's data carries client markup in a few
+    item names (Gangplank's upgrades: `<rarityLegendary>…<br>…`). The API now strips it from its
+    catalogue, but journals written before keep it: journal lines, notes, toasts, the sync message and
+    item names go through the helper.
+  - **NuzLoL and the League client: TO DO.** The goal is for a signed-in player's browser to read
+    their own League client, so the run reacts to the game as it happens. Nothing does it today:
+    games arrive through the API's background job (every 3 min) or "Synchroniser", the owned skins
+    are unknown (`dto.ownedSkins` stays empty, evolutions and drops wear the base skin), and there is
+    no live status. The API side already exists and waits for a caller: `POST me/skins`
+    (`setNuzlolOwnedSkins`), `POST me/live` (`getNuzlolLiveStatus`: whether the game counts, its
+    event, the whim, the drops so far), and `POST runs/{id}/sync?refresh=true` for a game that just
+    ended. A first attempt — a Node script on the player's PC (`tools/nuzlol-bridge/`) polled by the
+    run page on `127.0.0.1:47821` — was removed (2026-12-07): the target is the browser, not an
+    external script. What a design has to get around:
+    - **The client API (LCU) cannot be reached from a page.** Its port is random and its password
+      changes at every launch (both in the `lockfile` and the `LeagueClientUx` command line, neither
+      readable by a page), its certificate is signed by Riot's own root, which browsers do not trust,
+      and its CORS is closed: Riot's local servers (`RiotRemoting`) answer
+      `access-control-allow-origin: http://127.0.0.1:<own port>` whatever the `Origin` (checked on the
+      Riot Client, 2026-12-07). Only the LCU knows the owned skins, the game id and the queue.
+    - **The Live Client Data API** (`https://127.0.0.1:2999/liveclientdata/allgamedata`, in game only,
+      no password) has the same certificate problem and its CORS is unverified; it gives champions,
+      enemy `skinID` and kill events, but no game id, no queue and no owned skins.
+    - **Part of it needs no client at all.** `GET /lol/live` (server-side, Riot spectator) already
+      knows `gameId`, `championId`, `queueId` and `teamId`: enough for "this game counts / does not"
+      and to notice a game's end. Only the live kills, the enemies' skins and the owned skins need
+      the client.
+    - **Chrome asks the player for "local network access"** before a public site may call the
+      loopback (the former `Access-Control-Allow-Private-Network` preflight is superseded), and
+      Firefox and Safari may refuse outright. Never poll the loopback before the player has opted in,
+      or every run owner gets the prompt.
+    - **What the client says is the player's word.** Anything relayed from the browser can be forged
+      through the proxy: the API must recompute drops from match-v5 when the game is applied, and
+      check that a skins `puuid` belongs to one of the player's accounts.
+    Any loopback origin added to `connect-src` must be scoped and documented under Authentication.
 - `/healthz` — liveness probe, not a user-facing page.
 
 # Directory Layout
@@ -119,6 +244,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
 - `app/components/ui/` — generic, domain-free UI.
 - `app/components/home/`, `app/components/lol/`, `app/components/lol/game/` — business components.
 - `app/components/admin/` — the admin space's components, all prefixed `Admin`.
+- `app/components/nuzlol/` — NuzLoL's components, all prefixed `Nuzlol`.
 - `app/composables/` — reusable logic and API client injection.
 - `app/stores/` — Pinia setup stores.
 - `app/lib/api/` — typed HTTP clients built on `BaseApiService`.
@@ -183,6 +309,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
 - All data calls go to `/api/gameon/...`; the proxy attaches the bearer. Never call the GameOn API
   directly from the browser — the only exception is anonymous `<img src>` URLs built from
   `config.public.gameOnApiUrl`.
+- The CSP (`server/utils/csp.ts`) keeps `connect-src` to our origin and the Riot CDNs. `media-src`
+  allows CommunityDragon for the NuzLoL champion voices.
 - `ALLOWED_PREFIXES` in the proxy bounds what the front end may reach. Widen it deliberately.
   `DELETE` is allowlisted by exact path shape on top (`DELETE_PATHS`, today only
   `lol/summoner/smurfs/{id}`); any other `DELETE` is a `405`.
@@ -259,11 +387,40 @@ public sign-up — authentication exists so a crew member can edit their own pro
   identity on the opaque side, `bg-scrim-rise` where art ends in the night band, `bg-photo-scrim` on
   the podium) or on a night pill (`bg-night/80 text-on-night`). The element holding the art carries
   `data-photo`, which `docs/canopee/tools/contrast-audit.mjs` uses to test the text over it against
-  both a white and a black picture. Splash art appears on the podium, the player of the week and the
-  two heroes (profile, match), nowhere else.
+  both a white and a black picture. Splash art appears on the podium, the player of the week, the
+  three heroes (profile, match, NuzLoL run), NuzLoL's capture reveal and the NuzLoL hub's banner
+  (the lead champion of the three best runs), nowhere else. NuzLoL's cards use the champions'
+  loading-screen art instead (`NuzlolPortrait`, over the `nz-art-fade` gradient).
+- **NuzLoL skin.** The NuzLoL pages (`/nuzlol`, `/nuzlol/run/[id]`) do not look like Canopée: they
+  wear the standalone NuzLoL app's game-like look, which the players asked for. Its raw values are the
+  `--nz-*` tokens in `main.css` (dark panels, red actions, gold accents, violet-pink shinies),
+  identical in both themes — the NuzLoL space stays dark, like `night` — and mapped as `nz-*` colours
+  (`bg-nz-panel`, `text-nz-gold`, `border-nz-line-2`…). Rules:
+  - Each page's root is `nz-skin nz-stage`, full-bleed between the header and the footer. `.nz-skin`
+    (in the base layer) re-points every Canopée name at the NuzLoL palette, so a `UiSwitch`, a
+    `UiEmptyState` or a `text-ink` inside it draws dark without a second vocabulary. A teleported
+    NuzLoL dialog (`NuzlolModal`) carries `nz-skin` itself, since it leaves the page's tree.
+  - Its utilities: type `nz-huge` / `nz-title` / `nz-cond` / `nz-kicker` / `nz-label` / `nz-num`
+    (Archivo at its narrowest width, 62 %, in capitals, standing in for the zip's Barlow Condensed);
+    surfaces `nz-panel`, `nz-panel-gold`, `nz-panel-red`; actions `nz-btn` (red, the call to
+    action), `nz-btn-ghost`, `nz-btn-light`, sized by `nz-btn-sm` / `nz-btn-lg` (variables, so the
+    order Tailwind emits them in never matters); `nz-input`, `nz-chip`, `nz-tag` (over art),
+    `nz-art-fade`, `nz-card-back` (a face-down starter), `nz-coin`, `nz-ping`, `nz-holo`,
+    `nz-shiny-frame`, `nz-shiny-tag`, `nz-glow-gold` / `nz-glow-red`, `nz-shadow`, `nz-stone-frame`.
+    NuzLoL components use native `<button class="nz-btn">` rather than `UiButton`.
+  - Colour roles inside it: **red** is the action and the danger (buttons, the tab underline, the
+    case-opening needle, a selected card, a loss); **gold** is NuzLoL's accent — wins, levels, shop
+    gold, links, captures, the current palier — so Canopée's "four uses of gold" do not apply there;
+    **violet-pink** (`nz-shiny`, `nz-holo`) marks a shiny and nothing else, never gold; green is a
+    gain (LP, a met goal), amber a caprice or a risk, teal a shared game.
+  - Motion is the zip's too, and only there: cards lift 2–6 px on hover, starters flip face up, the
+    capture art arrives overexposed, and a few loops run (the open-wheel dot, the "here" pin, the shiny
+    sheen, a rocking egg, a paused run's pulse). `prefers-reduced-motion` still stops them all.
+  - Still no raw colour in a `.vue` file: a new NuzLoL colour is a `--nz-*` token first.
 - **Motion**: state transitions 120–200 ms with `ease-out`; no spring, no hover lift, no decorative
   loop. The one orchestrated moment is the ladder reordering (620 ms, `ease-glide`, FLIP). The live dot
-  and spinners are the only infinite animations. `prefers-reduced-motion` is honoured globally.
+  and spinners are the only infinite animations. `prefers-reduced-motion` is honoured globally. The
+  NuzLoL skin is the one exception (see "NuzLoL skin").
 - **Primitives** live in `app/components/ui/` and are used through their `Ui` prefix: `UiButton`
   (primary / secondary / quiet / gold / night, sm / md / lg, `busy`), `UiSegmented` (`v-model`),
   `UiSwitch` (`role="switch"`), `UiPlayerChip`, `UiPanel` (props `title`, `heading-tag`, `title-id`,
@@ -382,6 +539,15 @@ Each of these is easy to reintroduce and hard to diagnose.
   value. Below ~90 s show seconds, above it minutes.
 - **A `setInterval` poll must die with the component.** `onBeforeUnmount` clears the interval as well
   as calling `abort()`; an interval that survives keeps hitting the API for a destroyed view.
+- **NuzLoL's randomness is the API's.** The wheel strip, the starter cards and the live drops only
+  *show* a draw the API already made (deterministic seeds, so a reload or a second tab agree). Never
+  roll anything in the browser: the strip's filler tiles are the one random thing, and they are
+  decoration around a winner the API chose.
+- **A NuzLoL refusal is a sentence for the player.** The API answers `{ message }` in French with a
+  4xx (`NuzlolEngineException`); the run page shows it as a toast. A 5xx or a network failure gets a
+  generic sentence instead.
+- **Undo only covers deterministic steps.** The API drops the undo point on a wheel spin, a purchase
+  or an item use, or undoing would re-roll them. `canUndo` says when it is offered.
 - **rAImmus' `noteSur10` is not the header's rating.** The header shows
   `LoLGameParticipantStat.Rating`, computed and reproducible; the coach's is editorial and can
   diverge by several points on the same game. Render it explicitly as rAImmus' opinion, or not at all.
@@ -593,6 +759,11 @@ Each of these is easy to reintroduce and hard to diagnose.
   without a count. There is no per-player "all queues over 7 days" figure upstream.
 - **No CI pipeline.** Delivery is manual by choice; lint, types, audit, build and the e2e suite only
   run when someone runs them. Nothing verifies the Docker image builds or boots.
+- **NuzLoL does not read the League client yet.** No live status, no owned skins, no sync the
+  moment a game ends: see "NuzLoL and the League client: TO DO" under Features for what exists on
+  the API side and what a browser-based reader has to get around.
+- **NuzLoL's run lock is in-process.** The API serialises actions on a run with an in-memory lock,
+  which holds only while the API runs as a single instance.
 - **No error tracking.** Failures are reported through `console.error` only, which in production goes
   to stdout and is lost. This is the largest remaining hole.
 - **No rate limiting on `/api/gameon`.** The allowlist bounds paths, not request volume. The coach
@@ -629,6 +800,12 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 `typescript` is pinned to `^6.0.3` on purpose: `typescript-eslint` (via `@nuxt/eslint-config`) still
 declares `typescript >=4.8.4 <6.1.0` and crashes under the v7 "Corsa" line. Re-check that peer range
 before bumping.
+
+`overrides` in `package.json` force two transitive dependencies past advisories their parents' ranges
+cannot reach (2026-12-07, version 1.10.0): `tar` `^8.1.5` under `@mapbox/node-pre-gyp` (which asks for
+`^7`; Nitro's file tracer only uses its binary lookup, never `tar`) and `minimatch` `^11.0.11` under
+`readdir-glob`. Both are build-time only. Drop each one as soon as its parent allows the fixed range,
+and rerun `npm audit` and `npm run build` after touching them.
 
 # IMPORTANT META-RULE: Synchronization
 

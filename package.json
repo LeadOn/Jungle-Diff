@@ -1,6 +1,6 @@
 {
   "name": "junglediff",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -39,5 +39,13 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",
     "vue-tsc": "^3.3.13"
+  },
+  "overrides": {
+    "@mapbox/node-pre-gyp": {
+      "tar": "^8.1.5"
+    },
+    "readdir-glob": {
+      "minimatch": "^11.0.11"
+    }
   }
 }

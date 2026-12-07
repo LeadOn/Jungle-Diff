@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useNuzlolStore } from '~/stores/nuzlol'
+import { getChampionIconUrl } from '~/utils/ddragon'
+import { formatClock, formatDayMonth } from '~/utils/date'
+import { NUZLOL_MODE_LABELS, nuzlolPlainText } from '~/utils/lol-nuzlol'
+import { formatSigned } from '~/utils/number'
+import { formatQueueShort } from '~/lib/utils/lol'
+import { tierLabel } from '~/utils/lol-tier'
+import type { LoLNuzlolGameRecord, LoLNuzlolMateDto, LoLNuzlolRunDto } from '~/lib/types'
+
+/**
+ * The run's memory: every game the API applied (valid or not, and why), then the journal the
+ * engine writes as it goes. Newest first.
+ */
+const props = defineProps<{
+  dto: LoLNuzlolRunDto
+}>()
+
+const store = useNuzlolStore()
+
+type View = 'games' | 'journal'
+const view = ref<View>('games')
+const VIEWS = [
+  { value: 'games' as const, label: 'Games' },
+  { value: 'journal' as const, label: 'Journal' },
+]
+
+const FILTERS = [
+  { value: 'all', label: 'Tout' },
+  { value: 'capture', label: 'Captures' },
+  { value: 'death', label: 'Morts' },
+  { value: 'level', label: 'Niveaux' },
+  { value: 'objective', label: 'Objectifs' },
+  { value: 'round', label: 'Rounds' },
+  { value: 'build', label: 'Builds' },
+] as const
+const filter = ref<typeof FILTERS[number]['value']>('all')
+
+const version = computed(() => store.meta?.version ?? '')
+const games = computed(() => [...props.dto.run.games].reverse().map(g => ({
+  g,
+  notes: nuzlolPlainText(notes(g).join(' · ')),
+  mates: (g.matchId && props.dto.mates?.[g.matchId]) || [],
+})))
+
+/** How a mate's game went, for them. */
+const mateResult = (m: LoLNuzlolMateDto) => {
+  if (!m.valid) return 'ne comptait pas pour sa run'
+  if (m.died) return 'mort au combat'
+  return m.win ? 'victoire' : 'défaite'
+}
+const mateRank = (m: LoLNuzlolMateDto) => (m.rank?.tier ? tierLabel({ tier: m.rank.tier, rank: m.rank.division }) : 'Non classé')
+const journal = computed(() => {
+  const all = [...props.dto.run.journal].reverse()
+  if (filter.value === 'all') return all
+  if (filter.value === 'capture') return all.filter(e => e.type === 'capture' || e.type === 'drop' || e.type === 'egg')
+  if (filter.value === 'level') return all.filter(e => e.type === 'level' || e.type === 'evolve' || e.type === 'devolve')
+  if (filter.value === 'death') return all.filter(e => e.type === 'death' || e.type === 'devolve')
+  return all.filter(e => e.type === filter.value)
+})
+
+const resultLabel = (g: LoLNuzlolGameRecord) => {
+  if (!g.valid) return 'Hors run'
+  return g.win ? 'Victoire' : 'Défaite'
+}
+
+/** What the game changed in the run, in a few words each. */
+const notes = (g: LoLNuzlolGameRecord): string[] => {
+  const out: string[] = []
+  if (!g.valid && g.invalidReason) out.push(g.invalidReason)
+  if (g.placement) out.push('Placement')
+  if (g.mvp) out.push('MVP')
+  if (g.event?.kind === 'doubleXp') out.push('Double XP')
+  if (g.event?.kind === 'objective') out.push(g.event.done ? `Objectif réussi (+${g.event.gold} or)` : 'Objectif raté')
+  if (g.capture) out.push(g.captureResult ?? 'Game de capture')
+  if (g.whim) out.push(`Caprice : build ${g.whim}`)
+  if (g.devolved) out.push('Évolution perdue, retour niveau 1')
+  if (g.died) out.push(g.killer ? `Mort (${g.killer.name})` : 'Mort')
+  if (g.levelUp) out.push(g.xp > 1 ? `Niveau ${g.levelUp} (+${g.xp})` : `Niveau ${g.levelUp}`)
+  for (const d of g.drops) out.push(`Drop : ${d.name}`)
+  if (g.rankUp) out.push(g.rankUp)
+  if (g.buildCheck && !g.buildCheck.ok) out.push(g.whim ? 'Caprice non respecté' : 'Build non respecté')
+  if (g.streakBonus) out.push(g.streakBonus)
+  if (g.gold) out.push(`+${g.gold} or`)
+  return out
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <UiSegmented v-model="view" :options="VIEWS" aria-label="Afficher" />
+      <div v-if="view === 'journal'" class="flex flex-wrap gap-1.5">
+        <UiPlayerChip v-for="f in FILTERS" :key="f.value" :label="f.label" :active="filter === f.value" @click="filter = f.value" />
+      </div>
+    </div>
+
+    <template v-if="view === 'games'">
+      <UiEmptyState v-if="!games.length" title="Aucune game pour l’instant" description="Les games jouées dans la file de la run apparaissent ici après la synchronisation." :panel="false" />
+      <ol v-else class="m-0 flex list-none flex-col overflow-hidden rounded-2 border border-nz-line bg-nz-panel p-0">
+        <li
+          v-for="{ g, notes: summary, mates } in games"
+          :key="g.gameId"
+          class="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-l-[3px] border-b-nz-line px-3.5 py-2.5 transition-colors duration-150 ease-out last:border-b-0 hover:bg-nz-panel-2"
+          :class="!g.valid ? 'border-l-nz-faint opacity-75' : g.win ? 'border-l-nz-gold' : 'border-l-nz-red'"
+        >
+          <img v-if="g.championId && version" :src="getChampionIconUrl(g.championId, version)" :alt="g.championName" class="size-10 rounded-1 border border-nz-line-2">
+          <span v-else class="size-10 rounded-1 bg-nz-bg-2" />
+          <span class="flex min-w-0 flex-col gap-0.5">
+            <span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span class="nz-cond text-[17px] tracking-[0.03em] text-nz-text">{{ g.championName }}</span>
+              <span v-if="mates.length" class="nz-chip self-center border-nz-teal/50 text-nz-teal">
+                <Icon name="lucide:users" class="size-3" aria-hidden="true" />À {{ mates.length + 1 }} nuzlockers
+              </span>
+              <span class="nz-label text-[10.5px] text-nz-muted">#{{ g.no }} · {{ formatQueueShort(g.queueId) }} · {{ formatDayMonth(g.endedOn) }} {{ formatClock(g.endedOn) }}</span>
+            </span>
+            <span class="truncate text-[13px] text-nz-text-2">
+              <b class="nz-label text-[12px]" :class="!g.valid ? 'text-nz-muted' : g.win ? 'text-nz-gold' : 'text-nz-red-ink'">{{ resultLabel(g) }}</b>
+              · {{ g.kills }}/{{ g.deaths }}/{{ g.assists }}
+              <template v-if="summary"> · {{ summary }}</template>
+            </span>
+          </span>
+          <span class="flex flex-col items-end gap-1">
+            <span
+              v-if="g.lpDelta != null"
+              class="nz-chip text-[12px]"
+              :class="g.lpDelta > 0 ? 'border-nz-green/45 text-nz-green' : g.lpDelta < 0 ? 'border-nz-red/50 text-nz-red-ink' : 'border-nz-line-2 text-nz-text-2'"
+            >{{ formatSigned(g.lpDelta) }} LP</span>
+            <NuxtLink v-if="g.matchId" :to="`/game/${g.matchId}/${dto.player.id}`" class="nz-link nz-label text-[11px]">Partie</NuxtLink>
+          </span>
+          <ul v-if="mates.length" class="col-span-3 m-0 flex list-none flex-col gap-1.5 border-t border-nz-line p-0 pt-2" :aria-label="`Joué avec ${mates.length} autre${mates.length > 1 ? 's' : ''} run${mates.length > 1 ? 's' : ''}`">
+            <li v-for="m in mates" :key="m.runId" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2 border border-nz-line bg-nz-bg-2 px-2.5 py-2">
+              <img v-if="m.championId && version" :src="getChampionIconUrl(m.championId, version)" :alt="m.championName" class="size-7 rounded-full border border-nz-line-2">
+              <span class="flex min-w-0 flex-col">
+                <span class="text-[13px] text-nz-text">
+                  <b class="nz-cond text-[15px] tracking-[0.03em]">{{ m.player.nickname }}</b>
+                  <span class="text-nz-muted"> · {{ m.ally ? 'avec toi' : 'en face' }} · {{ m.championName }}, {{ mateResult(m) }}</span>
+                </span>
+                <span class="nz-label text-[10.5px] text-nz-muted">Run #{{ m.number }} · {{ NUZLOL_MODE_LABELS[m.mode] ?? m.mode }} · {{ mateRank(m) }}</span>
+              </span>
+              <span class="ml-auto flex items-center gap-1" :aria-label="`Équipe de ${m.player.nickname} aujourd’hui`">
+                <template v-for="c in m.team" :key="c.championId + c.nickname">
+                  <img
+                    v-if="version"
+                    :src="getChampionIconUrl(c.championId, version)"
+                    :alt="c.nickname || c.name"
+                    :title="`${c.nickname || c.name} · niv. ${c.level}${c.shiny ? ' · shiny' : ''}`"
+                    class="size-6 rounded-full"
+                    :class="c.shiny ? 'ring-2 ring-nz-shiny' : ''"
+                  >
+                </template>
+              </span>
+              <NuxtLink :to="`/nuzlol/run/${m.runId}`" class="nz-link nz-label text-[11px]">Voir sa run</NuxtLink>
+            </li>
+          </ul>
+        </li>
+      </ol>
+    </template>
+
+    <template v-else>
+      <UiEmptyState v-if="!journal.length" title="Rien à raconter ici" :panel="false" />
+      <ol v-else class="m-0 flex list-none flex-col overflow-hidden rounded-2 border border-nz-line bg-nz-panel p-0">
+        <li v-for="entry in journal" :key="entry.id" class="flex items-center gap-2.5 border-b border-nz-line px-3.5 py-2 last:border-b-0">
+          <span class="size-2 shrink-0 rounded-full bg-nz-gold" aria-hidden="true" />
+          <span class="min-w-0 flex-1 text-[13px] text-nz-text-2">
+            {{ nuzlolPlainText(entry.text) }}<span v-if="entry.gameNo" class="nz-label text-[10.5px] text-nz-muted"> · game {{ entry.gameNo }}</span>
+          </span>
+          <span class="nz-label shrink-0 text-[10.5px] text-nz-muted">{{ formatDayMonth(entry.on) }} {{ formatClock(entry.on) }}</span>
+        </li>
+      </ol>
+    </template>
+  </div>
+</template>
