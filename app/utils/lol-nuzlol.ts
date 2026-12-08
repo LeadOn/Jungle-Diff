@@ -109,6 +109,28 @@ export function nuzlolHeroChampion(dto: LoLNuzlolRunDto): LoLNuzlolChampion | un
   return nuzlolChampion(run, last?.uid) ?? run.champions.find(c => c.obtainedHow === 'starter') ?? run.champions[0]
 }
 
+/**
+ * The dot colour of a journal line, as the standalone app draws it: red for a loss of a champion,
+ * amber for a warning, green for an arrival, gold for a capture or a reward, light for progress.
+ */
+const EVENT_TONES: Record<string, string> = {
+  death: 'bg-nz-red', gone: 'bg-nz-red', run_over: 'bg-nz-red', defeat: 'bg-nz-red/70', devolve: 'bg-nz-red/70',
+  capture_lost: 'bg-nz-amber', warning: 'bg-nz-amber', neglect: 'bg-nz-amber', rest: 'bg-nz-amber', whim: 'bg-nz-amber',
+  capture: 'bg-nz-green', drop: 'bg-nz-green', hatch: 'bg-nz-green', revive: 'bg-nz-green',
+  capture_postponed: 'bg-nz-gold', shiny: 'bg-nz-shiny', capture_ready: 'bg-nz-gold', badge: 'bg-nz-gold', round_open: 'bg-nz-gold', round: 'bg-nz-gold',
+  streak: 'bg-nz-gold', egg: 'bg-nz-gold', objective: 'bg-nz-gold', mvp: 'bg-nz-gold', evolve: 'bg-nz-gold',
+  level: 'bg-nz-text', team_change: 'bg-nz-text', victory: 'bg-nz-text',
+}
+
+export function nuzlolEventTone(type: string): string {
+  return EVENT_TONES[type] ?? 'bg-nz-faint'
+}
+
+/** Journal lines worth a glance: the engine's bookkeeping (moves, build notes) stays in the full journal. */
+export function nuzlolNotableEvent(type: string): boolean {
+  return !['move', 'info', 'build'].includes(type)
+}
+
 /** How many extra item slots a level opens: one per level from 2, nine at most. */
 export function nuzlolExtraSlots(level: number): number {
   return Math.max(0, Math.min(9, level - 1))

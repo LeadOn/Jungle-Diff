@@ -1,140 +1,248 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { formatClock, formatDayMonth } from '~/utils/date'
-import { nuzlolPlainText, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
-import type { LoLNuzlolRunDto } from '~/lib/types'
-import NuzlolMountain from './NuzlolMountain.vue'
-import NuzlolPortrait from './NuzlolPortrait.vue'
+import { timeAgo } from '~/utils/date'
+import { nuzlolEventTone, nuzlolLoadingArt, nuzlolNotableEvent, nuzlolPc, nuzlolPlainText, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
+import { nuzlolLpUnit } from '~/utils/lol-nuzlol-scene'
+import type { LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
+import NuzlolScene from './NuzlolScene.vue'
 
 /**
- * The run at a glance: the mountain, what the next game is worth, the team and the last lines of
- * the journal.
+ * Aventure, laid out as the standalone app's: what needs the player now (an open wheel, a champion
+ * about to leave, a finished run), the mountain across the whole width, then the team, the next
+ * round and the latest journal lines.
  */
 const props = defineProps<{
   dto: LoLNuzlolRunDto
+  now: number
 }>()
 
 const emit = defineEmits<{
   open: [uid: string]
   tab: [tab: string]
+  game: [no: number]
 }>()
 
 const run = computed(() => props.dto.run)
-const summary = computed(() => props.dto.summary)
 const team = computed(() => nuzlolTeam(run.value))
-const placement = computed(() => run.value.validGames < run.value.rules.placementGames)
-const pendingWheels = computed(() => run.value.wheels.filter(w => w.status === 'ready' || w.status === 'spun').length)
-const roundProgress = computed(() => Math.max(0, Math.min(100, (run.value.rounds.progress / Math.max(1, run.value.rules.roundEveryLP)) * 100)))
-const nextEvent = computed(() => (run.value.rounds.pending > 0 ? null : run.value.nextEvent))
-const capricious = computed(() => team.value.filter(c => props.dto.championStatus[c.uid]?.resting && c.whim))
-const recent = computed(() => [...run.value.journal].reverse().slice(0, 8))
+const pcCount = computed(() => nuzlolPc(run.value).length)
+const free = computed(() => Math.max(0, props.dto.teamSize - team.value.length))
+const unit = computed(() => nuzlolLpUnit(run.value))
+const live = computed(() => run.value.status === 'active' || run.value.status === 'paused')
+const limit = computed(() => Math.max(0, run.value.rules.obedienceLimit))
 
-const kpis = computed(() => [
-  { label: 'Games survécues', value: String(summary.value.survived) },
-  { label: 'Bilan', value: `${summary.value.wins} V · ${summary.value.losses} D` },
-  { label: 'Elo moyen', value: summary.value.avgElo || '—' },
-  { label: 'Pic', value: summary.value.peakElo || '—' },
-  { label: 'Champions', value: `${summary.value.alive} en vie · ${summary.value.fallen} tombés` },
-  { label: 'Meilleure série', value: String(summary.value.bestStreak) },
-])
+const pendingWheels = computed(() => run.value.wheels.filter(w => w.kind !== 'sanction' && (w.status === 'ready' || w.status === 'spun')))
+
+/** Champions that may leave: why, and what to do about it. */
+const risks = computed(() => (live.value
+  ? team.value.flatMap(c => (props.dto.championStatus[c.uid]?.risks ?? []).map(r => ({ c, r })))
+  : []))
+const critical = computed(() => risks.value.some(x => x.r.level === 'critical'))
+const riskTitle = computed(() => {
+  const who = new Set(risks.value.map(x => x.c.uid)).size
+  const firstRisk = risks.value[0]
+  return who > 1 ? `${who} champions risquent de partir` : `${firstRisk ? nuzlolShortName(firstRisk.c) : ''} risque de partir`
+})
+
+const resting = (c: LoLNuzlolChampion) => !!props.dto.championStatus[c.uid]?.resting
+const cardRisk = (c: LoLNuzlolChampion) => props.dto.championStatus[c.uid]?.risks[0] ?? null
+const hearts = (c: LoLNuzlolChampion) => Array.from({ length: limit.value }, (_, i) => i < c.affinity)
+
+// ── Next round, as the zip's card: a big number, a gauge, one line of rule.
+const placement = computed(() => run.value.validGames < run.value.rules.placementGames)
+const round = computed(() => {
+  const r = run.value.rules
+  if (run.value.rounds.pending > 0) {
+    const n = run.value.rounds.pending
+    return { big: n, label: n > 1 ? 'Rounds ouverts' : 'Round ouvert', mode: 'capture' as const, sub: 'Gagne-la : la roue tire un champion que tu n’as jamais affronté.' }
+  }
+  if (placement.value) {
+    const done = run.value.rounds.placementWins % Math.max(1, r.roundEveryWins)
+    const left = r.roundEveryWins - done
+    return { big: left, label: left > 1 ? 'Victoires restantes' : 'Victoire restante', mode: 'wins' as const, done, sub: `${r.roundEveryWins > 1 ? `Un round toutes les ${r.roundEveryWins} victoires` : 'Un round à chaque victoire'} · placements ${run.value.validGames}/${r.placementGames}` }
+  }
+  const got = run.value.rounds.progress || 0
+  return { big: Math.max(0, r.roundEveryLP - got), label: `${unit.value} à gagner`, mode: 'lp' as const, got, sub: `Un round tous les ${r.roundEveryLP} ${unit.value} gagnés : les défaites ne retirent rien.` }
+})
+const modeChip = computed(() => (placement.value ? 'Mode victoires' : unit.value === 'pts' ? 'Mode points' : 'Mode LP'))
+const nextEvent = computed(() => (run.value.rounds.pending > 0 ? null : run.value.nextEvent))
+const capricious = computed(() => team.value.filter(c => resting(c) && c.whim))
+
+const eggs = computed(() => run.value.eggs.filter(e => e.status === 'incubating'))
+const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlolNotableEvent(e.type)).slice(0, 5))
 </script>
 
 <template>
-  <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-    <div class="flex min-w-0 flex-col gap-5">
-      <button
-        v-if="pendingWheels"
-        type="button"
-        class="nz-panel-gold flex w-full cursor-pointer items-center gap-3.5 px-4 py-3 text-left"
-        @click="emit('tab', 'wheel')"
-      >
-        <span class="nz-ping" aria-hidden="true" />
-        <b class="nz-cond text-[15px] tracking-[0.08em] uppercase">Capture</b>
-        <span class="flex-1 text-[13.5px] text-nz-text-2">{{ pendingWheels }} roue{{ pendingWheels > 1 ? 's' : '' }} à tourner.</span>
-        <em class="nz-label text-[13px] text-nz-gold not-italic">Tourner la roue →</em>
-      </button>
+  <div class="flex flex-col gap-3.5">
+    <!-- The mountain runs edge to edge, flush under the game bar: the page's container is undone here. -->
+    <NuzlolScene :run="run" class="mx-[calc(50%-50vw)] -mt-5 mb-1 md:-mt-6" @game="emit('game', $event)" />
 
-      <dl class="m-0 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <div v-for="k in kpis" :key="k.label" class="flex flex-col gap-1.5 rounded-2 border border-nz-line bg-nz-bg-2 px-3.5 py-3">
-          <dt class="nz-label text-nz-muted">{{ k.label }}</dt>
-          <dd class="nz-num m-0 text-[24px] text-nz-text">{{ k.value }}</dd>
-        </div>
-      </dl>
+    <button
+      v-if="pendingWheels.length"
+      type="button"
+      class="nz-panel-gold flex w-full cursor-pointer items-center gap-3.5 px-4 py-3 text-left"
+      @click="emit('tab', 'wheel')"
+    >
+      <span class="nz-ping shrink-0" aria-hidden="true" />
+      <b class="nz-cond text-[15px] tracking-[0.08em] whitespace-nowrap uppercase">Roue de capture prête</b>
+      <span class="flex-1 text-[13.5px] text-nz-muted">
+        {{ pendingWheels.length > 1 ? `${pendingWheels.length} roues en attente` : `${pendingWheels[0]?.candidates.length ?? 0} champions jamais affrontés : va révéler ta capture` }}
+      </span>
+      <em class="nz-label text-[13px] whitespace-nowrap text-nz-gold not-italic">Ouvrir la roue →</em>
+    </button>
 
-      <section class="nz-panel flex flex-col gap-3 px-[18px] py-4" :class="nextEvent?.kind === 'doubleXp' ? '!border-nz-gold/55' : ''">
-        <h2 class="nz-label m-0 text-[13px] text-nz-muted">Prochaine game</h2>
-        <template v-if="run.rounds.pending > 0">
-          <p class="nz-cond m-0 text-[24px] text-nz-gold">Game de capture</p>
-          <p class="m-0 text-[13.5px] text-nz-text-2">
-            Gagne-la et une roue s’ouvre{{ run.rules.captureLoss === 'retry' ? ' ; perdue, la suivante rejoue la capture.' : ' ; perdue, la capture est perdue.' }}
-            <span v-if="run.rounds.pending > 1" class="text-nz-muted"> ({{ run.rounds.pending }} rounds en attente)</span>
-          </p>
-        </template>
-        <p v-else-if="placement" class="m-0 text-[13.5px] text-nz-text-2">
-          Placement : <b class="nz-num text-[16px] text-nz-text">{{ run.validGames }}/{{ run.rules.placementGames }}</b> games. Un round s’ouvre toutes les {{ run.rules.roundEveryWins }} victoire{{ run.rules.roundEveryWins > 1 ? 's' : '' }}.
-        </p>
-        <div v-else class="flex flex-col gap-2.5">
-          <p class="m-0 flex items-baseline gap-2.5">
-            <b class="nz-num text-[48px] text-nz-text">{{ Math.max(0, run.rules.roundEveryLP - run.rounds.progress) }}</b>
-            <span class="nz-label text-[14px] text-nz-text-2">LP avant le prochain round</span>
-          </p>
-          <span class="relative block h-[26px] overflow-hidden rounded-1 border border-nz-line-2 bg-nz-bg-2">
-            <span class="absolute inset-y-0 left-0 bg-gradient-to-r from-nz-gold/35 to-nz-gold/70 transition-[width] duration-200 ease-out" :style="{ width: `${roundProgress}%` }" />
-            <span class="nz-label relative grid h-full place-items-center text-[12px] text-nz-text">{{ run.rounds.progress }} / {{ run.rules.roundEveryLP }} LP</span>
-          </span>
-        </div>
-        <div
-          v-if="nextEvent"
-          class="flex flex-wrap items-center gap-2.5 rounded-1 border px-3 py-2.5"
-          :class="nextEvent.kind === 'doubleXp' ? 'border-nz-gold/55 bg-nz-gold/8' : 'border-nz-line-2 bg-nz-bg-2'"
-        >
-          <Icon :name="nextEvent.kind === 'doubleXp' ? 'lucide:chevrons-up' : 'lucide:target'" class="size-4 shrink-0 text-nz-gold" aria-hidden="true" />
-          <span class="min-w-0 flex-1 text-[13.5px] text-nz-text-2">
-            <b class="nz-cond text-[16px] tracking-[0.04em] uppercase" :class="nextEvent.kind === 'doubleXp' ? 'text-nz-gold-2' : 'text-nz-text'">{{ nextEvent.kind === 'doubleXp' ? 'Double XP' : 'Objectif' }}</b>
-            · {{ nextEvent.kind === 'doubleXp' ? 'Une victoire vaut deux niveaux (trois avec le MVP).' : nextEvent.label }}
-          </span>
-          <span v-if="nextEvent.gold" class="nz-num inline-flex items-center gap-1.5 text-[17px] text-nz-gold-2"><span class="nz-coin" aria-hidden="true" />+{{ nextEvent.gold }}</span>
-        </div>
-        <p class="m-0 text-[12.5px] text-nz-muted">MVP de la game : un niveau de plus, et +{{ run.rules.mvpGold }} or.</p>
-        <p v-for="c in capricious" :key="c.uid" class="m-0 flex items-start gap-2 rounded-1 border border-nz-amber/40 bg-nz-amber/7 px-3 py-2 text-[13px] text-nz-amber">
-          <span><b class="font-[700]">{{ nuzlolShortName(c) }}</b> fait un caprice : s’il rejoue tout de suite, build {{ c.whim }} imposé. Joue quelqu’un d’autre pour le calmer.</span>
-        </p>
-      </section>
-
-      <section class="flex flex-col gap-3">
-        <div class="flex items-baseline justify-between gap-2">
-          <h2 class="nz-label m-0 text-[13px] text-nz-muted">Équipe</h2>
-          <button type="button" class="nz-link nz-label cursor-pointer border-0 bg-transparent p-0 text-[12.5px]" @click="emit('tab', 'team')">Gérer</button>
-        </div>
-        <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-          <li v-for="c in team" :key="c.uid" class="w-[104px]">
-            <button type="button" class="block w-full cursor-pointer border-0 bg-transparent p-0" @click="emit('open', c.uid)">
-              <NuzlolPortrait :champion-id="c.championId" :skin-num="c.skinNum" :name="nuzlolShortName(c)" :shiny="c.shiny" :level="c.level" size="sm" fluid />
+    <div
+      v-if="risks.length"
+      class="flex items-start gap-3.5 rounded-2 border px-4 py-3"
+      :class="critical ? 'border-nz-red/60 bg-gradient-to-r from-nz-red/16 to-nz-panel to-65%' : 'border-nz-amber/55 bg-gradient-to-r from-nz-amber/14 to-nz-panel to-65%'"
+      role="status"
+    >
+      <span class="nz-ping mt-[5px] shrink-0" :class="critical ? 'nz-ping-red' : ''" aria-hidden="true" />
+      <div class="grid min-w-0 flex-1 gap-2">
+        <b class="nz-cond text-[15px] tracking-[0.06em] uppercase">{{ riskTitle }}</b>
+        <ul class="m-0 grid list-none gap-1.5 p-0">
+          <li v-for="{ c, r } in risks" :key="c.uid + r.kind">
+            <button type="button" class="-mx-1.5 flex w-[calc(100%+12px)] cursor-pointer items-center gap-2.5 rounded-2 border-0 bg-transparent px-1.5 py-1 text-left hover:bg-nz-white/5" @click="emit('open', c.uid)">
+              <img :src="nuzlolLoadingArt(c.championId, c.skinNum)" alt="" class="size-[34px] shrink-0 rounded-full object-cover object-[50%_15%]">
+              <span class="text-[13.5px] leading-[1.4] text-nz-text-2">
+                <strong class="text-nz-text">{{ nuzlolShortName(c) }} · {{ r.short }}</strong> {{ r.reason }}
+                <em class="block text-[12.5px] text-nz-gold not-italic">{{ r.fix }}</em>
+              </span>
             </button>
           </li>
         </ul>
+      </div>
+    </div>
+
+    <div v-if="run.status === 'over'" class="nz-panel-red flex flex-wrap items-center gap-3.5 px-4 py-3">
+      <b class="nz-cond text-[15px] tracking-[0.08em] uppercase">Run terminée</b>
+      <span class="flex-1 text-[13.5px] text-nz-muted">Plus aucun champion en vie : tu as tenu {{ run.validGames }} games. Le mémorial garde leur histoire.</span>
+      <button type="button" class="nz-label cursor-pointer border-0 bg-transparent p-0 text-[13px] text-nz-gold" @click="emit('tab', 'memorial')">Voir le mémorial →</button>
+    </div>
+
+    <div class="grid gap-3.5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+      <section class="nz-panel px-[18px] py-4">
+        <header class="nz-label mb-3 flex flex-wrap items-center gap-2.5 text-[13px] text-nz-muted">
+          <h2 class="m-0 mr-auto text-[13px]">Équipe · {{ team.length }} / {{ dto.teamSize }}</h2>
+          <span class="nz-chip" :title="`1 changement toutes les ${run.rules.teamChangeEvery} games valides. Remplir une place libre est gratuit.`">
+            <Icon name="lucide:arrow-left-right" class="size-3" aria-hidden="true" />{{ run.teamChanges }} changement{{ run.teamChanges > 1 ? 's' : '' }}
+          </span>
+          <button v-if="pcCount" type="button" class="nz-label cursor-pointer border-0 bg-transparent p-0 text-[12.5px] text-nz-gold hover:text-nz-gold-2" @click="emit('tab', 'team')">PC · {{ pcCount }} →</button>
+        </header>
+        <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-2 p-0">
+          <li v-for="c in team" :key="c.uid">
+            <button
+              type="button"
+              class="group relative block aspect-[2/3] w-full cursor-pointer overflow-hidden rounded-2 border bg-nz-deep p-0 text-left transition-[transform,border-color] duration-150 ease-out hover:-translate-y-[3px] focus-visible:-translate-y-[3px]"
+              :class="[c.shiny ? 'nz-shiny-frame' : cardRisk(c)?.level === 'critical' ? 'border-nz-red' : cardRisk(c) ? 'border-nz-amber' : 'border-nz-line-2 hover:border-nz-gold']"
+              :aria-label="`${nuzlolShortName(c)}, niveau ${c.level}${c.shiny ? ', shiny' : ''}`"
+              @click="emit('open', c.uid)"
+            >
+              <img :src="nuzlolLoadingArt(c.championId, c.skinNum)" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" :class="resting(c) ? 'brightness-70 grayscale-[.7]' : ''">
+              <span v-if="c.shiny" class="nz-holo absolute inset-0" aria-hidden="true" />
+              <span class="nz-art-fade absolute inset-0" aria-hidden="true" />
+              <span class="nz-label absolute top-[5px] left-[5px] z-[2] rounded-[3px] bg-nz-deep/75 px-[5px] py-0.5 text-[10px] text-nz-text">Niv. {{ c.level }}</span>
+              <span v-if="c.shiny" class="nz-shiny-tag absolute top-6 left-[5px] z-[3]">✦ Shiny</span>
+              <span
+                v-if="cardRisk(c)"
+                class="nz-label absolute inset-x-1 top-[26px] z-[3] rounded-[3px] px-1 py-[3px] text-center text-[9.5px]"
+                :class="cardRisk(c)?.level === 'critical' ? 'animate-[nz-pulse_1.6s_ease-in-out_infinite] bg-nz-red text-nz-white' : 'bg-nz-amber text-nz-on-gold'"
+              >⚠ {{ cardRisk(c)?.short }}</span>
+              <span class="absolute inset-x-1.5 bottom-1.5 z-[2] grid gap-px">
+                <strong class="nz-cond truncate text-[14px] leading-[1.05] text-nz-text">{{ nuzlolShortName(c) }}</strong>
+                <span v-if="limit" class="flex gap-px" :aria-label="`Affinité ${c.affinity} sur ${limit}`">
+                  <Icon v-for="(on, i) in hearts(c)" :key="i" name="lucide:heart" class="size-2.5" :class="on ? 'fill-nz-heart text-nz-heart' : 'text-nz-white/25'" aria-hidden="true" />
+                </span>
+                <small class="nz-label truncate text-[9.5px] text-nz-gold-2">{{ c.shiny ? 'Tous les builds' : resting(c) && c.whim ? `Caprice · ${c.whim}` : c.build ?? '' }}</small>
+              </span>
+            </button>
+          </li>
+          <li v-for="k in free" :key="`free-${k}`" class="nz-label grid aspect-[2/3] place-items-center rounded-2 border border-dashed border-nz-line-2 text-[10.5px] text-nz-faint">
+            Libre
+          </li>
+        </ul>
+        <p v-if="!team.length" class="m-0 mt-2 text-[12.5px] text-nz-muted">Équipe vide{{ pcCount ? ' : ajoute un champion depuis le PC.' : '.' }}</p>
       </section>
 
-      <section class="nz-panel flex flex-col gap-3 px-[18px] py-4">
-        <div class="flex items-baseline justify-between gap-2">
-          <h2 class="nz-label m-0 text-[13px] text-nz-muted">Derniers événements</h2>
-          <button type="button" class="nz-link nz-label cursor-pointer border-0 bg-transparent p-0 text-[12.5px]" @click="emit('tab', 'journal')">Tout le journal</button>
+      <section class="nz-panel flex flex-col gap-2.5 px-[18px] py-4" :class="nextEvent?.kind === 'doubleXp' ? '!border-nz-gold/55' : ''">
+        <header class="nz-label flex items-center justify-between gap-2 text-[13px]">
+          <h2 class="m-0 text-[13px] text-nz-gold">Prochain round</h2>
+          <span class="nz-chip">{{ modeChip }}</span>
+        </header>
+        <p class="m-0 flex items-baseline gap-2.5">
+          <b class="nz-num text-[56px] leading-[0.9] text-nz-text">{{ round.big }}</b>
+          <span class="nz-label text-[15px] text-nz-text-2">{{ round.label }}</span>
+        </p>
+        <p
+          v-if="round.mode === 'capture'"
+          class="nz-label m-0 animate-[nz-pulse_2s_ease-in-out_infinite] rounded-1 border border-dashed border-nz-gold/55 bg-nz-gold/7 p-2 text-center text-[12.5px] text-nz-gold"
+        >La prochaine game est une game de capture</p>
+        <div v-else-if="round.mode === 'wins'" class="flex justify-center gap-1.5 rounded-1 border border-dashed border-nz-line-2 p-2">
+          <span
+            v-for="i in run.rules.roundEveryWins"
+            :key="i"
+            class="nz-label flex-1 rounded-[3px] p-1 text-center text-[12px]"
+            :class="i <= (round.done ?? 0) ? 'bg-nz-gold/18 text-nz-gold' : 'text-nz-faint'"
+          >V{{ i }}</span>
         </div>
-        <ol class="m-0 flex list-none flex-col gap-2.5 p-0">
+        <span v-else class="relative block h-[26px] overflow-hidden rounded-1 border border-nz-line-2 bg-nz-bg-2">
+          <span class="absolute inset-y-0 left-0 bg-gradient-to-r from-nz-gold/35 to-nz-gold/70 transition-[width] duration-200 ease-out" :style="{ width: `${Math.min(100, ((round.got ?? 0) / Math.max(1, run.rules.roundEveryLP)) * 100)}%` }" />
+          <span class="nz-label relative grid h-full place-items-center text-[12px] text-nz-text">{{ round.got }} / {{ run.rules.roundEveryLP }} {{ unit }}</span>
+        </span>
+        <p class="m-0 text-[12.5px] text-nz-muted">{{ round.sub }}</p>
+
+        <div
+          v-if="nextEvent"
+          class="mt-1 flex flex-wrap items-center gap-2.5 rounded-1 border px-3 py-2.5"
+          :class="nextEvent.kind === 'doubleXp' ? 'border-nz-gold/55 bg-nz-gold/8' : 'border-nz-line-2 bg-nz-bg-2'"
+        >
+          <Icon :name="nextEvent.kind === 'doubleXp' ? 'lucide:chevrons-up' : 'lucide:target'" class="size-4 shrink-0 text-nz-gold" aria-hidden="true" />
+          <span class="min-w-0 flex-1 text-[13px] text-nz-text-2">
+            <b class="nz-cond text-[15px] tracking-[0.04em] uppercase" :class="nextEvent.kind === 'doubleXp' ? 'text-nz-gold-2' : 'text-nz-text'">{{ nextEvent.kind === 'doubleXp' ? 'Double XP' : 'Objectif' }}</b>
+            · {{ nextEvent.kind === 'doubleXp' ? 'une victoire vaut deux niveaux.' : nextEvent.label }}
+          </span>
+          <span v-if="nextEvent.gold" class="nz-num inline-flex items-center gap-1.5 text-[17px] text-nz-gold-2"><span class="nz-coin" aria-hidden="true" />+{{ nextEvent.gold }}</span>
+        </div>
+        <p v-for="c in capricious" :key="c.uid" class="m-0 rounded-1 border border-nz-amber/40 bg-nz-amber/7 px-3 py-2 text-[12.5px] text-nz-amber">
+          <b>{{ nuzlolShortName(c) }}</b> fait un caprice : rejoué tout de suite, build {{ c.whim }} imposé.
+        </p>
+        <p class="m-0 mt-auto text-[12px] text-nz-muted">MVP : un niveau de plus et +{{ run.rules.mvpGold }} or.</p>
+      </section>
+
+      <section class="nz-panel flex flex-col px-[18px] py-4">
+        <header class="nz-label mb-3 flex items-center justify-between gap-2 text-[13px] text-nz-muted">
+          <h2 class="m-0 text-[13px]">Journal récent</h2>
+          <button type="button" class="nz-label cursor-pointer border-0 bg-transparent p-0 text-[12.5px] text-nz-gold hover:text-nz-gold-2" @click="emit('tab', 'journal')">Tout le journal →</button>
+        </header>
+        <p v-if="!recent.length" class="m-0 text-[13px] text-nz-muted">Rien encore : la première game écrira la première ligne.</p>
+        <ol v-else class="m-0 grid list-none gap-[9px] p-0">
           <li v-for="entry in recent" :key="entry.id" class="flex items-start gap-2.5">
-            <span class="mt-[5px] size-2 shrink-0 rounded-full bg-nz-gold" aria-hidden="true" />
-            <span class="flex min-w-0 flex-col">
-              <span class="text-[13.5px] font-semibold text-nz-text">{{ nuzlolPlainText(entry.text) }}</span>
-              <small class="nz-label text-[10.5px] text-nz-muted">{{ formatDayMonth(entry.on) }} · {{ formatClock(entry.on) }}</small>
+            <span class="mt-[5px] size-2 shrink-0 rounded-full" :class="nuzlolEventTone(entry.type)" aria-hidden="true" />
+            <span class="grid text-[13px] font-semibold text-nz-text">
+              {{ nuzlolPlainText(entry.text) }}
+              <small class="nz-label text-[10.5px] font-bold text-nz-muted">{{ now ? timeAgo(entry.on, now) : '' }}</small>
             </span>
           </li>
         </ol>
       </section>
-    </div>
 
-    <aside class="nz-panel px-[18px] py-4 lg:sticky lg:top-24 lg:self-start">
-      <h2 class="nz-label m-0 mb-3 text-[13px] text-nz-muted">La montagne</h2>
-      <NuzlolMountain :rank="run.rank" :peak-abs="run.peakAbs" :start-abs="run.startAbs" :normal="run.mode === 'normal'" />
-    </aside>
+      <section v-if="eggs.length" class="nz-panel px-[18px] py-4 xl:col-span-3">
+        <header class="nz-label mb-3 flex items-center justify-between gap-2 text-[13px] text-nz-muted">
+          <h2 class="m-0 text-[13px]">Œufs en incubation · {{ eggs.length }}</h2>
+          <button type="button" class="nz-label cursor-pointer border-0 bg-transparent p-0 text-[12.5px] text-nz-gold hover:text-nz-gold-2" @click="emit('tab', 'shop')">Boutique →</button>
+        </header>
+        <ul class="m-0 grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
+          <li v-for="egg in eggs" :key="egg.id" class="flex gap-3 rounded-2 border border-nz-line bg-nz-bg-2 px-3 py-2.5">
+            <Icon name="lucide:egg" class="mt-0.5 size-5 shrink-0 text-nz-gold" aria-hidden="true" />
+            <div class="min-w-0">
+              <b class="nz-cond text-[16px] tracking-[0.03em]">{{ egg.name }}</b>
+              <p v-for="g in egg.goals" :key="g.label" class="m-0 mt-1 flex items-start gap-1.5 text-[12.5px]" :class="g.done ? 'text-nz-green' : 'text-nz-text-2'">
+                <Icon :name="g.done ? 'lucide:check' : 'lucide:circle'" class="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                <span>{{ g.label }}<template v-if="!g.done && g.target > 1"> · {{ g.progress }}/{{ g.target }}</template></span>
+              </p>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
   </div>
 </template>
