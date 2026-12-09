@@ -1,24 +1,99 @@
-# JungleDiff
+<p align="center">
+  <img src="./app/assets/img/JungleDiff_Logo.png" alt="JungleDiff" width="128" />
+</p>
 
-JungleDiff is a League of Legends stats tracker built with a strict Nuxt 4 architecture and Keycloak
-OIDC authentication.
+<h1 align="center">JungleDiff</h1>
+
+<p align="center">
+  <strong>Le tracker League of Legends du crew.</strong><br />
+  Ladders, player profiles, game analysis, an AI coach, a Nuzlocke played on real games,
+  and a desktop app that reads the League client.
+</p>
+
+<p align="center">
+  <a href="https://junglediff.fr">junglediff.fr</a> ·
+  <a href="https://github.com/LeadOn/Jungle-Diff/releases/latest">Desktop app</a> ·
+  <a href="https://val.junglediff.fr">PeekDiff</a> ·
+  <a href="https://github.com/LeadOn/GameOn-API">GameOn API</a>
+</p>
+
+<p align="center">
+  <img alt="Version" src="https://img.shields.io/badge/version-2.0.0-2f6f5e" />
+  <img alt="Nuxt" src="https://img.shields.io/badge/Nuxt-4.7-00DC82?logo=nuxt&logoColor=white" />
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" />
+  <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&logoColor=white" />
+  <img alt="Keycloak" src="https://img.shields.io/badge/auth-Keycloak-4D4D4D?logo=keycloak&logoColor=white" />
+</p>
+
+JungleDiff follows a closed group of League of Legends players, "the crew". It reads their games from
+the [GameOn API](https://github.com/LeadOn/GameOn-API), enriches them with Riot's Data Dragon and
+CommunityDragon, and shows them in French. There is no public sign-up: an account exists so that a
+crew member can edit their own profile and play their own NuzLoL run.
+
+## 🌿 What it does
+
+| | |
+| --- | --- |
+| **Accueil** `/` | The crew's week in one page: a headline written from the data ("Le crew a lâché 107 LP cette semaine."), the week day by day, who is in game right now, the ladder with its podium and rank scale, the recent games, the player of the week, the month's records and the crew's champions. |
+| **Profils** `/summoner/[id]` | A player's hero over their main champion's splash, Solo/Duo and Flex cards, performance KPIs over a period, LP progression with one bar per ranked game, champions, roles, duos and the match history. |
+| **Parties** `/game/[id]/[playerId]` | One game in five tabs: scoreboards with advanced stats, a film of the game (minimap, gold race, kill feed), performance charts, the AI coach's report and the raw data. LP won or lost on every row. |
+| **Stats** `/stats` | The crew's all-time records, one award per card, filterable by queue, period and smurfs. |
+| **rAImmus** | The AI coach (Rammus + AI): a synthesis of a game, what went well, what to work on and a mark out of ten, generated on demand behind a queue. |
+| **NuzLoL** `/nuzlol` | A League Nuzlocke played on the crew's real ranked games: starters, a case-opening wheel, kill drops, fusion eggs, levels, evolutions, a shop and a memorial for the fallen. Its own game-like skin. |
+| **Application de bureau** `desktop/` | JungleDiff in its own window for macOS and Windows, reading the League client: owned skins, the game in progress, exact LP, custom games and missed games, relayed to the API with the player's session. |
+| **Admin** `/admin` | For `gameon_admin` holders: accounts, smurfs, crew membership, match resyncs, custom game imports, LP recomputes and coach regenerations. |
+
+The crew search opens from anywhere (⌘K / Ctrl K, "/"), the site has a light and a dark theme, and a
+button in the header leads to [PeekDiff](https://val.junglediff.fr), the crew's Valorant twin, which
+shares the same sign-in.
+
+## 🧭 Ecosystem
+
+```mermaid
+flowchart LR
+  subgraph Player
+    B[Browser]
+    D["JungleDiff desktop app<br/>(Tauri, reads the League client)"]
+  end
+  B -->|HTTPS| S
+  D -->|loads the site| S
+  S["JungleDiff site<br/>Nuxt 4 SSR + Nitro"] -->|"/api/gameon proxy,<br/>bearer from httpOnly cookies"| A["GameOn API<br/>.NET 10"]
+  S -->|OIDC, server-side| K[Keycloak]
+  A --> R[Riot Games API]
+  A --> DB[(SQL Server)]
+  P["PeekDiff<br/>(Valorant)"] --> A
+  P -. same realm .- K
+  D -. "LCU on 127.0.0.1,<br/>Riot's own certificate" .- L[League client]
+```
+
+- **The site never talks to an upstream from the browser**: every data call goes through Nitro's
+  proxy, which attaches the session's bearer; no token reaches the page.
+- **The desktop app never talks to the API**: its native side reads the League client and queues
+  what it finds; the page relays it with its own session.
+- **The API does the work**: Riot synchronisation, LP attribution, the coach's queue and NuzLoL's
+  rule engine all run there. The site renders.
 
 ## 🚀 Technology Stack
 
 - **Framework:** Nuxt 4.7.1 (SSR enabled, `app/` structure, Nitro server routes under `server/`)
 - **Language:** TypeScript (strict mode, no `any`)
-- **Styling:** Tailwind CSS v4 with a custom CSS-variable design system
+- **Styling:** Tailwind CSS v4 driven by the Canopée design system (`docs/canopee/`), plus NuzLoL's
+  own scoped skin
 - **State:** Pinia (setup stores)
 - **Auth:** Keycloak OIDC, implemented server-side in Nitro — no OIDC library ships to the browser
-- **Assets:** `@nuxt/fonts` (self-hosted Archivo / Geist Mono), `@nuxt/icon` (lucide)
+- **Assets:** `@nuxt/fonts` (self-hosted Archivo / Geist Mono; Barlow Condensed and Inter for
+  NuzLoL), `@nuxt/icon` (lucide)
 - **Charts:** `chart.js` + `vue-chartjs`
+- **Desktop app:** Tauri 2, Rust (tokio, reqwest over rustls), WKWebView on macOS and WebView2 on
+  Windows
+- **Tests:** Playwright end to end, `cargo test` for the desktop app's pure logic
 
 ## 📂 Architecture
 
 ### Application (`app/`)
 
 - `app/pages/` — page components and data orchestration via `useAsyncData`.
-- `app/components/` — reusable components, split into `ui/`, `home/`, `lol/`, `admin/` and `nuzlol/` domains.
+- `app/components/` — reusable components, split into `ui/`, `home/`, `lol/`, `admin/`, `nuzlol/` and `desktop/` domains.
   The default layout mounts `ui/AppHeader`, `ui/AppBottomNav` (phones) and `lol/LolPlayerPalette`
   (crew search) once; `app/layouts/admin.vue` is the admin space's own chrome. The header carries a
   button with PeekDiff's logo to the crew's Valorant twin, from `sm:` up; on phones a "PeekDiff ↗"
@@ -57,6 +132,14 @@ OIDC authentication.
 
 Contracts used by both Nitro and the app (e.g. `SessionState`), imported via `#shared`, and the
 little logic both sides run (`shared/utils/admin-access.ts`: the admin role, the admin path test).
+
+### Desktop app (`desktop/`)
+
+Its own `package.json` (the Tauri CLI) and the Rust crate under `src-tauri/`: `lcu.rs` (finding and
+talking to the League client), `watcher.rs` (the client's state, a game's start and end),
+`history.rs` (the catch-up on missed games), `client_data.rs` (what `/desktop` browses), `parse.rs`
+(pure, tested), `outbox.rs` and `model.rs` (the contract with the page). The capability that lets the
+page call it is `src-tauri/capabilities/junglediff-site.json`.
 
 ## 📐 Conventions
 
@@ -213,19 +296,62 @@ leaderboard ranks each player's best run by games survived, then average elo.
   no voice on a drop.
 - **Nicknames**: given when the champion arrives — in the starter or wheel reveal, or in the
   "Débloqué" popup of a drop or an egg (now or never) — and again only when it evolves.
-- **Reading the League client — to do.** The goal: a signed-in player's browser reads their own
-  League client, so a game that ends is synced at once, owned skins are used for captures and
-  evolutions, and kills in progress are announced as drops. Not built yet: games arrive through the
-  API's background job (every 3 min) or "Synchroniser", and every champion wears its base skin. The
-  API routes are ready (`POST lol/nuzlol/me/skins`, `POST lol/nuzlol/me/live`). A first attempt, a
-  Node script run on the player's PC, was removed on 2026-12-07 — the target is the browser, not an
-  external script. The client's own API (random port, rotating password, Riot-signed certificate,
-  CORS pinned to its own origin) cannot be called from a page, so the design is still open; see
-  "NuzLoL and the League client: TO DO" in `CLAUDE.md`.
+- **Reading the League client: through the desktop app.** In a browser, games arrive through the
+  API's background job (every 3 min) or "Synchroniser" and every champion wears its base skin. Inside
+  the JungleDiff desktop app (below), a finished game is imported at once, owned skins reach the API,
+  and the run's owner sees the game in progress (`NuzlolLiveBand`: whether it counts, its event, the
+  whim, the drops so far).
 - **Status**: front and API written on 2026-12-07; lint, types and build pass. The run page has been
   rendered against a run built by the real engine (mock upstream): every tab, the champion sheets,
   the egg dialog and the unlock popup. Not yet exercised end
   to end against a deployed API with the migration `Added_Nuzlol` applied.
+
+## 🖥️ Desktop app (`desktop/`)
+
+<img src="./desktop/src-tauri/icons/128x128.png" alt="" width="64" align="right" />
+
+A Tauri 2 app for macOS and Windows, version 1.0.0: the live site in its own window, plus a native
+side (Rust) that reads the player's League client — which no web page can reach (random port and
+password, a certificate signed by Riot's own root, closed CORS). It replaces the Node bridge removed
+on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.md).
+
+- **The page relays, the app never calls the API**: the native side keeps an outbox (owned skins, a
+  finished game, the ranked reading around it, a custom game's history and timeline) that
+  `useDesktopClient` drains with the page's own session. The contract is
+  `app/lib/types/desktop.ts` (mirrored by `src-tauri/src/model.rs`, versioned by `DESKTOP_PROTOCOL`),
+  granted to junglediff.fr only.
+- **The connection is visible**: inside the app, a "Client LoL" link in the header (a grey, green or
+  pulsing red dot) leads to `/desktop`, which shows the client's state, the signed-in account, what
+  waits to be sent and the latest relays with the API's answer.
+- **Outside the app, the site asks for it**: a "Télécharger l'app" button in the header, a footer link,
+  and on NuzLoL a "Pour la meilleure expérience de jeu" panel under the hero plus a band on the owner's
+  live run. `/desktop` is then the download page (`NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL`, the latest GitHub
+  release by default: publish the app's release as *Latest*, see `desktop/BUILD.md`).
+- **It updates itself**: every six hours (never during a game) it asks the site for the newest
+  `desktop-vX.Y.Z` release (`/api/desktop/update`), downloads it in the background, checks it was
+  signed by the maintainer's key for that version, and installs it on "Redémarrer et mettre à jour"
+  on `/desktop` or when the app quits.
+- **Missed games are caught up**: every 10 minutes (and on demand from `/desktop`) the app reads the
+  client's last 20 games and queues those not handed over yet, so a game played with the app closed
+  still reaches JungleDiff and the NuzLoL run.
+- **What the client knows can be browsed** on `/desktop` inside the app: ranks as the client reads them,
+  owned skins (searchable, with their French names), and the custom games of the client's last 100
+  games, each linked to JungleDiff when stored or importable in one click.
+- **API routes it uses** (GameOn-API branch `features/desktop-client`): `POST lol/nuzlol/me/skins`
+  (now any of the player's accounts, smurfs included), `POST lol/nuzlol/me/live`,
+  `POST lol/match/{id}/import`, and two new ones — `POST lol/match/{id}/client-rank` (exact LP from the
+  client, stored apart so a resync never loses it) and `POST lol/match/custom/client` (a custom game
+  sent by a player who played it; the first copy is kept unless a later one brings the timeline).
+- **Build**: Rust (`rustup`) and `npm ci` in `desktop/`, then `npm run dev` against `nuxt dev`, or
+  `npm run build` for the `.dmg` (on a Mac) and the `.exe` installer (on Windows) — the full procedure,
+  first launch on an unsigned app included, is [`desktop/BUILD.md`](./desktop/BUILD.md). Players
+  install nothing else.
+- **Status (2026-12-09)**: runs on macOS against `nuxt dev` and a local API: Keycloak sign-in in the
+  window, the client read (account, phase, ranks, skins), skins relayed, the history catch-up queuing
+  and relaying custom games without duplicating them. The release `.dmg` builds. Not yet seen: a full
+  ranked game (live band, import, LP reading), Windows. The updater was checked end to end on macOS
+  (installed from the restart button and at quit, a forged version refused). Still to do: a release workflow, champion select
+  advice, a tray icon.
 
 ## 🛠️ Admin space
 
@@ -289,95 +415,27 @@ Copy `.env.example` to `.env`:
 | `NUXT_GAME_ON_API_URL`           | no       | Overrides the proxy target server-side; defaults to the public URL        |
 | `NUXT_KEYCLOAK_CLIENT_SECRET`    | no       | Only for a confidential Keycloak client; empty means public client + PKCE |
 | `NUXT_PUBLIC_PEEK_DIFF_URL`      | no       | Target of the PeekDiff button (default `https://val.junglediff.fr`)       |
+| `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL` | no     | Desktop app download (default: the latest GitHub release)                 |
+| `NUXT_DESKTOP_RELEASES_REPO`     | no       | Repository whose `desktop-v*` releases feed the app's updater (default `LeadOn/Jungle-Diff`) |
 
 The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
-## 📊 Current State
+## 📜 History
 
-- Production hardening pass completed on 2026-09-16. `vue-tsc --noEmit`, `eslint .` (0 errors,
-  0 warnings) and `nuxt build` all pass, and every page was verified in a real browser with a clean
-  console.
-- **Auth** reworked into the server-side flow described above; `oidc-client-ts` removed.
-- **Resilience:** timeouts and bounded retries on every outbound call. Data Dragon versions are
-  cached server-side — previously _two_ uncached CDN calls fired on every SSR render, so any Riot CDN
-  slowdown propagated to every page.
-- **Correct HTTP semantics:** unknown players and matches now return a real 404 with the branded
-  error page instead of a 200 carrying an error panel.
-- **SEO:** the Summoner Profile is server-rendered; it used to be client-only and was served empty to
-  crawlers, with `useSeoMeta` describing a player not yet loaded.
-- **Data freshness:** the home page (crew stats, ladder, recent games) used to keep the values of the
-  very first page load for the whole SPA session. The `lol` store now stamps each successful load and
-  reuses it for 60 s only, and the matching `useAsyncData` calls opt out of Nuxt's per-key cache after
-  hydration via `cacheOnlyDuringHydration`. Both halves are required: the store window alone never
-  runs, and forcing the handler alone flips `status` back to `pending` during hydration and breaks
-  the SSR match.
-- **Dependencies:** `flowbite-vue` and `@nuxtjs/i18n` removed — neither had a single usage, and the
-  UI is hardcoded French. `typescript` stays pinned to `^6.0.3`; the v7 "Corsa" line still breaks
-  `typescript-eslint` (via `@nuxt/eslint-config`), which requires `typescript >=4.8.4 <6.1.0`.
-  `npm audit` reports 0 vulnerabilities.
-- **Pages:** Home, Summoner Profile and Game Detail are wired to real GameOn API data.
-- **rAImmus** (2026-09-17): the AI coach tab on the match detail page, backed by the GameOn
-  `/lol/coach` endpoints. Generation is authenticated and on demand — nothing is written unless a
-  crew member asks for it. Since the API moved generation onto a queue, the tab shows the position
-  in that queue and the estimated wait, polling until the report lands.
-- **LP per game** (2026-09-23): the GameOn API now carries a nullable `rankChange` on each match
-  participant. The match history cards and the match page scoreboards show the LP won or lost on the
-  game, with the rank before and after on hover and a highlighted chip when the game promoted or
-  demoted the player. `null` (LP not attributable to a single game) renders nothing; 0 is shown.
-  On the profile, the "Progression classement" card adds a bar per ranked game under the rank
-  sparkline (`GET /lol/summoner/{id}/rank/changes`), with the average gain on wins and loss on
-  defeats; a game with unknown LP stays on the axis as a grey bar.
-- **Tests & container:** 21 Playwright tests, 17 of which need no upstream, plus a non-root Node 24
-  image with a health probe. `vue` is pinned to `^3.5.42`; it was `latest`, which let two installs a
-  week apart produce different builds. Delivery is manual — see "Checks Before Deploying".
-- **Design v7** (2026-09-25): the home page was rebuilt from the Claude Design mock-up
-  "JungleDiff Accueil v7", the design base for the whole site until Canopée replaced it. The new tokens (light
-  sage palette, Archivo / Geist Mono, pill controls, soft shadows), the sticky header, the footer and
-  the mobile bottom bar apply everywhere; the other pages inherit the palette and typography and keep
-  their layouts until they are redesigned in turn. The home page itself: a bento of the week, the
-  crew ladder as a podium + rank scale + rows, the recent games grouped by day with player filters,
-  and a rail with the player of the week, the month's records and the crew's champions. A dark theme
-  derived from the brand guidelines stays available from the header (the mock-up has none). The
-  crew search is back, as a command palette (⌘K / Ctrl K, "/").
-- **Profile on design v7** (2026-09-25): `/summoner/[id]` was rebuilt from the Claude Design
-  mock-up "JungleDiff Profil v5": a dark hero over the player's main-champion splash, rank cards with
-  a win-rate ring, big KPI tiles with a "Filtré" chip when the history filters narrow them, the match
-  history grouped by Paris day with a W/L and LP total per day (its game cards are the home feed's,
-  one shared `LolGameCard`), and a rail (LP progression and
-  per-game LP bars, champions, roles, duos). Same data and routes as before; the per-queue game
-  counts the mock-up shows in the queue filter are left out, since the API does not serve them.
-- **Match page on design v7** (2026-09-25): `/game/[id]/[playerId]` was rebuilt from the Claude
-  Design mock-up "JungleDiff Partie v5": a dark hero over the champion splash (result, rating,
-  MVP/ACE, the game's LP), per-team objective cards, key moments, and the five tabs in a pill bar that
-  sticks under the header. Every feature was kept — scoreboards with unfolding advanced stats, the
-  smurf badge, OP.GG / DPM links, LP per game, the film, the Performance charts, rAImmus and the raw
-  table — and two were fixed on the way: a click on a kill-feed event now moves the film (the caption
-  promised it, the event was never emitted), and the rating and KDA tones render again (they pointed
-  at colour classes that no longer existed). The team and damage-type colours are now design tokens.
-  "Synchroniser" still re-reads the match rather than asking the API to re-import it.
-- **Admin space** (2026-09-26): `/admin`, from the Claude Design mock-up "JungleDiff Admin v2",
-  wired to every admin route the GameOn API exposes for League of Legends (see "Admin space"). It is
-  refused during SSR to anyone but a signed-in `gameon_admin`. The proxy gained `DELETE` for the
-  smurf-unlink route only. Not in the mock-up and so not built: changelog management and the API's
-  `GET /Admin/dashboard` (mostly FIFA counters).
-- **Canopée** (2026-10-30): the whole site moved from the v7 look to the Canopée design system
-  (`docs/canopee/`), in phases: the `ink` band renamed `night`, an OKLCH palette tuned for WCAG AA in
-  both themes, Archivo's width axis (wide titles, condensed figures), a set of `Ui*` primitives, then
-  the home page (headline written from the week's data, the week as a day-by-day ledger, the ladder's
-  podium, rank scale and list redrawn) and every other page — profile, match, stats, settings, admin
-  and error pages. No feature, route or data flow changed. Splash art stays on the podium, the player
-  of the week and the two heroes; text over it no longer relies on a halo. The temporary v7 bridge
-  and the `light:` variant are gone. `docs/canopee/tools/contrast-audit.mjs` checks every visible
-  text against AA and passes on `/`, `/stats`, a profile and a match, at 1440 and 375 px, light and
-  dark.
-- **Home on live data** (2026-09-25): the GameOn API now serves everything the v7 home needs, and the
-  temporary placeholders are gone. `GET /lol/Home?window=Last7Days` gives a rolling 7-day window with
-  its bounds, a per-day breakdown (games, playtime, net LP), the active players, and last week's wins
-  and losses; `crewRecords.topChampions[].topPlayer` names each champion's main player;
-  `GET /lol/summoner` carries each account's `mainChampionName` (the podium backdrops, previously one
-  profile call per player); `GET /lol/live` lists the crew's games in progress (spectator-v5 behind a
-  one-minute cache), polled by the "En partie maintenant" strip. The front tolerates an API build
-  without these fields (it degrades rather than fails), but the API should be deployed first.
+| Version | Date | What changed |
+| --- | --- | --- |
+| **2.0.0** | 2026-12-09 | **The desktop app** (`desktop/`, 1.0.0): the site in a native window reading the League client — owned skins for every account (smurfs included), the game in progress, exact LP from the client, custom games, and a catch-up on missed games every 10 minutes. `/desktop` shows the connection and what the client knows; outside the app the site and NuzLoL invite players to download it. Needs GameOn API 8.0.0. |
+| 1.11.0 | 2026-12-08 | NuzLoL's game screen: the mountain drawn from League's own art (lobby paintings, rank emblems, jungle camps). |
+| 1.10.0 | 2026-12-07 | **NuzLoL**, the Nuzlocke on the crew's real games, its rule engine on the API and its own skin. |
+| 1.9.0 | 2026-10-30 | **Canopée**, the v8 design system, on every page (OKLCH palette tuned for WCAG AA in both themes, Archivo's width axis, the `Ui*` primitives, a contrast audit). |
+| 1.8.0 | 2026-10-01 | The admin space (`/admin`, refused during SSR to anyone but a `gameon_admin`); dependencies updated. |
+| 1.7.0 | 2026-09-25 | Design v7 on the home, profile and match pages; the home on live data (rolling 7-day window, live games, active players); the crew search palette and the dark theme. |
+| 1.6.0 | 2026-09-23 | LP per game, on the game cards, the scoreboards and the profile's per-game bars. |
+| 1.1 – 1.5 | 2026-09 | Production hardening (server-side OIDC, CSP with nonces, timeouts, real 404s, the Playwright suite and the Docker image), then **rAImmus** and its queue. |
+| 1.0.0 | 2026-08-14 | First release: home, profiles and match pages on GameOn API data. |
+
+Today `eslint .` (0 errors, 0 warnings), `vue-tsc --noEmit` and `nuxt build` pass, and no
+`MockBadge` is rendered anywhere: every figure on the site comes from the API.
 
 ## 🧩 Backend Gaps
 

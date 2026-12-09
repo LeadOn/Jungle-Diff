@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from '#app'
+import { useDesktopClient } from '~/composables/useDesktopClient'
 import { useGameOnLol } from '~/composables/useGameOnLol'
 import { useNuzlolVoice } from '~/composables/useNuzlolVoice'
 import { useAuthStore } from '~/stores/auth'
@@ -11,8 +12,10 @@ import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS, nuzlolChampion, nuzlolPlainTe
 import { NUZLOL_TIER_COLOR, nuzlolLpUnit, nuzlolRankLabel, nuzlolTier } from '~/utils/lol-nuzlol-scene'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolActionResultDto, LoLNuzlolRules, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolAdventure from '~/components/nuzlol/NuzlolAdventure.vue'
+import NuzlolDesktopCallout from '~/components/nuzlol/NuzlolDesktopCallout.vue'
 import NuzlolChampionSheet from '~/components/nuzlol/NuzlolChampionSheet.vue'
 import NuzlolJournal from '~/components/nuzlol/NuzlolJournal.vue'
+import NuzlolLiveBand from '~/components/nuzlol/NuzlolLiveBand.vue'
 import NuzlolMemorial from '~/components/nuzlol/NuzlolMemorial.vue'
 import NuzlolRulesForm from '~/components/nuzlol/NuzlolRulesForm.vue'
 import NuzlolShop from '~/components/nuzlol/NuzlolShop.vue'
@@ -24,15 +27,16 @@ import NuzlolWheel from '~/components/nuzlol/NuzlolWheel.vue'
 
 /**
  * A run. Read after mount, since what the viewer may do (`canEdit`) depends on the session. New
- * games arrive through the API's background job (every few minutes) or a manual sync; reading the
- * League client from the page is still to be done (see "NuzLoL and the League client" in the
- * instructions).
+ * games arrive through the API's background job (every few minutes) or a manual sync. Inside the
+ * JungleDiff desktop app they also arrive as soon as the League client says a game ended (relayed by
+ * `useDesktopClient`), and the owner sees the game in progress (`NuzlolLiveBand`).
  */
 const route = useRoute()
 const api = useGameOnLol()
 const store = useNuzlolStore()
 const voice = useNuzlolVoice()
 const auth = useAuthStore()
+const desktop = useDesktopClient()
 
 const runId = computed(() => Number(route.params.id))
 const dto = ref<LoLNuzlolRunDto | null>(null)
@@ -339,6 +343,15 @@ useSeoMeta({
               <span class="max-sm:hidden">{{ syncing ? 'Mise à jour…' : syncedAgo ? `Synchro · ${syncedAgo}` : 'Synchroniser' }}</span>
             </button>
             <span v-else-if="syncedAgo" class="nz-label text-[11.5px] text-nz-muted max-sm:hidden">Synchro · {{ syncedAgo }}</span>
+            <span
+              v-if="dto.canEdit && desktop.isDesktop.value"
+              class="nz-label flex items-center gap-1.5 text-[11.5px] max-sm:hidden"
+              :class="desktop.clientConnected.value ? 'text-nz-text-2' : 'text-nz-muted'"
+              :title="desktop.clientConnected.value ? 'L’appli JungleDiff lit ton client LoL' : 'Lance le client LoL pour que l’appli le lise'"
+            >
+              <span class="size-2 rounded-full" :class="desktop.clientConnected.value ? 'bg-nz-green' : 'bg-nz-faint'" aria-hidden="true" />
+              {{ desktop.clientConnected.value ? 'Client LoL' : 'Client fermé' }}
+            </span>
             <span class="hidden flex-col items-end leading-[1.1] xl:flex">
               <b class="nz-cond text-[17px] tracking-[0.03em]" :style="rankColor ? { color: rankColor } : undefined">{{ rankLabel }}</b>
               <small class="nz-label text-[10.5px] text-nz-muted">{{ dto.summary.avgElo ? `moy. ${dto.summary.avgElo}` : 'Rang de la run' }}</small>
@@ -358,6 +371,12 @@ useSeoMeta({
           <Icon name="lucide:play" class="size-3.5" aria-hidden="true" />Reprendre la run
         </button>
       </div>
+
+      <!-- The run is read after mount, so `inApp` is already known here. -->
+      <template v-if="dto.canEdit && live">
+        <NuzlolLiveBand v-if="desktop.inApp" />
+        <NuzlolDesktopCallout v-else variant="compact" />
+      </template>
 
       <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-5 md:px-6 md:py-6">
         <NuzlolStarterReveal

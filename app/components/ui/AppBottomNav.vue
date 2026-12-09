@@ -13,7 +13,10 @@ const palette = usePlayerPalette()
     >
       <NuxtLink to="/" class="bar-link">Accueil</NuxtLink>
       <NuxtLink to="/stats" class="bar-link">Records</NuxtLink>
-      <NuxtLink to="/nuzlol" class="bar-link">NuzLoL</NuxtLink>
+      <NuxtLink to="/nuzlol" class="bar-link gap-1.5">
+        NuzLoL
+        <span class="rounded-1 border border-on-night-2/40 px-1 text-[9px] font-[650] uppercase leading-[1.5] tracking-[0.04em] text-on-night-2">Bêta</span>
+      </NuxtLink>
       <button
         type="button"
         aria-label="Chercher un joueur"

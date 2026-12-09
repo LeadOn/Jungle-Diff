@@ -1,0 +1,208 @@
+/**
+ * The JungleDiff desktop app (`desktop/`, Tauri) loads the site in its own window and reads the
+ * League client from its native side. Everything it learns reaches the page through the contract
+ * below, and the page relays it to the API with its own session: the app never holds a token.
+ *
+ * Bump `DESKTOP_PROTOCOL` on both sides for any breaking change; the page checks it before using
+ * anything (see `useDesktopClient`).
+ */
+import type { LoLCustomGameImportPayload } from './admin'
+import type { LoLNuzlolLiveRequestDto } from './nuzlol'
+
+export const DESKTOP_PROTOCOL = 1
+
+/** Tauri command names (Rust `#[tauri::command]`). */
+export const DESKTOP_COMMANDS = {
+  status: 'desktop_status',
+  outbox: 'desktop_outbox',
+  ack: 'desktop_ack',
+  clientData: 'desktop_client_data',
+  importCustom: 'desktop_import_custom',
+  syncHistory: 'desktop_sync_history',
+  installUpdate: 'desktop_install_update',
+} as const
+
+/** Tauri event names the native side emits. */
+export const DESKTOP_EVENTS = {
+  status: 'jd://status',
+  outbox: 'jd://outbox',
+} as const
+
+export type DesktopClientState = 'closed' | 'connected'
+
+export interface DesktopSummoner {
+  puuid: string
+  riotId: string | null
+  /** Riot platform of the client (e.g. "EUW1"), the prefix of match-v5 ids. */
+  platformId: string | null
+}
+
+export interface DesktopStatus {
+  appVersion: string
+  protocol: number
+  client: DesktopClientState
+  /** The client's gameflow phase ("Lobby", "ChampSelect", "InProgress", "EndOfGame"…), raw. */
+  phase: string | null
+  summoner: DesktopSummoner | null
+  /** The game in progress, in the shape `POST lol/nuzlol/me/live` reads. Null outside a game. */
+  live: LoLNuzlolLiveRequestDto | null
+  /**
+   * When the app last read the client's history for games the end-of-game path missed (epoch ms), every
+   * ten minutes and on demand. Null before the first read, and from app builds that lack it.
+   */
+  historySyncedAt?: number | null
+  /**
+   * A release of the app the native side downloaded and verified (signed by the maintainer's key, for that
+   * version), waiting for `desktop_install_update` or the app's next quit. Null when up to date, and
+   * absent from app builds without the updater.
+   */
+  update?: DesktopUpdate | null
+}
+
+export interface DesktopUpdate {
+  version: string
+  /** The release notes, as published with it. */
+  notes: string | null
+}
+
+/** One reading of one ranked queue, as `/lol-ranked/v1/current-ranked-stats` gives it. */
+export interface LoLClientRankReadingDto {
+  tier: string
+  division: string
+  leaguePoints: number
+  wins: number
+  losses: number
+}
+
+export interface LoLClientRankReportRequestDto {
+  /** The client's PUUID: a raw UUID, not the encrypted form JungleDiff stores, so `riotId` decides. */
+  puuid: string
+  /** "Name#TAG" of the account signed in on the client: what the API identifies it by. */
+  riotId: string | null
+  /** league-v4 queue type: RANKED_SOLO_5x5 or RANKED_FLEX_SR. */
+  queueType: string
+  before: LoLClientRankReadingDto
+  after: LoLClientRankReadingDto
+}
+
+export interface LoLClientRankReportResultDto {
+  /** `applied`: the game now carries it; `pending`: waits for the game's import; `incoherent`: ignored. */
+  status: 'applied' | 'pending' | 'incoherent'
+  leaguePointsChange: number | null
+}
+
+interface DesktopOutboxBase {
+  /** Unique within the app's lifetime; sent back through `desktop_ack` once relayed. */
+  id: number
+  /** Epoch ms before which the page must not relay the item (match-v5 needs a minute or two). */
+  notBefore: number
+}
+
+/** The skins the account signed in on the client owns, base skins left out. */
+export interface DesktopSkinsItem extends DesktopOutboxBase {
+  kind: 'skins'
+  puuid: string
+  riotId: string | null
+  skins: Record<string, number[]>
+}
+
+/** A matchmade game just ended: import it from match-v5 without waiting for the background job. */
+export interface DesktopGameEndedItem extends DesktopOutboxBase {
+  kind: 'game-ended'
+  matchId: string
+  queueId: number | null
+  puuid: string
+}
+
+/** The client's rank reading around a ranked game. */
+export interface DesktopRankReportItem extends DesktopOutboxBase {
+  kind: 'rank-report'
+  matchId: string
+  report: LoLClientRankReportRequestDto
+}
+
+/** A custom game, as the client's match history serves it: match-v5 never will. */
+export interface DesktopCustomGameItem extends DesktopOutboxBase {
+  kind: 'custom-game'
+  matchId: string
+  payload: LoLCustomGameImportPayload
+}
+
+export type DesktopOutboxItem = DesktopSkinsItem | DesktopGameEndedItem | DesktopRankReportItem | DesktopCustomGameItem
+
+/** What became of one relayed item, kept by the page for `/desktop` (the app keeps no history). */
+export interface DesktopRelayEntry {
+  /** Epoch ms. */
+  at: number
+  item: DesktopOutboxItem
+  /** `done`: the API took it; `refused`: a final 4xx, dropped; `retry`: kept for the next pass. */
+  outcome: 'done' | 'refused' | 'retry'
+  /** A French sentence for the player: what the API did, or why it did not. */
+  detail: string
+}
+
+/** What the client knows, read on demand by `/desktop` (`desktop_client_data`). Never stored by the app. */
+export interface DesktopClientData {
+  account: DesktopClientAccount | null
+  /** Solo/Duo then Flex, when the client has a reading for them. */
+  ranked: DesktopClientRankedQueue[]
+  championsOwned: number
+  /** Owned skins, base skins left out, grouped by champion in name order. */
+  skins: DesktopClientChampionSkins[]
+  /** The completed custom games of the client's recent history, newest first. */
+  customGames: DesktopClientCustomGame[]
+  /** How many games of history were looked through for them. */
+  historyDepth: number
+}
+
+export interface DesktopClientAccount {
+  puuid: string
+  riotId: string | null
+  level: number
+  profileIconId: number
+}
+
+export interface DesktopClientRankedQueue {
+  queueType: 'RANKED_SOLO_5x5' | 'RANKED_FLEX_SR'
+  /** Empty when unranked. */
+  tier: string
+  division: string
+  leaguePoints: number
+  wins: number
+  losses: number
+  provisionalGamesRemaining: number
+}
+
+export interface DesktopClientChampionSkins {
+  championId: number
+  /** Localised by the client ("Nunu et Willump"). */
+  championName: string
+  /** Data Dragon's id ("Nunu"), for art URLs. */
+  championAlias: string
+  skins: DesktopClientSkin[]
+}
+
+export interface DesktopClientSkin {
+  id: number
+  /** The skin's number within its champion (the `_N` of Data Dragon's art). */
+  num: number
+  name: string
+}
+
+export interface DesktopClientCustomGame {
+  matchId: string
+  gameId: number
+  /** Epoch ms. */
+  createdAt: number
+  durationSeconds: number
+  queueId: number
+  gameMode: string
+  championId: number
+  /** From the client's champion list, empty when it did not answer. */
+  championName: string
+  championAlias: string
+  win: boolean
+  kills: number
+  deaths: number
+  assists: number
+}

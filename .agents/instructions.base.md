@@ -115,7 +115,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
   GameOn-API `CLAUDE.md`): the run is a JSON document the front renders and acts on, and it never
   decides a rule itself. Types in `app/lib/types/nuzlol.ts`, helpers in `app/utils/lol-nuzlol.ts`,
   components in `app/components/nuzlol/` (prefixed `Nuzlol`), shared state (patch data, toasts) in
-  `useNuzlolStore`. Linked from the header and the mobile bar. It wears its own skin, the standalone
+  `useNuzlolStore`. Linked from the header and the mobile bar, both with a « Bêta » chip (canopy in the
+  header, outlined on the night bar). It wears its own skin, the standalone
   app's (see Design System, "NuzLoL skin").
   - `/nuzlol` — the crew leaderboard (best run of each player, server-rendered: it is anonymous
     upstream), then, after mount, the viewer's current run, the form that starts one (queue: Solo/Duo,
@@ -172,15 +173,15 @@ public sign-up — authentication exists so a crew member can edit their own pro
     evolves (action `evolve` with a `skin` among `dto.ownedSkins`, or 0): a second life, and its next
     death sends it back to level 1 as it was before (`preEvolution`, `game.devolved`).
   - **A kill drop wears the skin of the champion killed** when the player owns it, the base skin
-    otherwise. The enemy's `skinNum` comes from the League client (`POST me/live`), which the front
-    does not read yet (see "NuzLoL and the League client"): until then every drop wears the base skin.
+    otherwise. The enemy's `skinNum` comes from the League client (`POST me/live`), which only the
+    desktop app reads (see "Desktop app"): in a plain browser every drop wears the base skin.
   - **Team changes.** One is earned every `rules.teamChangeEvery` valid games (10), won or lost — no
     longer every 5 wins. A run created before keeps the value its rules were saved with.
   - **A build is fixed before the first game, always.** A champion arrives with the API's memorised
     OP.GG build (`kit.from` `snapshot`, shipped with the API for every champion) or, failing that, its
     archetype alone (`archetype`, items filled in by games); OP.GG replaces it while the champion has
     not played. A game played with a champion whose build is not fixed does not count (the API's
-    `POST me/live` can say so during the game, once the League client is read). No position is ever imposed: the front never shows the kit's role.
+    `POST me/live` says so during the game, inside the desktop app). No position is ever imposed: the front never shows the kit's role.
   - **The build check is lenient.** Item order never matters; a part of the build, a component or an
     upgrade respects it; once every build item is there, extra items from a long game do not count; a
     support item is ignored (short game, ended up support) unless the player has six finished items.
@@ -209,38 +210,136 @@ public sign-up — authentication exists so a crew member can edit their own pro
     item names (Gangplank's upgrades: `<rarityLegendary>…<br>…`). The API now strips it from its
     catalogue, but journals written before keep it: journal lines, notes, toasts, the sync message and
     item names go through the helper.
-  - **NuzLoL and the League client: TO DO.** The goal is for a signed-in player's browser to read
-    their own League client, so the run reacts to the game as it happens. Nothing does it today:
-    games arrive through the API's background job (every 3 min) or "Synchroniser", the owned skins
-    are unknown (`dto.ownedSkins` stays empty, evolutions and drops wear the base skin), and there is
-    no live status. The API side already exists and waits for a caller: `POST me/skins`
-    (`setNuzlolOwnedSkins`), `POST me/live` (`getNuzlolLiveStatus`: whether the game counts, its
-    event, the whim, the drops so far), and `POST runs/{id}/sync?refresh=true` for a game that just
-    ended. A first attempt — a Node script on the player's PC (`tools/nuzlol-bridge/`) polled by the
-    run page on `127.0.0.1:47821` — was removed (2026-12-07): the target is the browser, not an
-    external script. What a design has to get around:
-    - **The client API (LCU) cannot be reached from a page.** Its port is random and its password
-      changes at every launch (both in the `lockfile` and the `LeagueClientUx` command line, neither
-      readable by a page), its certificate is signed by Riot's own root, which browsers do not trust,
-      and its CORS is closed: Riot's local servers (`RiotRemoting`) answer
-      `access-control-allow-origin: http://127.0.0.1:<own port>` whatever the `Origin` (checked on the
-      Riot Client, 2026-12-07). Only the LCU knows the owned skins, the game id and the queue.
-    - **The Live Client Data API** (`https://127.0.0.1:2999/liveclientdata/allgamedata`, in game only,
-      no password) has the same certificate problem and its CORS is unverified; it gives champions,
-      enemy `skinID` and kill events, but no game id, no queue and no owned skins.
-    - **Part of it needs no client at all.** `GET /lol/live` (server-side, Riot spectator) already
-      knows `gameId`, `championId`, `queueId` and `teamId`: enough for "this game counts / does not"
-      and to notice a game's end. Only the live kills, the enemies' skins and the owned skins need
-      the client.
-    - **Chrome asks the player for "local network access"** before a public site may call the
-      loopback (the former `Access-Control-Allow-Private-Network` preflight is superseded), and
-      Firefox and Safari may refuse outright. Never poll the loopback before the player has opted in,
-      or every run owner gets the prompt.
-    - **What the client says is the player's word.** Anything relayed from the browser can be forged
-      through the proxy: the API must recompute drops from match-v5 when the game is applied, and
-      check that a skins `puuid` belongs to one of the player's accounts.
-    Any loopback origin added to `connect-src` must be scoped and documented under Authentication.
-- `/healthz` — liveness probe, not a user-facing page.
+  - **NuzLoL and the League client** go through the desktop app below. A plain browser still plays a
+    full run: games arrive through the API's background job (every 3 min) or "Synchroniser", owned
+    skins stay unknown and there is no live status. The run page shows the client's state in its game
+    bar and, to the owner, `NuzlolLiveBand` while a game is in progress (`POST me/live` every 15 s).
+- **Desktop app** (`desktop/`, Tauri 2, macOS and Windows, decided 2026-12-09) — the site in its own
+  window plus a native side that reads the League client, which no page can (random port and password
+  in the `lockfile`, a certificate signed by Riot's own root, closed CORS, and Chrome's local network
+  prompt). A Node bridge polled on `127.0.0.1` was tried and removed on 2026-12-07; the desktop app
+  replaces it and calls nothing on the loopback from the page.
+  - **The window loads the live site** (`https://junglediff.fr`, `http://localhost:3000` in a debug
+    build): sign-in, cookies and the proxy work as in a browser, and a site deploy needs no new app
+    version. A release build always loads junglediff.fr (`JUNGLEDIFF_URL` only steers a debug build: the
+    release capability names junglediff.fr alone, so any other host would load without the bridge).
+    Navigation is kept to the site and Keycloak (`ALLOWED_HOSTS` in `lib.rs`, the Keycloak host written
+    there too — a brokered identity provider would need adding); any other link, and every
+    `target="_blank"` link (`on_new_window`), opens in the system browser, **and only if it is `http(s)`**:
+    `file:`, `smb:` or a protocol handler would launch something on the player's machine.
+  - **The native side (Rust) reads**, trusting Riot's root only (`certs/riotgames.pem`, through rustls
+    and `RiotRootVerifier` in `lcu.rs`: macOS's own TLS refuses the client's certificate, whose validity
+    exceeds Apple's maximum, and the certificate carries no name usable for 127.0.0.1, the one check
+    waived): the signed-in
+    account and its platform, the gameflow phase, the game in progress (Live Client Data, port 2999),
+    owned skins, the ranked reading at game start and once the counters moved, and a custom game's
+    history and timeline. It never writes to the client.
+  - **The contract is `app/lib/types/desktop.ts`**, mirrored by `desktop/src-tauri/src/model.rs`, and
+    versioned by `DESKTOP_PROTOCOL`: commands `desktop_status`, `desktop_outbox`, `desktop_ack`,
+    `desktop_client_data`, `desktop_import_custom`, `desktop_sync_history`, `desktop_install_update`, events
+    `jd://status` and `jd://outbox`. The capability (`capabilities/junglediff-site.json`) grants them to
+    junglediff.fr only (`app.withGlobalTauri`, read as `window.__TAURI__`).
+  - **The page relays, the app never calls the API.** `useDesktopClient` (started by
+    `plugins/desktop.client.ts`) drains the outbox while signed in, every 30 s and on each `jd://outbox`:
+    skins → `POST lol/nuzlol/me/skins`; a finished matchmade game → `POST lol/match/{id}/import` 90 s
+    after its end, then a sync of the active run; a ranked reading → `POST lol/match/{id}/client-rank`;
+    a custom game → `POST lol/match/custom/client`. An item is acknowledged once relayed or refused
+    with a final 4xx; anything else stays for the next pass (the app drops items after 6 h). A kind the
+    page does not know (an app newer than the page) throws, so it stays for a page that knows it rather
+    than being acknowledged as done. A drain asked for while one runs is not dropped: the running pass
+    is followed by one more, and every caller awaits both (`drain()` returns the pass in progress).
+    The match import retries on purpose: match-v5 serves a game a minute or two after it ends, the
+    API's import answers 5xx meanwhile, and since API 8.0.0 a later import fills the stub the failed one
+    left. The status listener is attached before the first status is read, so none is missed.
+  - **What the client says is the player's word.** The API checks it: skins only for one of the
+    player's accounts (main or smurf), a rank reading only when it agrees with match-v5's result (and
+    stored apart, so a resync or a recompute never loses it), a custom game only when one of the
+    player's accounts played it and when it is really a custom game (a matchmade game is never
+    imported from the client: match-v5's data is richer). A custom game already stored is only replaced
+    by a copy that brings the timeline it lacks.
+  - **The player sees the connection**: inside the app only, the header carries a "Client LoL" link
+    with a `UiStatusDot` (grey: client closed, green: connected, red and pulsing: in a game) to
+    `/desktop`, the status page — client state and phase, account and platform, the game in progress,
+    what waits in the outbox (with "Envoyer maintenant") and the latest relays with what the API did
+    (`relayLog` in `useDesktopClient`, kept by the page, lost on reload). In a plain browser `/desktop`
+    is the download page. Wording helpers live in `app/utils/desktop.ts`.
+  - **Missed games are caught up.** Besides the end-of-game path, the app reads the client's last 20
+    games at its first connection, then every 10 minutes (never during a game) and on demand
+    ("Synchroniser maintenant" on `/desktop`, `desktop_sync_history`): any game of the last 14 days, at
+    least 3 minutes old, not handed over yet is queued — a matchmade one as `game-ended` (the API's
+    import is a no-op for a match it has), a complete custom one read whole. A game is handed over once
+    the page relayed it; the app remembers those match ids on disk (`handed-off.json` in its data
+    folder, `history.rs`), so a restart sends nothing twice. The page syncs the NuzLoL run once per
+    drain, not once per game.
+  - **The client also lists a separate mode's champions** (ids 60001 and up, aliases `Jade_…`, skins
+    named "… Classic"): Data Dragon has no art for them and no Rift game uses them, so `parse.rs` leaves
+    every champion key from 1000 up out of the skins sent and shown. A skin tile whose art is missing
+    (Data Dragon a patch behind) falls back to the champion's name.
+  - **What the client knows can be browsed**: `/desktop` (in the app, client connected) mounts
+    `DesktopClientPanels` (`app/components/desktop/`), filled on demand by `desktop_client_data`, which
+    the app reads fresh and never stores (`client_data.rs`): the ranked reading (Solo/Duo, Flex), the
+    owned skins with the client's French names (`skins-minimal` and `champions-minimal`, searchable,
+    Data Dragon loading art), and the completed custom games of the last 100 games of history (practice
+    tool and unfilled lobbies left out). Every read supersedes the previous one (a late answer is dropped,
+    its checks cancelled). Each custom game is checked against JungleDiff
+    (`GET lol/match/{id}`, a `204` meaning absent): a link to it when stored, "Importer" otherwise —
+    `desktop_import_custom` reads it with its timeline and queues it in the outbox like one that just
+    ended, and the page relays it to `POST lol/match/custom/client` (so the API's checks apply: a crew
+    account must have played it).
+  - **Outside the app, the site asks for it.** In a plain browser the header carries "Télécharger
+    l'app" (from `md:`) and the footer "Application de bureau", both to `/desktop`, whose download
+    button goes to `runtimeConfig.public.desktopDownloadUrl` (the repository's latest GitHub release,
+    `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL`). NuzLoL says it louder, since it is built around the app:
+    `NuzlolDesktopCallout` sits under the hub's hero for everyone ("Pour la meilleure expérience de
+    jeu"), and as a band on the owner's live run, where the app's window shows `NuzlolLiveBand`
+    instead. All of them test `useDesktopClient().inApp` — `window.__TAURI__`, known at once, so the
+    app's window never flashes an invitation — inside `<ClientOnly>` or after mount, since the server
+    cannot tell a browser from the app.
+  - **Building it needs Rust** (`rustup`) and `npm ci` in `desktop/`: `npm run dev` (against
+    `nuxt dev`), `npm run build` (`.app`/`.dmg` on macOS, `--target universal-apple-darwin` for Intel
+    too; the Windows `.exe` must be built on Windows). **The procedure is `desktop/BUILD.md`** (in French,
+    for the maintainer): prerequisites per OS, the signing key, build, `npm run release:manifest`
+    (`desktop/scripts/manifest.mjs`: gathers the installers, the updater packages and `latest.json` into
+    `desktop/release/`, refusing a package signed for another version), the GitHub release (tag
+    `desktop-vX.Y.Z`, created as a pre-release until Windows is in it, then marked *Latest*, since
+    `releases/latest` is the download button's default and the repository also holds a site release),
+    and a player's first launch. Players install nothing else (WKWebView on
+    macOS, WebView2 on Windows, fetched by the installer if missing). Not signed by Apple or Microsoft:
+    the first launch goes through "Ouvrir quand même" (macOS) or SmartScreen's "Exécuter quand même".
+  - **Versions**: the app has its own (1.0.0 on 2026-12-09), the same in `desktop/package.json`,
+    `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. A site deploy needs no new app; a new app
+    is published only when `src-tauri/` changes. Deploy order: API, then site, then app.
+  - **The app updates itself** (`tauri-plugin-updater`, driven from `updater.rs` only: no capability
+    grants the site the plugin's own commands). A minute after launch then every six hours, never during
+    a game, it asks `https://junglediff.fr/api/desktop/update` (`server/api/desktop/update.get.ts`), which
+    serves the `latest.json` of the repository's highest published `desktop-vX.Y.Z` release — not
+    GitHub's *Latest*, which a site release can take — read at most every ten minutes, or `204` when
+    there is none. A newer release is downloaded in the background and verified; `status.update` then
+    tells the page, the header's "Client LoL" link gains an arrow, and `/desktop` offers "Redémarrer et
+    mettre à jour" (`desktop_install_update`, after a drain: refused during a game, or while the outbox,
+    which lives in memory, holds a rank reading — skins are read again at the next connection and
+    finished games come back through the history catch-up, but a game's exact LP would be lost). Otherwise it installs when the app quits — never
+    under the player's feet. A package is installed only if the maintainer's key signed it **for that
+    version** (`plugins.updater.pubkey`, `requireSignedVersion`): a forged manifest can neither push a
+    foreign package nor replay an old one (both checked on 2026-12-09). The private key never enters the
+    repository; losing it ends updates. `JUNGLEDIFF_UPDATE_URL` overrides the manifest's address, for a
+    test; a debug build checks nothing without it. Windows installs in passive mode.
+  - **Finding the client**: the lockfile is looked up through the Riot client's own list of installs
+    (`RiotClientInstalls.json`, `associated_client`: `C:\ProgramData\Riot Games\` on Windows,
+    `/Users/Shared/Riot Games/` on macOS), then the usual folders, then the `LeagueClientUx` command line.
+  - **Icon**: `src-tauri/icons/source/icon.html` draws the macOS rounded square (824 px in 1024, the
+    margin holding its shadow) around the site's turtle; render it to `icon-1024.png` (Playwright,
+    transparent background) and run `npm run icons`. Never feed `tauri icon` the PWA icon: full-bleed
+    and square, it looks broken in the Dock.
+  - **Debug builds trace the bridge** on stderr (`[desktop] …`: lockfile, client status, outbox reads
+    and acknowledgements, LCU failures); release builds print nothing.
+  - **Status (2026-12-09)**: runs on macOS against `nuxt dev` and a local API (its jobs off, see the
+    API's `BACKGROUND_JOBS_DISABLED`): Keycloak sign-in in the window, the client read (account, phase,
+    ranks, skins), skins relayed, the history catch-up queuing and relaying custom games without
+    duplicating them. The release `.dmg` builds (4.4 MB, ad hoc signature). Not yet seen: a full ranked
+    game (live band, import, LP reading), Windows.
+  - **Still to do**: a release workflow (Windows has to be built by hand), the champion select advice (`me/live` before the lock), and a
+    tray icon.
 
 # Directory Layout
 
@@ -249,6 +348,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
 - `app/components/home/`, `app/components/lol/`, `app/components/lol/game/` — business components.
 - `app/components/admin/` — the admin space's components, all prefixed `Admin`.
 - `app/components/nuzlol/` — NuzLoL's components, all prefixed `Nuzlol`.
+- `app/components/desktop/` — the desktop app's status page panels, all prefixed `Desktop`.
 - `app/composables/` — reusable logic and API client injection.
 - `app/stores/` — Pinia setup stores.
 - `app/lib/api/` — typed HTTP clients built on `BaseApiService`.
@@ -259,6 +359,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
   (`admin-access.ts`: `ADMIN_ROLE`, `isAdminPath`).
 - `server/api/`, `server/routes/`, `server/middleware/`, `server/plugins/`, `server/utils/` — Nitro.
 - `tests/` — Playwright specs.
+- `desktop/` — the Tauri desktop app (its own `package.json`, Rust under `src-tauri/`), see "Desktop app".
 
 # Naming Conventions
 
@@ -315,6 +416,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
   `config.public.gameOnApiUrl`.
 - The CSP (`server/utils/csp.ts`) keeps `connect-src` to our origin and the Riot CDNs. `media-src`
   allows CommunityDragon for the NuzLoL champion voices.
+- The desktop app needs no CSP entry: the page reaches its native side through Tauri's IPC, not the
+  network, and only junglediff.fr is granted it. It never holds a token; the page relays with its session.
 - `ALLOWED_PREFIXES` in the proxy bounds what the front end may reach. Widen it deliberately.
   `DELETE` is allowlisted by exact path shape on top (`DELETE_PATHS`, today only
   `lol/summoner/smurfs/{id}`); any other `DELETE` is a `405`.
@@ -335,7 +438,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
 
 - The browser and SSR both talk to Nitro, never to an upstream directly. `server/api/gameon/` proxies
   the GameOn API with the session bearer; `server/api/ddragon/versions.get.ts` serves Riot's version
-  list from a one-hour server cache with a 24-hour stale window.
+  list from a one-hour server cache with a 24-hour stale window; `server/api/desktop/update.get.ts` serves
+  the desktop app's update manifest from GitHub the same way (ten minutes, see "Desktop app").
 - `app/lib/api/BaseApiService` gives every call a 120 s timeout, one retry on reads and none on
   writes, maps failures to `AppError`, and encodes path segments via `encodePathSegment`. The ceiling
   is deliberately wide: the GameOn API is slow on its aggregates and is expected to stay that way
@@ -577,6 +681,17 @@ Each of these is easy to reintroduce and hard to diagnose.
 - **A NuzLoL refusal is a sentence for the player.** The API answers `{ message }` in French with a
   4xx (`NuzlolEngineException`); the run page shows it as a toast. A 5xx or a network failure gets a
   generic sentence instead.
+- **The League client's PUUID is not JungleDiff's.** The client knows an account by its raw PUUID (a
+  36-character UUID); the API stores the one Riot's web API serves, encrypted per API key (78
+  characters). They never compare equal, so anything the desktop app sends names the account by its
+  Riot ID too (`riotId`, "Name#TAG"), and the API resolves it with `LoLClientAccountResolver` (the
+  player's main or smurfs, PUUID first, then Riot ID) before using the stored PUUID downstream. The
+  custom game import already matched on Riot IDs for the same reason. A first build compared PUUIDs and
+  refused every skins list as "un autre compte". The same holds in the page: `DesktopClientPanels` finds
+  the player in a stored custom game by Riot ID, never by PUUID. The app only ever sends a full
+  "Name#TAG" (`parse::riot_id`; no bare name, no empty tag), and a ranked reading after a game is only
+  taken while the same account is still signed in, so a client restarted on another one never mixes
+  two accounts.
 - **Undo only covers deterministic steps.** The API drops the undo point on a wheel spin, a purchase
   or an item use, or undoing would re-roll them. `canUndo` says when it is offered.
 - **rAImmus' `noteSur10` is not the header's rating.** The header shows
@@ -790,9 +905,9 @@ Each of these is easy to reintroduce and hard to diagnose.
   without a count. There is no per-player "all queues over 7 days" figure upstream.
 - **No CI pipeline.** Delivery is manual by choice; lint, types, audit, build and the e2e suite only
   run when someone runs them. Nothing verifies the Docker image builds or boots.
-- **NuzLoL does not read the League client yet.** No live status, no owned skins, no sync the
-  moment a game ends: see "NuzLoL and the League client: TO DO" under Features for what exists on
-  the API side and what a browser-based reader has to get around.
+- **Only the desktop app reads the League client**, and it is not built, signed or released yet (see
+  "Desktop app" under Features). In a browser, NuzLoL has no live status, no owned skins and no sync
+  the moment a game ends.
 - **NuzLoL's run lock is in-process.** The API serialises actions on a run with an in-memory lock,
   which holds only while the API runs as a single instance.
 - **No error tracking.** Failures are reported through `console.error` only, which in production goes
@@ -825,7 +940,10 @@ Required: `NUXT_PUBLIC_GAME_ON_API_URL`, `NUXT_PUBLIC_KEYCLOAK_AUTHORITY`,
 `NUXT_PUBLIC_KEYCLOAK_CLIENT_ID`, `NUXT_PUBLIC_KEYCLOAK_REALM`.
 Optional: `NUXT_GAME_ON_API_URL` (overrides the proxy target server-side),
 `NUXT_KEYCLOAK_CLIENT_SECRET` (only for a confidential Keycloak client; empty means public + PKCE),
-`NUXT_PUBLIC_PEEK_DIFF_URL` (target of the PeekDiff button, `https://val.junglediff.fr` by default).
+`NUXT_PUBLIC_PEEK_DIFF_URL` (target of the PeekDiff button, `https://val.junglediff.fr` by default),
+`NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL` (the desktop app's download, the repository's latest GitHub release by
+default), `NUXT_DESKTOP_RELEASES_REPO` (the repository whose `desktop-v*` releases feed the updater,
+`LeadOn/Jungle-Diff` by default).
 The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 `typescript` is pinned to `^6.0.3` on purpose: `typescript-eslint` (via `@nuxt/eslint-config`) still

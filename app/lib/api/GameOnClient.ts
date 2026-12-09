@@ -1,6 +1,6 @@
 import { BaseApiService, encodePathSegment as segment } from './BaseApiService'
 import type { RequestOptions } from './BaseApiService'
-import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest } from '../types'
+import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest } from '../types'
 
 /**
  * What either coach route may answer.
@@ -304,6 +304,32 @@ export class GameOnClient extends BaseApiService {
     return this.post<LoLImportCustomGameResultDto>('/lol/match/custom/import', payload, GameOnClient.opts(signal))
   }
 
+  // ───────── Desktop app ─────────
+  // Relayed by the page from the JungleDiff desktop app, which reads the League client (see
+  // `app/lib/types/desktop.ts`). All authenticated; what the client says is the player's word, and the
+  // API checks it against Riot's data before using it.
+
+  /** Imports a match from match-v5 now rather than at the next background refresh. `204`. */
+  public async importMatch(matchId: string, signal?: AbortSignal): Promise<void> {
+    await this.post<unknown>(`/lol/match/${segment(matchId)}/import`, null, GameOnClient.opts(signal))
+  }
+
+  /**
+   * Records the client's rank reading around a ranked game. `403` when the PUUID is not one of the
+   * player's accounts, `400` on a malformed reading.
+   */
+  public reportClientRank(matchId: string, report: LoLClientRankReportRequestDto, signal?: AbortSignal) {
+    return this.post<LoLClientRankReportResultDto>(`/lol/match/${segment(matchId)}/client-rank`, report, GameOnClient.opts(signal))
+  }
+
+  /**
+   * Imports a custom game one of the player's accounts played. `409` for a matchmade game, `403` when
+   * none of the player's accounts played it; a game already stored comes back with `skipped: true`.
+   */
+  public importCustomGameFromClient(payload: LoLCustomGameImportPayload, signal?: AbortSignal) {
+    return this.post<LoLImportCustomGameResultDto>('/lol/match/custom/client', payload, GameOnClient.opts(signal))
+  }
+
   public getCurrentPlayer(signal?: AbortSignal) {
     return this.get<LeaguePlayer>('/player/me', GameOnClient.opts(signal))
   }
@@ -343,8 +369,8 @@ export class GameOnClient extends BaseApiService {
   }
 
   /**
-   * Stores the skins the League client says the player owns. Nothing calls it yet: it waits for the
-   * League client reader, still to be built (see "NuzLoL and the League client" in the instructions).
+   * Stores the skins the League client says an account owns: the player's main or one of their
+   * smurfs (`409` otherwise). Sent by the desktop app relay.
    */
   public setNuzlolOwnedSkins(request: LoLNuzlolOwnedSkinsRequest, signal?: AbortSignal) {
     return this.post<LoLNuzlolMeDto>('/lol/nuzlol/me/skins', request, GameOnClient.opts(signal))
@@ -352,7 +378,7 @@ export class GameOnClient extends BaseApiService {
 
   /**
    * What the game in progress means for the run: whether it counts, and the drops already earned.
-   * Nothing calls it yet, for the same reason as `setNuzlolOwnedSkins`.
+   * Called by the run page while the desktop app reports a game in progress.
    */
   public getNuzlolLiveStatus(request: LoLNuzlolLiveRequestDto, signal?: AbortSignal) {
     return this.post<LoLNuzlolLiveStatusDto>('/lol/nuzlol/me/live', request, GameOnClient.opts(signal))

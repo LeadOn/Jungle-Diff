@@ -78,6 +78,8 @@ export default defineNuxtConfig({
       // Empty = public client, the code exchange relies on PKCE alone.
       clientSecret: ''
     },
+    // GitHub repository whose `desktop-v*` releases feed the desktop app's updater (`/api/desktop/update`).
+    desktopReleasesRepo: 'LeadOn/Jungle-Diff',
     // --- Public (exposed to the browser) ---
     public: {
       appVersion: pkg.version,
@@ -86,6 +88,8 @@ export default defineNuxtConfig({
       gameOnApiUrl: '',
       // Target of the header's PeekDiff button, the crew's Valorant twin.
       peekDiffUrl: 'https://val.junglediff.fr',
+      // Where the desktop app is downloaded: the repository's latest GitHub release.
+      desktopDownloadUrl: 'https://github.com/LeadOn/Jungle-Diff/releases/latest',
       keycloak: {
         authority: '',
         clientId: '',
