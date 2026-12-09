@@ -5,7 +5,8 @@
  */
 
 export type LoLNuzlolMode = 'solo' | 'flex' | 'normal'
-export type LoLNuzlolRunStatus = 'starter' | 'active' | 'paused' | 'over' | 'abandoned'
+/** `parked`: set aside for another run of its queue (one run is played per queue), taken back by `activate`. */
+export type LoLNuzlolRunStatus = 'starter' | 'active' | 'paused' | 'parked' | 'over' | 'abandoned'
 export type LoLNuzlolChampionStatus = 'alive' | 'dead' | 'gone'
 export type LoLNuzlolObtainedHow = 'starter' | 'wheel' | 'kill' | 'egg'
 
@@ -32,6 +33,8 @@ export interface LoLNuzlolKit {
   items: number[]
   keystone: number | null
   page: LoLNuzlolRunePage | null
+  /** The two summoner spells imposed, in any order; empty until a game fixes them. Absent before API 2026-12-09. */
+  spells?: number[]
   /** `snapshot` (memorised OP.GG build), `archetype` (archetype alone, items filled in by games), `game`, `opgg` or `kill`; `first-game` on runs from before. */
   from: string
   role: string | null
@@ -82,6 +85,8 @@ export interface LoLNuzlolChampion {
   /** One slot per level from 2; 0 is an empty slot. */
   extraItems: number[]
   extraKeystone: number | null
+  /** Extra summoner spells, one slot at levels 3, 5 and 8; 0 is an empty slot. */
+  extraSpells?: number[]
   perksUsed: LoLNuzlolPerksUsed
   pendingRecord: string | null
   nickname: string
@@ -97,6 +102,8 @@ export interface LoLNuzlolChampion {
   /** Counted games spent on the PC since it was last played. */
   pcIdle: number
   sad: boolean
+  /** Games it still sits out: at the affinity limit it rests and cannot be played. */
+  restLeft?: number
   obtainedOn: string
   obtainedHow: LoLNuzlolObtainedHow
   obtainedGame: number
@@ -110,8 +117,6 @@ export interface LoLNuzlolChampion {
   eggCooldownUntil: number
   stats: LoLNuzlolChampionStats
   history: number[]
-  /** The archetype a capricious champion (affinity at its limit) insists on for its next game. */
-  whim: string | null
   /** Set once evolved (level 10): what it goes back to when its second life is spent. */
   preEvolution: LoLNuzlolEvolution | null
 }
@@ -163,6 +168,7 @@ export interface LoLNuzlolEnemy {
   killedMe: number
   items: number[]
   perks: LoLNuzlolRunePage | null
+  spells?: number[]
   build: string | null
   position: string | null
 }
@@ -171,6 +177,11 @@ export interface LoLNuzlolBuildCheck {
   ok: boolean
   badItems: number[]
   badKeystone: number | null
+  /** The rest of the rune page (trees, runes, shards) differs from the one imposed. */
+  badRunes?: boolean
+  badSpells?: number[]
+  /** Items kept more than two minutes outside the build during the game (desktop app). */
+  lateItems?: number[]
   archetype: string | null
   actual: string | null
 }
@@ -369,9 +380,12 @@ export interface LoLNuzlolRules {
   defeatKills: boolean
   maxLevel: number
   obedienceLimit: number
+  /** Games that count a champion at its affinity limit sits out. */
+  restGames: number
   affinityStart: number
   affinityShiny: number
   neglectAfter: number
+  /** Games at 0 affinity after which it leaves (for sure at `leaveChance` 100): sad from `neglectAfter`. */
   leaveAfter: number
   leaveChance: number
   /** On the PC: after this many games without being played, it leaves at the next one (0 for never). */
@@ -437,6 +451,12 @@ export interface LoLNuzlolRunState {
   ignored: string[]
   /** The next valid game's event, planned after the previous one. */
   nextEvent: LoLNuzlolGameEvent | null
+  /** Rules engine version the run was created under (absent or 0 before 2026-12-09). */
+  version?: number
+  /** Challenger reached: the run is won. */
+  won?: boolean
+  /** Started at Challenger: the tier stays and the points are simulated. */
+  simulatedLp?: boolean
 }
 
 export interface LoLNuzlolToast {
@@ -458,7 +478,7 @@ export interface LoLNuzlolLeaveRisk {
 }
 
 export interface LoLNuzlolChampionStatusDto {
-  /** Capricious: its next game is played with its whim's archetype. */
+  /** Resting at its affinity limit: it cannot be played for `restLeft` games. */
   resting: boolean
   risks: LoLNuzlolLeaveRisk[]
 }
@@ -525,6 +545,8 @@ export interface LoLNuzlolRunDto {
   run: LoLNuzlolRunState
   player: LoLNuzlolPlayerRefDto
   canEdit: boolean
+  /** Created under an older version of the rules. */
+  outdated?: boolean
   canUndo: boolean
   teamSize: number
   canEditTeam: boolean
@@ -556,6 +578,8 @@ export interface LoLNuzlolRunCardDto {
   summary: LoLNuzlolRunSummaryDto
   team: LoLNuzlolChampion[]
   starter: LoLNuzlolChampion | null
+  outdated?: boolean
+  won?: boolean
 }
 
 export interface LoLNuzlolLeaderboardEntryDto {
@@ -571,6 +595,8 @@ export interface LoLNuzlolMeDto {
   riotId: string | null
   hasRiotAccount: boolean
   activeRunId: number | null
+  /** The runs being played, at most one per queue. Absent before API 2026-12-09. */
+  activeRunIds?: number[]
   runs: LoLNuzlolRunCardDto[]
   defaultRules: LoLNuzlolRules
   ownedSkins: number | null
@@ -607,6 +633,8 @@ export interface LoLNuzlolMetaRuneTreeDto {
   name: string
   icon: string
   keystones: LoLNuzlolMetaRuneDto[]
+  /** The tree's other runes, slot by slot; absent before API 2026-12-09. */
+  runes?: LoLNuzlolMetaRuneDto[]
 }
 
 export interface LoLNuzlolShopItem {
@@ -647,6 +675,17 @@ export interface LoLNuzlolLiveRequestDto {
   /** Queue of the game in progress, when the client tells it. */
   queueId?: number | null
   enemies: LoLNuzlolLiveEnemyDto[]
+  /** The items held now; absent from a desktop app before 1.1.0. */
+  items?: number[]
+}
+
+export interface LoLNuzlolLiveItemWarning {
+  items: number[]
+  names: string[]
+  /** Game seconds left to change them; 0 once late. */
+  secondsLeft: number
+  /** Kept past the delay: the game earns nothing. */
+  late: boolean
 }
 
 export interface LoLNuzlolLiveStatusDto {
@@ -656,8 +695,8 @@ export interface LoLNuzlolLiveStatusDto {
   drops: LoLNuzlolChampionRef[]
   dropOnDefeat: boolean
   event: LoLNuzlolGameEvent | null
-  /** The archetype imposed when the champion played is capricious. */
-  whim: string | null
+  /** Items held outside the build, to change within two minutes (desktop app). */
+  itemWarning?: LoLNuzlolLiveItemWarning | null
 }
 
 export interface LoLNuzlolCreateRunRequest {
@@ -669,7 +708,7 @@ export type LoLNuzlolAction =
   | 'starter' | 'pause' | 'resume' | 'abandon' | 'rules' | 'undo'
   | 'wheel-spin' | 'wheel-confirm' | 'wheel-release'
   | 'rename' | 'move' | 'swap' | 'extra-item' | 'keystone' | 'extra-keystone' | 'build-perk' | 'evolve'
-  | 'buy' | 'use'
+  | 'buy' | 'use' | 'spell' | 'park' | 'activate'
 
 export interface LoLNuzlolActionRequest {
   uid?: string
@@ -692,6 +731,8 @@ export interface LoLNuzlolActionRequest {
   parents?: string[]
   /** Evolution: the skin chosen, 0 for the base skin. */
   skin?: number
+  /** `spell`: the summoner spell allowed in `slot`. */
+  spellId?: number
 }
 
 export interface LoLNuzlolOwnedSkinsRequest {

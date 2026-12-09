@@ -66,13 +66,14 @@ const GROUPS: Group[] = [
   {
     title: 'Affinité',
     numbers: [
-      { key: 'obedienceLimit', label: 'Seuil de caprice', hint: 'Affinité à laquelle il n’écoute plus : rejoué tout de suite, il impose un autre build. 0 désactive.', min: 0, max: 30 },
+      { key: 'obedienceLimit', label: 'Affinité de repos', hint: 'À cette affinité, il se repose : impossible à jouer (la game ne compte pas), puis il revient un cran en dessous. 0 désactive.', min: 0, max: 30 },
+      { key: 'restGames', label: 'Games de repos', hint: 'Games qui comptent sans lui avant son retour. 0 désactive.', min: 0, max: 10 },
       { key: 'affinityStart', label: 'Affinité de départ', min: 0, max: 10 },
       { key: 'affinityShiny', label: 'Affinité d’un shiny', min: 0, max: 10 },
       { key: 'neglectAfter', label: 'Triste après … games sans jouer', hint: '0 désactive.', min: 0, max: 50 },
-      { key: 'leaveAfter', label: 'Peut partir après … games sans jouer', hint: '0 désactive.', min: 0, max: 50 },
-      { key: 'leaveChance', label: 'Chance qu’il parte', min: 0, max: 100, suffix: '%' },
-      { key: 'pcLeaveAfter', label: 'Quitte le PC après … games sans jouer', hint: 'Il part à la game suivante. 0 désactive.', min: 0, max: 100 },
+      { key: 'leaveAfter', label: 'Part après … games sans jouer', hint: 'Compté dès qu’il est triste (4/10…). 0 désactive.', min: 0, max: 50 },
+      { key: 'leaveChance', label: 'Chance qu’il parte', hint: '100 % : il part à coup sûr au bout du compte.', min: 0, max: 100, suffix: '%' },
+      { key: 'pcLeaveAfter', label: 'Quitte le PC après … games sans jouer', hint: 'Il part à la game suivante. 0 désactive (par défaut).', min: 0, max: 100 },
     ],
     switches: [],
   },

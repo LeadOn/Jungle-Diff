@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { getChampionIconUrl } from '~/utils/ddragon'
 import { formatClock, formatDayMonth } from '~/utils/date'
-import { NUZLOL_MODE_LABELS, nuzlolEventTone, nuzlolPlainText } from '~/utils/lol-nuzlol'
+import { NUZLOL_MODE_LABELS, nuzlolEventTone, nuzlolPlainText, nuzlolSpellName } from '~/utils/lol-nuzlol'
 import { formatSigned } from '~/utils/number'
 import { formatQueueShort } from '~/lib/utils/lol'
 import { tierLabel } from '~/utils/lol-tier'
@@ -79,6 +79,19 @@ const resultLabel = (g: LoLNuzlolGameRecord) => {
   return g.win ? 'Victoire' : 'Défaite'
 }
 
+/** Why the build was not respected: a game recorded before the details only says so. */
+const buildNotes = (g: LoLNuzlolGameRecord): string[] => {
+  const check = g.buildCheck
+  if (!check) return []
+  const out: string[] = []
+  if (check.lateItems?.length) out.push('Objet hors build gardé plus de 2 min : aucune récompense')
+  if (check.badItems.length) out.push('Objets hors build')
+  if (check.badKeystone) out.push('Rune majeure hors build')
+  if (check.badRunes) out.push('Page de runes différente')
+  if (check.badSpells?.length) out.push(`Sorts hors build (${check.badSpells.map(nuzlolSpellName).join(', ')})`)
+  return out.length ? out : [g.whim ? 'Caprice non respecté' : 'Build non respecté']
+}
+
 /** What the game changed in the run, in a few words each. */
 const notes = (g: LoLNuzlolGameRecord): string[] => {
   const out: string[] = []
@@ -94,7 +107,7 @@ const notes = (g: LoLNuzlolGameRecord): string[] => {
   if (g.levelUp) out.push(g.xp > 1 ? `Niveau ${g.levelUp} (+${g.xp})` : `Niveau ${g.levelUp}`)
   for (const d of g.drops) out.push(`Drop : ${d.name}`)
   if (g.rankUp) out.push(g.rankUp)
-  if (g.buildCheck && !g.buildCheck.ok) out.push(g.whim ? 'Caprice non respecté' : 'Build non respecté')
+  if (g.buildCheck && !g.buildCheck.ok) out.push(...buildNotes(g))
   if (g.streakBonus) out.push(g.streakBonus)
   if (g.gold) out.push(`+${g.gold} or`)
   return out

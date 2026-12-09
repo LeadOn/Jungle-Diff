@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { timeAgo } from '~/utils/date'
-import { nuzlolEventTone, nuzlolLoadingArt, nuzlolNotableEvent, nuzlolPc, nuzlolPlainText, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
+import { nuzlolEventTone, nuzlolLoadingArt, nuzlolNotableEvent, nuzlolPc, nuzlolPlainText, nuzlolRestLabel, nuzlolRestLeft, nuzlolRiskRed, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
 import { nuzlolLpUnit } from '~/utils/lol-nuzlol-scene'
 import type { LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolScene from './NuzlolScene.vue'
@@ -36,14 +36,14 @@ const pendingWheels = computed(() => run.value.wheels.filter(w => w.kind !== 'sa
 const risks = computed(() => (live.value
   ? team.value.flatMap(c => (props.dto.championStatus[c.uid]?.risks ?? []).map(r => ({ c, r })))
   : []))
-const critical = computed(() => risks.value.some(x => x.r.level === 'critical'))
+const critical = computed(() => risks.value.some(x => nuzlolRiskRed(x.r)))
 const riskTitle = computed(() => {
   const who = new Set(risks.value.map(x => x.c.uid)).size
   const firstRisk = risks.value[0]
   return who > 1 ? `${who} champions risquent de partir` : `${firstRisk ? nuzlolShortName(firstRisk.c) : ''} risque de partir`
 })
 
-const resting = (c: LoLNuzlolChampion) => !!props.dto.championStatus[c.uid]?.resting
+const resting = (c: LoLNuzlolChampion) => live.value && nuzlolRestLeft(c) > 0
 const cardRisk = (c: LoLNuzlolChampion) => props.dto.championStatus[c.uid]?.risks[0] ?? null
 const hearts = (c: LoLNuzlolChampion) => Array.from({ length: limit.value }, (_, i) => i < c.affinity)
 
@@ -65,7 +65,7 @@ const round = computed(() => {
 })
 const modeChip = computed(() => (placement.value ? 'Mode victoires' : unit.value === 'pts' ? 'Mode points' : 'Mode LP'))
 const nextEvent = computed(() => (run.value.rounds.pending > 0 ? null : run.value.nextEvent))
-const capricious = computed(() => team.value.filter(c => resting(c) && c.whim))
+const restingTeam = computed(() => team.value.filter(resting))
 
 const eggs = computed(() => run.value.eggs.filter(e => e.status === 'incubating'))
 const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlolNotableEvent(e.type)).slice(0, 5))
@@ -113,9 +113,14 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
       </div>
     </div>
 
-    <div v-if="run.status === 'over'" class="nz-panel-red flex flex-wrap items-center gap-3.5 px-4 py-3">
+    <div v-if="run.status === 'over' && run.won" class="nz-panel-gold flex flex-wrap items-center gap-3.5 px-4 py-3">
+      <b class="nz-cond text-[15px] tracking-[0.08em] text-nz-gold-2 uppercase">Challenger !</b>
+      <span class="flex-1 text-[13.5px] text-nz-text-2">La run est gagnée, en {{ run.validGames }} games. Le mémorial garde l’histoire de l’équipe.</span>
+      <button type="button" class="nz-label cursor-pointer border-0 bg-transparent p-0 text-[13px] text-nz-gold" @click="emit('tab', 'memorial')">Voir le mémorial →</button>
+    </div>
+    <div v-else-if="run.status === 'over'" class="nz-panel-red flex flex-wrap items-center gap-3.5 px-4 py-3">
       <b class="nz-cond text-[15px] tracking-[0.08em] uppercase">Run terminée</b>
-      <span class="flex-1 text-[13.5px] text-nz-muted">Plus aucun champion en vie : tu as tenu {{ run.validGames }} games. Le mémorial garde leur histoire.</span>
+      <span class="flex-1 text-[13.5px] text-nz-muted">{{ (run.version ?? 0) >= 2 ? 'Toute l’équipe est tombée' : 'Plus aucun champion en vie' }} : tu as tenu {{ run.validGames }} games. Le mémorial garde leur histoire.</span>
       <button type="button" class="nz-label cursor-pointer border-0 bg-transparent p-0 text-[13px] text-nz-gold" @click="emit('tab', 'memorial')">Voir le mémorial →</button>
     </div>
 
@@ -133,26 +138,30 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
             <button
               type="button"
               class="group relative block aspect-[2/3] w-full cursor-pointer overflow-hidden rounded-2 border bg-nz-deep p-0 text-left transition-[transform,border-color] duration-150 ease-out hover:-translate-y-[3px] focus-visible:-translate-y-[3px]"
-              :class="[c.shiny ? 'nz-shiny-frame' : cardRisk(c)?.level === 'critical' ? 'border-nz-red' : cardRisk(c) ? 'border-nz-amber' : 'border-nz-line-2 hover:border-nz-gold']"
-              :aria-label="`${nuzlolShortName(c)}, niveau ${c.level}${c.shiny ? ', shiny' : ''}`"
+              :class="[c.shiny ? 'nz-shiny-frame' : resting(c) ? 'border-nz-amber/70' : cardRisk(c) && nuzlolRiskRed(cardRisk(c)!) ? 'border-nz-red' : cardRisk(c) ? 'border-nz-amber' : 'border-nz-line-2 hover:border-nz-gold']"
+              :aria-label="`${nuzlolShortName(c)}, niveau ${c.level}${c.shiny ? ', shiny' : ''}${resting(c) ? `, au repos encore ${nuzlolRestLabel(c)}` : ''}`"
               @click="emit('open', c.uid)"
             >
-              <img :src="nuzlolLoadingArt(c.championId, c.skinNum)" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" :class="resting(c) ? 'brightness-70 grayscale-[.7]' : ''">
+              <img :src="nuzlolLoadingArt(c.championId, c.skinNum)" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" :class="resting(c) ? 'brightness-50 grayscale' : ''">
               <span v-if="c.shiny" class="nz-holo absolute inset-0" aria-hidden="true" />
               <span class="nz-art-fade absolute inset-0" aria-hidden="true" />
               <span class="nz-label absolute top-[5px] left-[5px] z-[2] rounded-[3px] bg-nz-deep/75 px-[5px] py-0.5 text-[10px] text-nz-text">Niv. {{ c.level }}</span>
               <span v-if="c.shiny" class="nz-shiny-tag absolute top-6 left-[5px] z-[3]">✦ Shiny</span>
               <span
-                v-if="cardRisk(c)"
+                v-if="resting(c)"
+                class="nz-label absolute inset-x-1 top-[34%] z-[3] flex flex-col items-center rounded-[3px] border border-nz-amber/60 bg-nz-deep/90 px-1 py-1 text-center text-[10px] text-nz-amber"
+              ><span class="inline-flex items-center gap-1"><Icon name="lucide:lock" class="size-2.5" aria-hidden="true" />Au repos</span><small class="text-[9px] text-nz-text-2">{{ nuzlolRestLabel(c) }}</small></span>
+              <span
+                v-else-if="cardRisk(c)"
                 class="nz-label absolute inset-x-1 top-[26px] z-[3] rounded-[3px] px-1 py-[3px] text-center text-[9.5px]"
-                :class="cardRisk(c)?.level === 'critical' ? 'animate-[nz-pulse_1.6s_ease-in-out_infinite] bg-nz-red text-nz-white' : 'bg-nz-amber text-nz-on-gold'"
+                :class="cardRisk(c)?.level === 'critical' ? 'animate-[nz-pulse_1.6s_ease-in-out_infinite] bg-nz-red text-nz-white' : nuzlolRiskRed(cardRisk(c)!) ? 'bg-nz-red text-nz-white' : 'bg-nz-amber text-nz-on-gold'"
               >⚠ {{ cardRisk(c)?.short }}</span>
               <span class="absolute inset-x-1.5 bottom-1.5 z-[2] grid gap-px">
                 <strong class="nz-cond truncate text-[14px] leading-[1.05] text-nz-text">{{ nuzlolShortName(c) }}</strong>
                 <span v-if="limit" class="flex gap-px" :aria-label="`Affinité ${c.affinity} sur ${limit}`">
                   <Icon v-for="(on, i) in hearts(c)" :key="i" name="lucide:heart" class="size-2.5" :class="on ? 'fill-nz-heart text-nz-heart' : 'text-nz-white/25'" aria-hidden="true" />
                 </span>
-                <small class="nz-label truncate text-[9.5px] text-nz-gold-2">{{ c.shiny ? 'Tous les builds' : resting(c) && c.whim ? `Caprice · ${c.whim}` : c.build ?? '' }}</small>
+                <small class="nz-label truncate text-[9.5px] text-nz-gold-2">{{ c.shiny ? 'Tous les builds' : c.build ?? '' }}</small>
               </span>
             </button>
           </li>
@@ -202,8 +211,9 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
           </span>
           <span v-if="nextEvent.gold" class="nz-num inline-flex items-center gap-1.5 text-[17px] text-nz-gold-2"><span class="nz-coin" aria-hidden="true" />+{{ nextEvent.gold }}</span>
         </div>
-        <p v-for="c in capricious" :key="c.uid" class="m-0 rounded-1 border border-nz-amber/40 bg-nz-amber/7 px-3 py-2 text-[12.5px] text-nz-amber">
-          <b>{{ nuzlolShortName(c) }}</b> fait un caprice : rejoué tout de suite, build {{ c.whim }} imposé.
+        <p v-for="c in restingTeam" :key="c.uid" class="m-0 flex items-start gap-2 rounded-1 border border-nz-amber/40 bg-nz-amber/7 px-3 py-2 text-[12.5px] text-nz-amber">
+          <Icon name="lucide:lock" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span><b>{{ nuzlolShortName(c) }}</b> est au repos : encore {{ nuzlolRestLabel(c) }} sans lui. Joué, la game ne compte pas.</span>
         </p>
         <p class="m-0 mt-auto text-[12px] text-nz-muted">MVP : un niveau de plus et +{{ run.rules.mvpGold }} or.</p>
       </section>

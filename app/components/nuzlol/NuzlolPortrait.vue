@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
   selected?: boolean
   /** Fills its grid cell instead of the size's fixed width; the size still picks the captions. */
   fluid?: boolean
+  /** Games it still sits out at its affinity limit: drawn locked while above 0. */
+  rest?: number
 }>(), {
   skinNum: 0,
   sub: undefined,
@@ -27,6 +29,7 @@ const props = withDefaults(defineProps<{
   size: 'md',
   selected: false,
   fluid: false,
+  rest: 0,
 })
 
 const art = computed(() => nuzlolLoadingArt(props.championId, props.skinNum))
@@ -39,6 +42,7 @@ const onArtError = (event: Event) => {
   else img.classList.add('invisible')
 }
 const fallen = computed(() => props.status !== 'alive')
+const resting = computed(() => !fallen.value && props.rest > 0)
 const initials = computed(() => props.name.slice(0, 2).toUpperCase())
 
 const WIDTHS = { sm: 'w-[84px]', md: 'w-[120px]', lg: 'w-[176px]' } as const
@@ -64,7 +68,7 @@ const WIDTHS = { sm: 'w-[84px]', md: 'w-[120px]', lg: 'w-[176px]' } as const
         :alt="name"
         loading="lazy"
         class="absolute inset-0 size-full object-cover object-[50%_12%] transition-[filter] duration-200 ease-out"
-        :class="fallen ? 'opacity-60 grayscale brightness-75' : ''"
+        :class="fallen ? 'opacity-60 grayscale brightness-75' : resting ? 'grayscale brightness-50' : ''"
         @error="onArtError"
       >
       <span v-if="shiny && !fallen" class="nz-holo absolute inset-0" aria-hidden="true" />
@@ -81,6 +85,14 @@ const WIDTHS = { sm: 'w-[84px]', md: 'w-[120px]', lg: 'w-[176px]' } as const
         class="nz-label absolute inset-x-1.5 top-[42%] rounded-[3px] py-1 text-center text-nz-white"
         :class="status === 'dead' ? 'bg-nz-red/90' : 'bg-nz-deep/85 text-nz-text-2'"
       >{{ status === 'dead' ? 'Tombé' : 'Parti' }}</span>
+      <span
+        v-else-if="resting"
+        class="nz-label absolute inset-x-1.5 top-[38%] flex flex-col items-center gap-0.5 rounded-[3px] border border-nz-amber/60 bg-nz-deep/90 py-1.5 text-center text-nz-amber"
+        :title="`Au repos : il ne peut pas être joué pendant ${rest} game${rest > 1 ? 's' : ''} (une game avec lui ne compte pas)`"
+      >
+        <span class="inline-flex items-center gap-1"><Icon name="lucide:lock" class="size-3" aria-hidden="true" />Au repos</span>
+        <small v-if="size !== 'sm'" class="text-[10px] text-nz-text-2">encore {{ rest }} game{{ rest > 1 ? 's' : '' }}</small>
+      </span>
     </div>
     <figcaption class="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 px-2 pb-2">
       <span class="nz-cond block truncate text-nz-text" :class="size === 'lg' ? 'text-[22px]' : size === 'md' ? 'text-[17px]' : 'text-[14px]'">{{ name }}</span>

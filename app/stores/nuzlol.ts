@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useGameOnLol } from '~/composables/useGameOnLol'
 import { nuzlolPlainText } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolMetaDto, LoLNuzlolToast } from '~/lib/types'
+import type { DdragonCatalog } from '#shared/types/ddragon-catalog'
 
 export interface NuzlolToastEntry extends LoLNuzlolToast {
   id: number
@@ -10,7 +11,8 @@ export interface NuzlolToastEntry extends LoLNuzlolToast {
 
 /**
  * NuzLoL state shared across its pages: the patch data (champions, items, keystones — read once per
- * session, it only moves with the patch) and the notifications on screen. Runs themselves are page
+ * session, it only moves with the patch), the pickers' Data Dragon catalog (English names, stats,
+ * descriptions — read the first time a picker opens) and the notifications on screen. Runs themselves are page
  * state: each page reads the one it shows. A champion that joins the run (a kill drop, a hatched egg)
  * is not a toast: it queues for the unlock popup, shown one at a time.
  */
@@ -18,7 +20,9 @@ export const useNuzlolStore = defineStore('nuzlol', () => {
   const meta = ref<LoLNuzlolMetaDto | null>(null)
   const toasts = ref<NuzlolToastEntry[]>([])
   const unlocks = ref<NuzlolToastEntry[]>([])
+  const catalog = ref<DdragonCatalog | null>(null)
   let inflight: Promise<LoLNuzlolMetaDto> | null = null
+  let catalogInflight: Promise<DdragonCatalog | null> | null = null
   let seq = 0
 
   const fetchMeta = async (signal?: AbortSignal): Promise<LoLNuzlolMetaDto> => {
@@ -32,6 +36,29 @@ export const useNuzlolStore = defineStore('nuzlol', () => {
         .finally(() => { inflight = null })
     }
     return inflight
+  }
+
+  /**
+   * The pickers' catalog for the meta's patch. Optional by nature: a picker works on the meta's French
+   * names alone, so a failure leaves it `null` and is retried at the next opening.
+   */
+  const fetchCatalog = async (): Promise<DdragonCatalog | null> => {
+    const version = meta.value?.version
+    if (!version) return null
+    if (catalog.value?.version === version) return catalog.value
+    if (!catalogInflight) {
+      catalogInflight = $fetch<DdragonCatalog>('/api/ddragon/catalog', { query: { version } })
+        .then((value) => {
+          catalog.value = value
+          return value
+        })
+        .catch((error: unknown) => {
+          console.error('[nuzlol] Catalogue Data Dragon indisponible:', error)
+          return null
+        })
+        .finally(() => { catalogInflight = null })
+    }
+    return catalogInflight
   }
 
   const dismiss = (id: number) => {
@@ -55,5 +82,5 @@ export const useNuzlolStore = defineStore('nuzlol', () => {
     }
   }
 
-  return { meta, toasts, unlocks, fetchMeta, push, dismiss, dismissUnlock }
+  return { meta, catalog, toasts, unlocks, fetchMeta, fetchCatalog, push, dismiss, dismissUnlock }
 })

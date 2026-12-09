@@ -270,6 +270,11 @@ useSeoMeta({
                 <span class="max-w-[16ch] truncate text-nz-text-2 max-sm:hidden">{{ dto.player.nickname }}</span>
                 <b>Run #{{ run.number }}</b>
                 <span class="rounded-[3px] bg-nz-gold/15 px-1.5 py-px text-[10.5px] text-nz-gold">{{ NUZLOL_MODE_LABELS[run.mode] }}</span>
+                <span
+                  v-if="dto.outdated"
+                  class="rounded-[3px] border border-nz-line-2 px-1.5 py-px text-[10px] text-nz-muted max-2xl:hidden"
+                  title="Créée avant les règles du 9 décembre 2026 : elle continue avec les siennes."
+                >Ancienne version</span>
                 <Icon name="lucide:chevron-down" class="size-3.5 text-nz-muted transition-transform duration-150" :class="menuOpen ? 'rotate-180' : ''" aria-hidden="true" />
               </button>
               <div
@@ -281,13 +286,22 @@ useSeoMeta({
                 <p class="nz-label m-0 px-2.5 pt-1.5 pb-1 text-[11px] text-nz-muted">
                   {{ NUZLOL_STATUS_LABELS[run.status] }} · {{ dto.summary.survived }} game{{ dto.summary.survived > 1 ? 's' : '' }} survécue{{ dto.summary.survived > 1 ? 's' : '' }}
                 </p>
+                <p v-if="dto.outdated" class="m-0 px-2.5 pb-1.5 text-[11.5px] text-nz-muted">
+                  Ancienne version : créée avant les règles du 9 décembre 2026, elle garde les siennes.
+                </p>
                 <NuxtLink to="/nuzlol" role="menuitem" class="nz-menu-item">
                   <Icon name="lucide:arrow-left" class="size-3.5" aria-hidden="true" />Toutes les runs
                 </NuxtLink>
                 <button v-if="dto.canEdit && dto.canUndo" type="button" role="menuitem" class="nz-menu-item" :disabled="busy" @click="act('undo')">
                   <Icon name="lucide:undo-2" class="size-3.5" aria-hidden="true" />Annuler la dernière étape
                 </button>
-                <button v-if="dto.canEdit && (live || run.status === 'starter')" type="button" role="menuitem" class="nz-menu-item !text-nz-red-ink" :disabled="busy" @click="abandon">
+                <button v-if="dto.canEdit && (live || run.status === 'starter')" type="button" role="menuitem" class="nz-menu-item" :disabled="busy" @click="act('park')">
+                  <Icon name="lucide:archive" class="size-3.5" aria-hidden="true" />Mettre de côté
+                </button>
+                <button v-if="dto.canEdit && run.status === 'parked'" type="button" role="menuitem" class="nz-menu-item" :disabled="busy" @click="act('activate')">
+                  <Icon name="lucide:play" class="size-3.5" aria-hidden="true" />Reprendre la run
+                </button>
+                <button v-if="dto.canEdit && (live || run.status === 'starter' || run.status === 'parked')" type="button" role="menuitem" class="nz-menu-item !text-nz-red-ink" :disabled="busy" @click="abandon">
                   <Icon name="lucide:flag" class="size-3.5" aria-hidden="true" />Abandonner la run
                 </button>
               </div>
@@ -368,6 +382,18 @@ useSeoMeta({
         <span class="nz-cond text-[16px] tracking-[0.1em] text-nz-gold-2 uppercase">Run en pause</span>
         <span class="text-[13px] text-nz-text-2">Les games jouées pendant la pause ne comptent pas.</span>
         <button v-if="dto.canEdit" type="button" class="nz-btn nz-btn-sm animate-[nz-pulse_1.8s_ease-in-out_infinite]" :disabled="busy" @click="act('resume')">
+          <Icon name="lucide:play" class="size-3.5" aria-hidden="true" />Reprendre la run
+        </button>
+      </div>
+
+      <div
+        v-if="run.status === 'parked'"
+        class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-nz-line-2 bg-nz-panel px-4 py-2.5 text-center"
+        role="status"
+      >
+        <span class="nz-cond text-[16px] tracking-[0.1em] text-nz-text uppercase">Run mise de côté</span>
+        <span class="text-[13px] text-nz-text-2">Elle ne prend aucune game. Reprise, la run en cours de sa file passe de côté à son tour.</span>
+        <button v-if="dto.canEdit" type="button" class="nz-btn nz-btn-sm" :disabled="busy" @click="act('activate')">
           <Icon name="lucide:play" class="size-3.5" aria-hidden="true" />Reprendre la run
         </button>
       </div>

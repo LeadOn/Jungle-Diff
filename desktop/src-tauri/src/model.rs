@@ -32,6 +32,8 @@ pub struct LiveGame {
     pub game_time: u64,
     pub queue_id: Option<i64>,
     pub enemies: Vec<LiveEnemy>,
+    /// The items I hold right now (trinket included), checked against the run's build.
+    pub items: Vec<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
