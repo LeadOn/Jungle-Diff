@@ -248,12 +248,15 @@ mod tests {
             "E:/Jeux/Riot Games/League of Legends/": "E:/Jeux/Riot Games/Riot Client/RiotClientServices.exe",
             "C:/Riot Games/VALORANT/live/": "C:/Riot Games/Riot Client/RiotClientServices.exe"
         }});
+        // Sorted on both sides: `PathBuf` orders a drive prefix differently on Windows and Unix.
         let mut found = league_lockfiles(&installs);
         found.sort();
-        assert_eq!(found, vec![
+        let mut expected = vec![
             PathBuf::from("/Applications/League of Legends.app/Contents/LoL/lockfile"),
             PathBuf::from("E:/Jeux/Riot Games/League of Legends/lockfile"),
-        ]);
+        ];
+        expected.sort();
+        assert_eq!(found, expected);
     }
 
     #[test]

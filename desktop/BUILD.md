@@ -147,6 +147,19 @@ toucher.
 - **Node.js 24 LTS** et **Git**.
 - WebView2 : déjà présent sur Windows 11 et sur un Windows 10 à jour.
 
+Les deux premiers s'installent aussi avec winget (accepter l'élévation UAC des Build Tools : la
+refuser fait échouer l'installation avec le code 1602) :
+
+```powershell
+winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --override "--passive --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+```powershell
+winget install --id Rustlang.Rustup --exact
+```
+
+Ouvrir ensuite un nouveau terminal, pour que `cargo` soit dans le `PATH`.
+
 ### Construire
 
 Dans PowerShell :

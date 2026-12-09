@@ -338,8 +338,9 @@ public sign-up — authentication exists so a crew member can edit their own pro
   - **Status (2026-12-09)**: runs on macOS against `nuxt dev` and a local API (its jobs off, see the
     API's `BACKGROUND_JOBS_DISABLED`): Keycloak sign-in in the window, the client read (account, phase,
     ranks, skins), skins relayed, the history catch-up queuing and relaying custom games without
-    duplicating them. The release `.dmg` builds (4.4 MB, ad hoc signature). Not yet seen: a full ranked
-    game (live band, import, LP reading), Windows.
+    duplicating them. The release `.dmg` builds (4.4 MB, ad hoc signature). The Windows installer builds
+    on Windows 11 (NSIS, 2.2 MB, signed for the updater) and installs; release `desktop-v1.0.0` carries
+    both platforms. Not yet seen: a full ranked game (live band, import, LP reading).
   - **Still to do**: a release workflow (Windows has to be built by hand), the champion select advice (`me/live` before the lock), and a
     tray icon.
 
