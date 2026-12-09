@@ -7,10 +7,23 @@ import type { DdragonCatalog } from '#shared/types/ddragon-catalog'
 const CDN = 'https://ddragon.leagueoflegends.com/cdn'
 
 /**
+ * How many of the latest patches the catalog serves. The route is anonymous and a version Riot does not
+ * know fails without being cached, so a free-form version would let anyone make the server call the CDN
+ * six times per request; the pickers only ever ask for the API's current patch.
+ */
+const RECENT_VERSIONS = 20
+
+/** Whether a version is one of the latest patches, read from the cached version list (`versions.get.ts`). */
+async function isRecentVersion(version: string): Promise<boolean> {
+  const versions = await $fetch<string[]>('/api/ddragon/versions')
+  return versions.slice(0, RECENT_VERSIONS).includes(version)
+}
+
+/**
  * The NuzLoL pickers' catalog for one patch: items, runes and summoner spells named in French and English,
  * with an item's stats and a rune's or a spell's description. Six Data Dragon files (two locales of three)
  * that only change with the patch: read once a day per version, the last answer served while Riot's CDN
- * fails. Only a well-formed version ever reaches the CDN.
+ * fails. Only one of the latest patches Riot lists ever reaches the CDN.
  */
 const catalogOf = defineCachedFunction(
   async (version: string): Promise<DdragonCatalog> => {
@@ -47,6 +60,16 @@ export default defineEventHandler(async (event) => {
   const version = String(getQuery(event).version ?? '')
   if (!DDRAGON_VERSION.test(version)) {
     throw createError({ statusCode: 400, statusMessage: 'Version Data Dragon invalide' })
+  }
+  let recent: boolean
+  try {
+    recent = await isRecentVersion(version)
+  } catch (error) {
+    console.error('[ddragon] version list unavailable:', error)
+    throw createError({ statusCode: 502, statusMessage: 'Data Dragon indisponible' })
+  }
+  if (!recent) {
+    throw createError({ statusCode: 404, statusMessage: 'Version Data Dragon inconnue' })
   }
   try {
     return await catalogOf(version)

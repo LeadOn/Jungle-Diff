@@ -211,7 +211,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
     two `spells` (OP.GG's pair, else the role's default; fixed by the first game when unknown) and its
     `page` (keystone, both trees' runes, shards: `badRunes` when they differ, the keystone's
     substitutes only checking shards). Extra spells unlock at levels 3, 5 and 8 (action `spell`,
-    `champion.extraSpells`; level 8 is our choice for the third). `NuzlolKit` draws the spells and the
+    `champion.extraSpells`; level 8 is our choice for the third), offered on version 2 runs only: an
+    older run imposes no spells, so an extra one would allow nothing. `NuzlolKit` draws the spells and the
     page — the meta's trees carry their minor `runes` for it.
   - **Items are checked during the game (v2, desktop app 1.1.0).** The app sends the items held with
     `POST me/live`; one outside the build gives `itemWarning` and two minutes of game time to change it.
@@ -489,7 +490,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
 - The browser and SSR both talk to Nitro, never to an upstream directly. `server/api/gameon/` proxies
   the GameOn API with the session bearer; `server/api/ddragon/versions.get.ts` serves Riot's version
   list from a one-hour server cache with a 24-hour stale window; `server/api/ddragon/catalog.get.ts`
-  (`?version=`, checked against `x.y.z` before anything reaches the CDN) serves NuzLoL's pickers one
+  (`?version=`, one of the 20 latest patches of that cached list, else a `404`: the route is
+  anonymous and an unknown version is never cached, so nothing else may reach the CDN) serves NuzLoL's pickers one
   patch of items, runes and summoner spells named in French and English, with stats and descriptions
   (`DdragonCatalog` in `shared/types/`, built by `server/utils/ddragon-catalog.ts` from six Data
   Dragon files), cached a day with a week's stale window; `server/api/desktop/update.get.ts` serves

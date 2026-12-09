@@ -75,8 +75,12 @@ const slots = computed(() => {
 })
 const itemName = (id: number) => nuzlolPlainText(store.meta?.items.find(i => i.id === id)?.name ?? `Objet ${id}`)
 
-// Extra summoner spells: one slot at levels 3, 5 and 8, on top of the two imposed.
-const spellSlots = computed(() => Array.from({ length: nuzlolSpellSlots(c.value.level) }, (_, i) => c.value.extraSpells?.[i] ?? 0))
+// Extra summoner spells: one slot at levels 3, 5 and 8, on top of the two imposed. Only rules version 2
+// imposes spells: on an older run an extra one would allow nothing, so it is not offered.
+const imposesSpells = computed(() => (run.value.version ?? 0) >= 2)
+const spellSlots = computed(() => (imposesSpells.value
+  ? Array.from({ length: nuzlolSpellSlots(c.value.level) }, (_, i) => c.value.extraSpells?.[i] ?? 0)
+  : []))
 const spellIcon = (id: number) => (version.value && NUZLOL_SPELLS[id] ? getSummonerSpellIconUrl(NUZLOL_SPELLS[id].key, version.value) : '')
 
 const keystones = computed(() => (store.meta?.runes ?? []).flatMap(t => t.keystones.map(k => ({ ...k, tree: t.name }))))

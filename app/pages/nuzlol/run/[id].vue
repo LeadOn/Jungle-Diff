@@ -213,6 +213,12 @@ const abandon = () => {
   if (window.confirm('Abandonner la run ? Elle rejoint le mémorial et ne pourra plus avancer.')) void act('abandon')
 }
 
+// As on /nuzlol: one run is played per queue, so taking this one back sets the current one aside.
+const resume = () => {
+  const mode = run.value ? NUZLOL_MODE_LABELS[run.value.mode] : ''
+  if (window.confirm(`Reprendre cette run met de côté ta run ${mode} en cours, s’il y en a une : tu pourras la reprendre. Continuer ?`)) void act('activate')
+}
+
 const releaseWheel = (wheelId: string) => {
   if (window.confirm('Relâcher ce champion ? La capture est perdue.')) void act('wheel-release', { wheelId })
 }
@@ -298,7 +304,7 @@ useSeoMeta({
                 <button v-if="dto.canEdit && (live || run.status === 'starter')" type="button" role="menuitem" class="nz-menu-item" :disabled="busy" @click="act('park')">
                   <Icon name="lucide:archive" class="size-3.5" aria-hidden="true" />Mettre de côté
                 </button>
-                <button v-if="dto.canEdit && run.status === 'parked'" type="button" role="menuitem" class="nz-menu-item" :disabled="busy" @click="act('activate')">
+                <button v-if="dto.canEdit && run.status === 'parked'" type="button" role="menuitem" class="nz-menu-item" :disabled="busy" @click="resume">
                   <Icon name="lucide:play" class="size-3.5" aria-hidden="true" />Reprendre la run
                 </button>
                 <button v-if="dto.canEdit && (live || run.status === 'starter' || run.status === 'parked')" type="button" role="menuitem" class="nz-menu-item !text-nz-red-ink" :disabled="busy" @click="abandon">
@@ -393,7 +399,7 @@ useSeoMeta({
       >
         <span class="nz-cond text-[16px] tracking-[0.1em] text-nz-text uppercase">Run mise de côté</span>
         <span class="text-[13px] text-nz-text-2">Elle ne prend aucune game. Reprise, la run en cours de sa file passe de côté à son tour.</span>
-        <button v-if="dto.canEdit" type="button" class="nz-btn nz-btn-sm" :disabled="busy" @click="act('activate')">
+        <button v-if="dto.canEdit" type="button" class="nz-btn nz-btn-sm" :disabled="busy" @click="resume">
           <Icon name="lucide:play" class="size-3.5" aria-hidden="true" />Reprendre la run
         </button>
       </div>

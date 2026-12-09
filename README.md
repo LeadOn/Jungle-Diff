@@ -123,7 +123,7 @@ flowchart LR
 - `server/api/ddragon/versions.get.ts` — Data Dragon versions, cached server-side for an hour with a
   24 h stale window.
 - `server/api/ddragon/catalog.get.ts` — one patch of items, runes and summoner spells in French and
-  English, with stats and descriptions, for NuzLoL's pickers; cached a day per version, a week stale.
+  English, with stats and descriptions, for NuzLoL's pickers; only the 20 latest patches, cached a day per version, a week stale.
 - `server/middleware/security-headers.ts` and `server/plugins/csp.ts` — security headers and the
   per-render CSP nonce.
 - `server/middleware/admin-session.ts` — resolves the session of admin page requests so SSR can
