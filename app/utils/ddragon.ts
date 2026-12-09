@@ -64,6 +64,14 @@ export function getItemIconUrl(itemId: string | number, patch: string): string {
 }
 
 /**
+ * Builds a summoner spell icon URL from the spell's Data Dragon id (`SummonerFlash`).
+ */
+export function getSummonerSpellIconUrl(spellKey: string, patch: string): string {
+  if (!spellKey) return ''
+  return `https://ddragon.leagueoflegends.com/cdn/${patch}/img/spell/${spellKey}.png`
+}
+
+/**
  * Builds a player profile icon URL.
  */
 export function getProfileIconUrl(iconId: string | number, patch: string): string {

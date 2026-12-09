@@ -2,12 +2,28 @@
 import { computed, ref, watch } from 'vue'
 import { useNuzlolVoice } from '~/composables/useNuzlolVoice'
 import { useNuzlolStore } from '~/stores/nuzlol'
-import { getItemIconUrl } from '~/utils/ddragon'
-import { NUZLOL_HOW_LABELS, nuzlolDeathCause, nuzlolEggWait, nuzlolExtraSlots, nuzlolPlainText, nuzlolRuneIcon } from '~/utils/lol-nuzlol'
+import { getItemIconUrl, getSummonerSpellIconUrl } from '~/utils/ddragon'
+import {
+  NUZLOL_HOW_LABELS,
+  NUZLOL_SPELLS,
+  nuzlolDeathCause,
+  nuzlolEggWait,
+  nuzlolExtraSlots,
+  nuzlolPlainText,
+  nuzlolRestLabel,
+  nuzlolRestLeft,
+  nuzlolRiskRed,
+  nuzlolRuneIcon,
+  nuzlolSadCount,
+  nuzlolSpellName,
+  nuzlolSpellSlots,
+} from '~/utils/lol-nuzlol'
+import { NUZLOL_ITEM_FILTERS, nuzlolItemOptions, nuzlolKeystoneOptions, nuzlolSpellOptions } from '~/utils/lol-nuzlol-picker'
 import { formatDecimal } from '~/utils/number'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolKit from './NuzlolKit.vue'
 import NuzlolModal from './NuzlolModal.vue'
+import NuzlolPicker from './NuzlolPicker.vue'
 import NuzlolPortrait from './NuzlolPortrait.vue'
 
 /**
@@ -57,14 +73,68 @@ const slots = computed(() => {
   const count = nuzlolExtraSlots(c.value.level)
   return Array.from({ length: count }, (_, i) => c.value.extraItems[i] ?? 0)
 })
-const finishedItems = computed(() => (store.meta?.items ?? []).filter(i => i.finished).sort((a, b) => a.name.localeCompare(b.name, 'fr')))
 const itemName = (id: number) => nuzlolPlainText(store.meta?.items.find(i => i.id === id)?.name ?? `Objet ${id}`)
-const pickedItem = ref<Record<number, number>>({})
+
+// Extra summoner spells: one slot at levels 3, 5 and 8, on top of the two imposed. Only rules version 2
+// imposes spells: on an older run an extra one would allow nothing, so it is not offered.
+const imposesSpells = computed(() => (run.value.version ?? 0) >= 2)
+const spellSlots = computed(() => (imposesSpells.value
+  ? Array.from({ length: nuzlolSpellSlots(c.value.level) }, (_, i) => c.value.extraSpells?.[i] ?? 0)
+  : []))
+const spellIcon = (id: number) => (version.value && NUZLOL_SPELLS[id] ? getSummonerSpellIconUrl(NUZLOL_SPELLS[id].key, version.value) : '')
 
 const keystones = computed(() => (store.meta?.runes ?? []).flatMap(t => t.keystones.map(k => ({ ...k, tree: t.name }))))
 const runeOf = (id: number | null) => keystones.value.find(k => k.id === id) ?? null
-const newKeystone = ref<number>(0)
-const extraKeystone = ref<number>(0)
+
+const act = (action: LoLNuzlolAction, request: LoLNuzlolActionRequest = {}) => emit('act', action, { uid: c.value.uid, ...request })
+
+// One picker open at a time, inline under what it fills. Every choice is final: the picker shows the
+// detail first and fixes it on its own button.
+type Picking = { kind: 'item' | 'spell', slot: number } | { kind: 'keystone' | 'extra-keystone' }
+const picking = ref<Picking | null>(null)
+watch(() => c.value.uid, () => { picking.value = null })
+const openPicker = (next: Picking) => {
+  picking.value = next
+  void store.fetchCatalog()
+}
+const isPicking = (kind: Picking['kind'], slot?: number) => picking.value?.kind === kind && (slot == null || ('slot' in picking.value && picking.value.slot === slot))
+
+const itemOptions = computed(() => nuzlolItemOptions(
+  store.meta,
+  store.catalog,
+  new Set([...c.value.kit.items, ...(c.value.kit2?.items ?? []), ...c.value.extraItems].filter(id => id > 0)),
+))
+const spellOptions = computed(() => nuzlolSpellOptions(
+  version.value,
+  store.catalog,
+  new Set([...(c.value.kit.spells ?? []), ...(c.value.kit2?.spells ?? []), ...(c.value.extraSpells ?? [])]),
+))
+const keystoneOptions = computed(() => {
+  const taken = new Map<number, string>()
+  if (picking.value?.kind === 'keystone') {
+    if (c.value.kit.keystone) taken.set(c.value.kit.keystone, 'Sa rune actuelle')
+  } else {
+    for (const id of [c.value.kit.keystone, c.value.kit2?.keystone, c.value.extraKeystone]) if (id) taken.set(id, 'Déjà autorisée')
+  }
+  return nuzlolKeystoneOptions(store.meta, store.catalog, taken)
+})
+const pickerTitle = computed(() => {
+  const p = picking.value
+  if (!p) return ''
+  if (p.kind === 'item') return `Objet en plus · case ${p.slot + 1}`
+  if (p.kind === 'spell') return `Sort en plus · case ${p.slot + 1}`
+  return p.kind === 'keystone' ? 'Nouvelle rune majeure (1 fois)' : '2e rune majeure autorisée'
+})
+
+const pick = (id: number) => {
+  const p = picking.value
+  if (!p) return
+  if (p.kind === 'item') act('extra-item', { slot: p.slot, itemId: id })
+  else if (p.kind === 'spell') act('spell', { slot: p.slot, spellId: id })
+  else if (p.kind === 'keystone') act('keystone', { keystone: id })
+  else act('extra-keystone', { keystone: id })
+  picking.value = null
+}
 
 const levelPerks = computed(() => Object.entries(store.meta?.levelPerks ?? {})
   .map(([level, text]) => ({ level: Number(level), text }))
@@ -79,7 +149,6 @@ const evolveSkins = computed(() => [{ num: 0, name: 'Skin de base' }, ...(props.
 const evolveSkin = ref(0)
 watch(() => c.value.uid, () => { evolveSkin.value = 0 })
 
-const act = (action: LoLNuzlolAction, request: LoLNuzlolActionRequest = {}) => emit('act', action, { uid: c.value.uid, ...request })
 
 const rename = () => {
   if (nickname.value.trim() !== c.value.nickname) act('rename', { nickname: nickname.value.trim() })
@@ -93,7 +162,7 @@ const rename = () => {
       <div class="md:grid md:grid-cols-[260px_minmax(0,1fr)]">
       <div class="border-b border-nz-line bg-nz-deep p-4 md:border-r md:border-b-0">
         <button type="button" class="mx-auto block w-[200px] cursor-pointer border-0 bg-transparent p-0 md:sticky md:top-4 md:w-full" title="Réécouter sa phrase" @click="voice.play(c.key)">
-          <NuzlolPortrait :champion-id="c.championId" :skin-num="c.skinNum" :name="c.name" :sub="c.skinName" :shiny="c.shiny" :level="c.level" :status="c.status" size="lg" fluid />
+          <NuzlolPortrait :champion-id="c.championId" :skin-num="c.skinNum" :name="c.name" :sub="c.skinName" :shiny="c.shiny" :level="c.level" :status="c.status" :rest="nuzlolRestLeft(c)" size="lg" fluid />
           <span class="nz-label mt-2 flex items-center justify-center gap-1.5 text-nz-gold"><Icon name="lucide:volume-2" class="size-3.5" aria-hidden="true" />Réécouter</span>
         </button>
       </div>
@@ -108,9 +177,9 @@ const rename = () => {
 
           <div class="flex flex-wrap gap-2">
             <span class="nz-chip border-nz-line-2 text-nz-text">{{ inTeam ? 'Équipe' : 'PC' }}</span>
-            <span v-if="status?.resting && c.whim" class="nz-chip border-nz-amber/50 text-nz-amber" title="Affinité au maximum : s’il rejoue tout de suite, ce build est imposé">Capricieux · build {{ c.whim }}</span>
+            <span v-if="nuzlolRestLeft(c)" class="nz-chip border-nz-amber/60 text-nz-amber" title="Affinité au maximum : il ne peut pas être joué, une game avec lui ne compte pas"><Icon name="lucide:lock" class="size-3" aria-hidden="true" />Au repos · encore {{ nuzlolRestLabel(c) }}</span>
             <span v-if="c.preEvolution" class="nz-chip border-nz-gold/50 text-nz-gold-2">Évolué · 2e vie</span>
-            <span v-if="c.sad" class="nz-chip border-nz-red/55 text-nz-red-ink">Triste</span>
+            <span v-if="c.sad" class="nz-chip border-nz-red bg-nz-red/15 text-nz-red-ink">Triste{{ nuzlolSadCount(run, c) ? ` ${nuzlolSadCount(run, c)}` : '' }}</span>
             <span v-if="c.revived" class="nz-chip border-nz-line-2 text-nz-text-2">Ramené {{ c.revived }}×</span>
             <span v-if="eggWait" class="nz-chip border-nz-line-2 text-nz-text-2">Parent d’œuf · encore {{ eggWait }} game{{ eggWait > 1 ? 's' : '' }}</span>
           </div>
@@ -124,8 +193,8 @@ const rename = () => {
               <div class="h-full rounded-full bg-gradient-to-r from-nz-heart/60 to-nz-heart transition-[width] duration-200 ease-out" :style="{ width: `${Math.min(100, (c.affinity / affinityLimit) * 100)}%` }" />
             </div>
             <ul v-if="status?.risks.length" class="m-0 mt-1 flex list-none flex-col gap-1 p-0">
-              <li v-for="risk in status.risks" :key="risk.kind" class="rounded-1 border px-3 py-2 text-[12.5px] text-nz-text-2" :class="risk.level === 'high' ? 'border-nz-red/50 bg-nz-red/10' : 'border-nz-amber/40 bg-nz-amber/8'">
-                <b class="nz-label text-[12px]" :class="risk.level === 'high' ? 'text-nz-red-ink' : 'text-nz-amber'">{{ risk.short }}</b> — {{ risk.reason }} {{ risk.fix }}
+              <li v-for="risk in status.risks" :key="risk.kind" class="rounded-1 border px-3 py-2 text-[12.5px] text-nz-text-2" :class="nuzlolRiskRed(risk) ? 'border-nz-red/50 bg-nz-red/10' : 'border-nz-amber/40 bg-nz-amber/8'">
+                <b class="nz-label text-[12px]" :class="nuzlolRiskRed(risk) ? 'text-nz-red-ink' : 'text-nz-amber'">{{ risk.short }}</b> — {{ risk.reason }} {{ risk.fix }}
               </li>
             </ul>
           </div>
@@ -166,20 +235,64 @@ const rename = () => {
                 <img v-if="version" :src="getItemIconUrl(id, version)" :alt="itemName(id)" class="size-8 rounded-1 border border-nz-green/60">
                 <span class="min-w-0 truncate text-[13px] font-semibold text-nz-text">{{ itemName(id) }}</span>
               </template>
-              <template v-else-if="editable && !c.shiny">
-                <select
-                  v-model.number="pickedItem[slot]"
-                  :aria-label="`Objet en plus ${slot + 1}`"
-                  class="nz-input h-9 flex-1 cursor-pointer text-[13px]"
-                >
-                  <option :value="undefined" disabled>Choisir un objet fini…</option>
-                  <option v-for="item in finishedItems" :key="item.id" :value="item.id">{{ item.name }}</option>
-                </select>
-                <button type="button" class="nz-btn nz-btn-sm" :disabled="!pickedItem[slot] || busy" @click="act('extra-item', { slot, itemId: pickedItem[slot] })">Fixer</button>
-              </template>
+              <button
+                v-else-if="editable && !c.shiny"
+                type="button"
+                class="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-[13px] text-nz-gold hover:text-nz-gold-2"
+                :aria-expanded="isPicking('item', slot)"
+                @click="isPicking('item', slot) ? (picking = null) : openPicker({ kind: 'item', slot })"
+              >
+                <span class="grid size-8 shrink-0 place-items-center rounded-1 border border-dashed" :class="isPicking('item', slot) ? 'border-nz-gold bg-nz-gold/10' : 'border-nz-line-2'"><Icon name="lucide:plus" class="size-4" aria-hidden="true" /></span>
+                Choisir un objet fini
+              </button>
               <span v-else class="nz-label text-nz-faint">Case {{ slot + 1 }} libre</span>
             </li>
           </ul>
+          <NuzlolPicker
+            v-if="picking?.kind === 'item'"
+            :key="pickerTitle"
+            :title="pickerTitle"
+            :options="itemOptions"
+            :filters="NUZLOL_ITEM_FILTERS"
+            confirm-label="Fixer cet objet"
+            :busy="busy"
+            @pick="pick"
+            @close="picking = null"
+          />
+        </section>
+
+        <section v-if="spellSlots.length && !c.shiny" class="flex flex-col gap-2">
+          <h3 class="nz-label m-0 text-[12px] tracking-[0.14em] text-nz-muted">Sorts en plus <span class="text-nz-text">· {{ spellSlots.filter(Boolean).length }}/{{ spellSlots.length }}</span></h3>
+          <p class="m-0 text-[12.5px] text-nz-muted">Un aux niveaux 3, 5 et 8 : autorisé en plus des deux sorts imposés, définitif une fois choisi.</p>
+          <ul class="m-0 grid list-none gap-2 p-0 sm:grid-cols-3">
+            <li v-for="(id, slot) in spellSlots" :key="slot" class="flex items-center gap-2 rounded-1 border border-nz-line-2 bg-nz-bg-2 px-2.5 py-2">
+              <template v-if="id">
+                <img v-if="spellIcon(id)" :src="spellIcon(id)" :alt="nuzlolSpellName(id)" class="size-8 rounded-1 border border-nz-green/60">
+                <span class="min-w-0 truncate text-[13px] font-semibold text-nz-text">{{ nuzlolSpellName(id) }}</span>
+              </template>
+              <button
+                v-else-if="editable"
+                type="button"
+                class="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-[13px] text-nz-gold hover:text-nz-gold-2"
+                :aria-expanded="isPicking('spell', slot)"
+                @click="isPicking('spell', slot) ? (picking = null) : openPicker({ kind: 'spell', slot })"
+              >
+                <span class="grid size-8 shrink-0 place-items-center rounded-1 border border-dashed" :class="isPicking('spell', slot) ? 'border-nz-gold bg-nz-gold/10' : 'border-nz-line-2'"><Icon name="lucide:plus" class="size-4" aria-hidden="true" /></span>
+                Choisir un sort
+              </button>
+              <span v-else class="nz-label text-nz-faint">Case {{ slot + 1 }} libre</span>
+            </li>
+          </ul>
+          <NuzlolPicker
+            v-if="picking?.kind === 'spell'"
+            :key="pickerTitle"
+            :title="pickerTitle"
+            :options="spellOptions"
+            confirm-label="Fixer ce sort"
+            :busy="busy"
+            @pick="pick"
+            @close="picking = null"
+          />
         </section>
 
         <section v-if="c.level >= 2" class="flex flex-col gap-2">
@@ -194,22 +307,39 @@ const rename = () => {
               {{ runeOf(c.extraKeystone)?.name }}
             </span>
           </div>
-          <div v-if="editable && !c.shiny" class="flex flex-col gap-2">
-            <div v-if="!c.perksUsed.runes" class="flex flex-wrap items-center gap-2">
-              <select v-model.number="newKeystone" aria-label="Nouvelle rune majeure" class="nz-input h-9 min-w-[220px] cursor-pointer text-[13px]">
-                <option :value="0" disabled>Changer de rune majeure (1 fois)…</option>
-                <option v-for="k in keystones" :key="k.id" :value="k.id">{{ k.tree }} · {{ k.name }}</option>
-              </select>
-              <button type="button" class="nz-btn-ghost nz-btn-sm" :disabled="!newKeystone || busy" @click="act('keystone', { keystone: newKeystone })">Changer</button>
-            </div>
-            <div v-if="c.level >= 3 && !c.extraKeystone" class="flex flex-wrap items-center gap-2">
-              <select v-model.number="extraKeystone" aria-label="2e rune majeure" class="nz-input h-9 min-w-[220px] cursor-pointer text-[13px]">
-                <option :value="0" disabled>2e rune majeure autorisée…</option>
-                <option v-for="k in keystones" :key="k.id" :value="k.id">{{ k.tree }} · {{ k.name }}</option>
-              </select>
-              <button type="button" class="nz-btn-ghost nz-btn-sm" :disabled="!extraKeystone || busy" @click="act('extra-keystone', { keystone: extraKeystone })">Ajouter</button>
-            </div>
+          <div v-if="editable && !c.shiny" class="flex flex-wrap gap-2">
+            <button
+              v-if="!c.perksUsed.runes"
+              type="button"
+              class="nz-btn-ghost nz-btn-sm"
+              :class="isPicking('keystone') ? '!border-nz-gold !text-nz-gold' : ''"
+              :aria-expanded="isPicking('keystone')"
+              @click="isPicking('keystone') ? (picking = null) : openPicker({ kind: 'keystone' })"
+            >
+              <Icon name="lucide:refresh-cw" class="size-3.5" aria-hidden="true" />Changer de rune majeure (1 fois)
+            </button>
+            <button
+              v-if="c.level >= 3 && !c.extraKeystone"
+              type="button"
+              class="nz-btn-ghost nz-btn-sm"
+              :class="isPicking('extra-keystone') ? '!border-nz-gold !text-nz-gold' : ''"
+              :aria-expanded="isPicking('extra-keystone')"
+              @click="isPicking('extra-keystone') ? (picking = null) : openPicker({ kind: 'extra-keystone' })"
+            >
+              <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />Autoriser une 2e rune majeure
+            </button>
           </div>
+          <NuzlolPicker
+            v-if="picking?.kind === 'keystone' || picking?.kind === 'extra-keystone'"
+            :key="pickerTitle"
+            :title="pickerTitle"
+            :options="keystoneOptions"
+            :confirm-label="picking.kind === 'keystone' ? 'Changer pour cette rune' : 'Autoriser cette rune'"
+            round
+            :busy="busy"
+            @pick="pick"
+            @close="picking = null"
+          />
         </section>
 
         <section v-if="editable && !c.shiny && (c.level >= 5)" class="flex flex-wrap gap-2">

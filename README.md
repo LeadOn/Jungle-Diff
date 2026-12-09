@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-2.0.0-2f6f5e" />
+  <img alt="Version" src="https://img.shields.io/badge/version-2.1.0-2f6f5e" />
   <img alt="Nuxt" src="https://img.shields.io/badge/Nuxt-4.7-00DC82?logo=nuxt&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" />
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&logoColor=white" />
@@ -122,6 +122,8 @@ flowchart LR
   that blows the ceiling `504`, so a slow API is not reported as a dead one.
 - `server/api/ddragon/versions.get.ts` — Data Dragon versions, cached server-side for an hour with a
   24 h stale window.
+- `server/api/ddragon/catalog.get.ts` — one patch of items, runes and summoner spells in French and
+  English, with stats and descriptions, for NuzLoL's pickers; only the 20 latest patches, cached a day per version, a week stale.
 - `server/middleware/security-headers.ts` and `server/plugins/csp.ts` — security headers and the
   per-render CSP nonce.
 - `server/middleware/admin-session.ts` — resolves the session of admin page requests so SSR can
@@ -257,12 +259,23 @@ leaderboard ranks each player's best run by games survived, then average elo.
   without one does not count, and that case cannot arise any more; no position is imposed; a champion
   left 20 games on the PC leaves at the 21st; nicknames only on arrival or on evolving; Rappel at 2000;
   a Lien d’amitié (+3 affinity) in the shop; shiny at 1/1000; another queue never counts, live included.
+- **Rules of 2026-12-09 (version 2)**: no more caprice — at affinity 5 a champion rests two games (it
+  cannot be played: a game with it does not count) and comes back at 4; a sad champion is counted to
+  a sure leave (« Triste 4/10 », in red, gone at 10); the PC has no time limit for now; summoner spells
+  are imposed like items (+1 at levels 3, 5 and 8) and so is the whole rune page; inside the desktop
+  app an item outside the build must be changed within two minutes or the game earns nothing; the run
+  is lost when the team falls (the PC does not count) and won at Challenger (a run started there plays
+  on with simulated LP); several runs per player, one played per queue, the others set aside. Runs
+  created before keep going on their rules with an « Ancienne version » badge: nothing was reset.
+- **Choosing an extra item, a keystone or an extra spell** opens a picker in the champion sheet:
+  icons, a search in French or English (« IE », « BotRK » work too), item categories, and the
+  stats or description before the choice is fixed.
 
 - **The rules run on the GameOn API** (`lol/nuzlol/...`): the run is a JSON document, the engine is a
   C# port of the original NuzLoL engine, and games are read from the API's own match store as the
   crew's accounts sync. A background job applies new games every 3 minutes. The front renders the
   document and sends actions; it never decides a rule.
-- **Pages**: `/nuzlol` (leaderboard, your run, new run with its rules, memorial) and
+- **Pages**: `/nuzlol` (leaderboard, your runs in progress and set aside, new run with its rules, memorial) and
   `/nuzlol/run/[id]` (hero, starter reveal, then Aventure / Équipe / Roue / Mémorial / Boutique /
   Journal / Règles, and a sheet per champion). The Mémorial tab draws the run's fallen champions on
   headstones, like the standalone app.
@@ -310,7 +323,8 @@ leaderboard ranks each player's best run by games survived, then average elo.
 
 <img src="./desktop/src-tauri/icons/128x128.png" alt="" width="64" align="right" />
 
-A Tauri 2 app for macOS and Windows, version 1.0.0: the live site in its own window, plus a native
+A Tauri 2 app for macOS and Windows, version 1.0.0 (1.1.0 in progress: the items held in game, for
+NuzLoL's item check): the live site in its own window, plus a native
 side (Rust) that reads the player's League client — which no web page can reach (random port and
 password, a certificate signed by Riot's own root, closed CORS). It replaces the Node bridge removed
 on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.md).
@@ -425,6 +439,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.1.0 | 2026-12-09 | NuzLoL rules version 2 (rests, sadness counted to 10, spells and full rune pages imposed, items checked in game, defeat at the team's fall, Challenger as the goal, one run played per queue), and a picker with icons and a French/English search for extra items, keystones and spells. Needs the GameOn API with its `Added_LoLGameParticipantSummonerSpells` migration, and desktop app 1.1.0 for the item check. |
 | **2.0.0** | 2026-12-09 | **The desktop app** (`desktop/`, 1.0.0): the site in a native window reading the League client — owned skins for every account (smurfs included), the game in progress, exact LP from the client, custom games, and a catch-up on missed games every 10 minutes. `/desktop` shows the connection and what the client knows; outside the app the site and NuzLoL invite players to download it. Needs GameOn API 8.0.0. |
 | 1.11.0 | 2026-12-08 | NuzLoL's game screen: the mountain drawn from League's own art (lobby paintings, rank emblems, jungle camps). |
 | 1.10.0 | 2026-12-07 | **NuzLoL**, the Nuzlocke on the crew's real games, its rule engine on the API and its own skin. |

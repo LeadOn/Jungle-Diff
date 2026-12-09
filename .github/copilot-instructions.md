@@ -121,9 +121,19 @@ public sign-up — authentication exists so a crew member can edit their own pro
   header, outlined on the night bar). It wears its own skin, the standalone
   app's (see Design System, "NuzLoL skin").
   - `/nuzlol` — the crew leaderboard (best run of each player, server-rendered: it is anonymous
-    upstream), then, after mount, the viewer's current run, the form that starts one (queue: Solo/Duo,
-    Flex or Normale with a virtual MMR rank) and their memorial. Starting a run archives the current
-    one, after a confirmation.
+    upstream), then, after mount, the viewer's runs in progress (`me.activeRunIds`), the runs set aside
+    with « Reprendre », the form that starts one (queue: Solo/Duo, Flex or Normale with a virtual MMR
+    rank) and their memorial.
+  - **Several runs, one played per queue.** A player keeps as many runs as they like, but only one per
+    queue takes games. Starting a run, or taking one back (`activate`), sets the run played in that queue
+    aside (status `parked`, after a confirmation) — nothing is archived any more. A parked run takes no
+    game, and taken back it ignores the games played meanwhile (`run.activeSince`). The run page's menu
+    offers « Mettre de côté » (`park`) and « Reprendre la run »; the desktop relay syncs every active run.
+  - **Rules version 2 (2026-12-09).** Runs carry the engine version they were created under
+    (`run.version`); an older one is badged « Ancienne version » (`dto.outdated`, `card.outdated`) and
+    keeps its own rule values. Never break an existing run: the API upgrades what can be on read
+    (`UpgradeRun`: whims cleared, the PC limit lifted once) and gates the stricter rules — team wipe,
+    Challenger, whole rune page, spells, live items — to version 2.
   - **Rules are an admin setting.** Only `gameon_admin` holders edit them: on `/nuzlol` (the profile's
     last rules, sent with the new run) and in a run's Règles tab. Everyone else never sees them —
     no rules toggle on `/nuzlol`, no Règles tab on a run — and starts on the defaults. The API enforces it: `POST runs`
@@ -135,7 +145,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
     rank; a paused run gets a gold band with « Reprendre la run ». Then the starter reveal while the
     run is in `starter`, else seven tabs — Aventure (laid out as the zip's: banners for an open wheel,
     a champion about to leave and a finished run, then `NuzlolScene` across the whole width, then the
-    team cards, the next round card — big number, V1…Vn or LP gauge, next event, caprices — the recent
+    team cards, the next round card — big number, V1…Vn or LP gauge, next event, rests — the recent
     journal and the eggs in incubation; a step clicked on the mountain opens the Journal on that game,
     `focus`), Équipe (team and
     PC, swaps), Roue (`NuzlolWheel`, the case-opening strip), Mémorial (`NuzlolMemorial`, the
@@ -147,7 +157,13 @@ public sign-up — authentication exists so a crew member can edit their own pro
     The wheel's tiles mix the candidates with the skins the player owns of them (`dto.ownedSkins`) and
     land on the winner in the skin drawn. A wheel of `kind` `any` draws among every champion not in
     the run, once every champion never faced is already in it. A champion opens `NuzlolChampionSheet` (build, extra items,
-    runes, level perks, the level-10 evolution). Every action is `POST runs/{id}/actions/{action}` and answers the run plus toasts.
+    runes, level perks, the level-10 evolution). Its final choices (an extra item, a keystone, an extra
+    spell) go through `NuzlolPicker`, inline under the slot: icons, a search in French or English (or
+    by initials: « IE », « BotRK »; under three letters only word starts count), item categories on Data
+    Dragon's tags, and a detail panel (stats, passives, description) whose own button fixes the choice.
+    Options are built in `app/utils/lol-nuzlol-picker.ts` from the meta, then enriched by the catalog
+    (`useNuzlolStore().fetchCatalog()`, read on the first opening; without it, French names only).
+    Every action is `POST runs/{id}/actions/{action}` and answers the run plus toasts.
     The page re-reads the run every 60 s; the API applies new games itself every 3 min.
   - **Fusion eggs.** The three eggs differ only by who picks the parents: "Œuf mystère" draws both,
     "Œuf croisé" lets the player pick one, "Œuf sur mesure" both. `NuzlolEggDialog` picks them, sends
@@ -167,10 +183,29 @@ public sign-up — authentication exists so a crew member can edit their own pro
     a Baron, deathless…). Aventure's "Prochaine game" shows it, and each
     game keeps its `event` (`done` once played). A win is one level, +1 in double XP, +1 for the MVP —
     the bonuses add up, they do not multiply: 3 levels at most (`game.xp`). Rounds open every 70 LP.
-  - **Caprice, not rest.** A champion whose affinity reaches `rules.obedienceLimit` draws a `whim`
-    (another archetype): the game always counts, but played again at once it is checked on that
-    archetype. Playing someone else calms it. `championStatus.resting` keeps its name and means
-    capricious; the "Potion de calme" clears it.
+  - **Rest, no more caprice.** A champion whose affinity reaches `rules.obedienceLimit` (5) rests for
+    `rules.restGames` (2) games that count (`champion.restLeft`): it cannot be played — a game with it
+    does not count, and `POST me/live` says so — then comes back one point under the limit. The front
+    draws it locked (`NuzlolPortrait`'s `rest`, « Au repos · N games »). `championStatus.resting` means
+    resting; the "Potion de calme" ends the rest. Whims are gone, cleared on read in older runs; a game
+    record's `whim` only survives in old journals.
+  - **Sadness counts to a sure leave.** At 0 affinity a champion is sad from `rules.neglectAfter` (4)
+    games without being played and leaves for sure at `rules.leaveAfter` (10, `leaveChance` 100): the
+    risk `kind` `sad` reads « TRISTE 4/10 » and is drawn red (`nuzlolRiskRed`, `nuzlolSadCount`).
+  - **Defeat when the team falls (v2).** The run is lost once no champion of the team is alive; the PC
+    does not count until it joins the team, and the last champion of the team cannot be sent to the PC.
+  - **Challenger ends the run (v2).** Reaching it sets `run.won` (a gold banner, a « Challenger » chip
+    on the card). A run started at Challenger keeps the tier with simulated LP (`run.simulatedLp`).
+  - **The whole build is imposed (v2): items, summoner spells, the full rune page.** The kit carries its
+    two `spells` (OP.GG's pair, else the role's default; fixed by the first game when unknown) and its
+    `page` (keystone, both trees' runes, shards: `badRunes` when they differ, the keystone's
+    substitutes only checking shards). Extra spells unlock at levels 3, 5 and 8 (action `spell`,
+    `champion.extraSpells`; level 8 is our choice for the third), offered on version 2 runs only: an
+    older run imposes no spells, so an extra one would allow nothing. `NuzlolKit` draws the spells and the
+    page — the meta's trees carry their minor `runes` for it.
+  - **Items are checked during the game (v2, desktop app 1.1.0).** The app sends the items held with
+    `POST me/live`; one outside the build gives `itemWarning` and two minutes of game time to change it.
+    Kept longer, the game earns nothing (`buildCheck.lateItems`). `NuzlolLiveBand` counts it down.
   - **Levels 5 and 10.** Level 5 changes the six items once — runes and extra items stay. Level 10
     evolves (action `evolve` with a `skin` among `dto.ownedSkins`, or 0): a second life, and its next
     death sends it back to level 1 as it was before (`preEvolution`, `game.devolved`).
@@ -192,15 +227,15 @@ public sign-up — authentication exists so a crew member can edit their own pro
     run, and their rank and team **today**. Nothing is stored, so a mate whose run syncs later still
     appears. `NuzlolJournal` puts an "À N nuzlockers" chip on the game and a row per mate with a link
     to their run. `mates` is optional: older API builds lack it.
-  - **The PC is not a shelf.** A champion not played for `rules.pcLeaveAfter` games (20) leaves at the
-    next one (`deathCause` `pc`); the sheet shows its `pcIdle`.
+  - **The PC has no time limit for now.** `rules.pcLeaveAfter` defaults to 0 and older runs were set to
+    0 once; an admin can still set one (`deathCause` `pc`, the sheet shows `pcIdle`).
   - **Nicknames as in Pokémon, at the moment of arrival.** A starter and a wheel capture are named in
     their reveal; a drop or an egg in `NuzlolUnlock`, which then shows a field and waits (the toast
     carries the champion's `uid`): closing it without a name sends `rename` with `nickname: null`,
     which ends the chance. Afterwards only an evolved champion (`preEvolution`) can be renamed, from
     its sheet. The API closes arrival chances left open by earlier builds (`RepairNicknames`).
   - **Shop**: the Rappel costs 2000, the Lien d’amitié (`bond`, 350) gives +3 affinity without reaching
-    the whim. Shiny odds are 1/1000. A game of another queue never counts.
+    the rest. Shiny odds are 1/1000. A game of another queue never counts.
   - **Voices, and one chime.** A starter reveal, a capture and the sheet play the champion's pick line
     from CommunityDragon (`champion-choose-vo`, French first). The one sound effect is the unlock
     chime, asked for by the players: a champion joining the run (a kill drop or a
@@ -233,7 +268,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
     and `RiotRootVerifier` in `lcu.rs`: macOS's own TLS refuses the client's certificate, whose validity
     exceeds Apple's maximum, and the certificate carries no name usable for 127.0.0.1, the one check
     waived): the signed-in
-    account and its platform, the gameflow phase, the game in progress (Live Client Data, port 2999),
+    account and its platform, the gameflow phase, the game in progress (Live Client Data, port 2999,
+    with the items the player holds since 1.1.0),
     owned skins, the ranked reading at game start and once the counters moved, and a custom game's
     history and timeline. It never writes to the client.
   - **The contract is `app/lib/types/desktop.ts`**, mirrored by `desktop/src-tauri/src/model.rs`, and
@@ -308,7 +344,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
     and a player's first launch. Players install nothing else (WKWebView on
     macOS, WebView2 on Windows, fetched by the installer if missing). Not signed by Apple or Microsoft:
     the first launch goes through "Ouvrir quand même" (macOS) or SmartScreen's "Exécuter quand même".
-  - **Versions**: the app has its own (1.0.0 on 2026-12-09), the same in `desktop/package.json`,
+  - **Versions**: the app has its own (1.0.0 on 2026-12-09; 1.1.0, not released yet, adds the items held
+    to `live` for NuzLoL's item check), the same in `desktop/package.json`, `Cargo.lock`,
     `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. A site deploy needs no new app; a new app
     is published only when `src-tauri/` changes. Deploy order: API, then site, then app.
   - **The app updates itself** (`tauri-plugin-updater`, driven from `updater.rs` only: no capability
@@ -441,7 +478,12 @@ public sign-up — authentication exists so a crew member can edit their own pro
 
 - The browser and SSR both talk to Nitro, never to an upstream directly. `server/api/gameon/` proxies
   the GameOn API with the session bearer; `server/api/ddragon/versions.get.ts` serves Riot's version
-  list from a one-hour server cache with a 24-hour stale window; `server/api/desktop/update.get.ts` serves
+  list from a one-hour server cache with a 24-hour stale window; `server/api/ddragon/catalog.get.ts`
+  (`?version=`, one of the 20 latest patches of that cached list, else a `404`: the route is
+  anonymous and an unknown version is never cached, so nothing else may reach the CDN) serves NuzLoL's pickers one
+  patch of items, runes and summoner spells named in French and English, with stats and descriptions
+  (`DdragonCatalog` in `shared/types/`, built by `server/utils/ddragon-catalog.ts` from six Data
+  Dragon files), cached a day with a week's stale window; `server/api/desktop/update.get.ts` serves
   the desktop app's update manifest from GitHub the same way (ten minutes, see "Desktop app").
 - `app/lib/api/BaseApiService` gives every call a 120 s timeout, one retry on reads and none on
   writes, maps failures to `AppError`, and encodes path segments via `encodePathSegment`. The ceiling

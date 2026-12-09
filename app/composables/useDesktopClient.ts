@@ -136,11 +136,13 @@ export const useDesktopClient = () => {
         await bridge.core.invoke(DESKTOP_COMMANDS.ack, { ids: done })
         pending.value = pending.value.filter((item) => !done.includes(item.id))
       }
-      // The NuzLoL run takes the new games now instead of at the API's next pass (every 3 min): once
-      // per pass, however many games the history catch-up handed over.
+      // The NuzLoL runs take the new games now instead of at the API's next pass (every 3 min): once
+      // per pass, however many games the history catch-up handed over. One run is played per queue,
+      // and each keeps only the games of its own.
       if (gamesImported) {
         const me = await api.getNuzlolMe().catch(() => null)
-        if (me?.activeRunId != null) await api.syncNuzlolRun(me.activeRunId).catch(() => null)
+        const runIds = me?.activeRunIds ?? (me?.activeRunId != null ? [me.activeRunId] : [])
+        for (const runId of runIds) await api.syncNuzlolRun(runId).catch(() => null)
       }
       lastDrainAt.value = Date.now()
     } catch (error) {

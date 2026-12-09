@@ -83,12 +83,38 @@ const heroArts = computed(() => (leaderboard.value ?? [])
   .slice(0, 3)
   .map(c => ({ key: c.uid, url: nuzlolSplashArt(c.championId, c.skinNum) })))
 
-const activeRun = computed(() => me.value?.runs.find(r => r.id === me.value?.activeRunId) ?? null)
-const pastRuns = computed(() => (me.value?.runs ?? []).filter(r => r.id !== me.value?.activeRunId))
+// Several runs, one played per queue (an API before 2026-12-09 only names one).
+const activeIds = computed(() => me.value?.activeRunIds ?? (me.value?.activeRunId != null ? [me.value.activeRunId] : []))
+const activeRuns = computed(() => (me.value?.runs ?? []).filter(r => activeIds.value.includes(r.id)))
+const parkedRuns = computed(() => (me.value?.runs ?? []).filter(r => r.status === 'parked'))
+const pastRuns = computed(() => (me.value?.runs ?? []).filter(r => !activeIds.value.includes(r.id) && r.status !== 'parked'))
+const playedIn = (m: LoLNuzlolMode) => activeRuns.value.find(r => r.mode === m) ?? null
+
+const resuming = ref<number | null>(null)
+const resumeError = ref<string | null>(null)
+const resume = async (id: number) => {
+  const run = parkedRuns.value.find(r => r.id === id)
+  if (!run || resuming.value != null) return
+  const current = playedIn(run.mode)
+  if (current && !window.confirm(`Reprendre la run #${run.number} met de côté ta run #${current.number} (${NUZLOL_MODE_LABELS[run.mode]}). Continuer ?`)) return
+  resuming.value = id
+  resumeError.value = null
+  try {
+    await api.actOnNuzlolRun(id, 'activate', {}, requests.signal)
+    await navigateTo(`/nuzlol/run/${id}`)
+  } catch (error) {
+    if (isAbortError(error)) return
+    const status = errorStatusCode(error)
+    resumeError.value = status >= 400 && status < 500 && error instanceof Error ? error.message : 'La run n’a pas pu être reprise. Réessaie dans un instant.'
+  } finally {
+    resuming.value = null
+  }
+}
 
 const create = async () => {
   if (!rules.value || creating.value) return
-  if (activeRun.value && !window.confirm('Commencer une nouvelle run archive la run en cours. Continuer ?')) return
+  const current = playedIn(mode.value)
+  if (current && !window.confirm(`Commencer une nouvelle run met de côté ta run #${current.number} (${NUZLOL_MODE_LABELS[mode.value]}) : tu pourras la reprendre. Continuer ?`)) return
   creating.value = true
   createError.value = null
   try {
@@ -154,16 +180,42 @@ const create = async () => {
         </section>
 
         <template v-else-if="me">
-          <section v-if="activeRun" class="flex flex-col gap-3">
-            <h2 class="nz-label m-0 text-[13px] text-nz-muted">Ta run en cours</h2>
-            <NuzlolRunCard :run="activeRun" :show-player="false" />
+          <section v-if="activeRuns.length" class="flex flex-col gap-3">
+            <h2 class="nz-label m-0 text-[13px] text-nz-muted">{{ activeRuns.length > 1 ? 'Tes runs en cours · une par file' : 'Ta run en cours' }}</h2>
+            <div class="grid gap-3 md:grid-cols-2">
+              <NuzlolRunCard v-for="run in activeRuns" :key="run.id" :run="run" :show-player="false" />
+            </div>
+          </section>
+
+          <section v-if="parkedRuns.length" class="flex flex-col gap-3">
+            <h2 class="nz-label m-0 text-[13px] text-nz-muted">Mises de côté</h2>
+            <p class="m-0 -mt-1 text-[12.5px] text-nz-muted">Elles ne prennent aucune game. Reprise, une run ignore les games jouées pendant sa pause.</p>
+            <p v-if="resumeError" role="alert" class="m-0 text-[13px] text-nz-red-ink">{{ resumeError }}</p>
+            <div class="grid gap-3 md:grid-cols-2">
+              <div v-for="run in parkedRuns" :key="run.id" class="flex flex-col gap-2">
+                <NuzlolRunCard :run="run" :show-player="false" />
+                <button
+                  type="button"
+                  class="nz-btn-ghost nz-btn-sm w-fit"
+                  :disabled="resuming != null"
+                  :aria-busy="resuming === run.id || undefined"
+                  @click="resume(run.id)"
+                >
+                  <Icon name="lucide:play" class="size-3.5" aria-hidden="true" />
+                  Reprendre la run #{{ run.number }}
+                </button>
+              </div>
+            </div>
           </section>
 
           <section class="nz-panel flex flex-col gap-4 p-5 md:p-6">
             <div class="flex flex-col gap-1">
-              <p class="nz-kicker m-0 text-nz-gold">{{ activeRun ? 'Repartir de zéro' : 'Nouvelle run' }}</p>
+              <p class="nz-kicker m-0 text-nz-gold">Nouvelle run</p>
               <h2 class="nz-title m-0 text-[36px]">Choisis ta file</h2>
-              <p class="m-0 text-[13px] text-nz-muted">Seules les games de la file choisie comptent. En normale, le rang est virtuel (MMR estimé).</p>
+              <p class="m-0 text-[13px] text-nz-muted">
+                Seules les games de la file choisie comptent. En normale, le rang est virtuel (MMR estimé).
+                Une run jouée par file : une nouvelle run met de côté celle de sa file, sans rien perdre.
+              </p>
             </div>
 
             <div role="radiogroup" aria-label="File de la run" class="grid gap-2.5 sm:grid-cols-3">

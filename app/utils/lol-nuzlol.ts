@@ -6,6 +6,7 @@ import type {
   LoLNuzlolRunState,
   LoLNuzlolRunStatus,
   LoLNuzlolKit,
+  LoLNuzlolLeaveRisk,
   LoLNuzlolMetaChampionDto,
   LoLNuzlolRole,
 } from '~/lib/types'
@@ -24,6 +25,7 @@ export const NUZLOL_STATUS_LABELS: Record<LoLNuzlolRunStatus, string> = {
   starter: 'Choix du starter',
   active: 'En cours',
   paused: 'En pause',
+  parked: 'Mise de côté',
   over: 'Terminée',
   abandoned: 'Archivée',
 }
@@ -134,6 +136,71 @@ export function nuzlolNotableEvent(type: string): boolean {
 /** How many extra item slots a level opens: one per level from 2, nine at most. */
 export function nuzlolExtraSlots(level: number): number {
   return Math.max(0, Math.min(9, level - 1))
+}
+
+/** The Rift's summoner spells, by Riot id: their French name and their Data Dragon id (for the icon). */
+export const NUZLOL_SPELLS: Record<number, { name: string, key: string }> = {
+  4: { name: 'Saut éclair', key: 'SummonerFlash' },
+  14: { name: 'Embrasement', key: 'SummonerDot' },
+  12: { name: 'Téléportation', key: 'SummonerTeleport' },
+  11: { name: 'Châtiment', key: 'SummonerSmite' },
+  7: { name: 'Soins', key: 'SummonerHeal' },
+  6: { name: 'Fantôme', key: 'SummonerHaste' },
+  21: { name: 'Barrière', key: 'SummonerBarrier' },
+  3: { name: 'Fatigue', key: 'SummonerExhaust' },
+  1: { name: 'Purge', key: 'SummonerBoost' },
+}
+
+/** The levels that each unlock one extra summoner spell, as the API's `SpellSlotsAt`. */
+export const NUZLOL_SPELL_LEVELS = [3, 5, 8] as const
+
+/** The rune page's stat shards, by perk id. */
+export const NUZLOL_SHARDS: Record<number, string> = {
+  5008: 'Force adaptative',
+  5005: 'Vitesse d’attaque',
+  5007: 'Accélération de compétence',
+  5010: 'Vitesse de déplacement',
+  5001: 'PV croissants',
+  5011: 'PV',
+  5013: 'Ténacité',
+  5002: 'Armure',
+  5003: 'Résistance magique',
+}
+
+/** Extra summoner spell slots unlocked at a level. */
+export function nuzlolSpellSlots(level: number): number {
+  return NUZLOL_SPELL_LEVELS.filter(l => level >= l).length
+}
+
+/** A summoner spell's French name, or its id when unknown. */
+export function nuzlolSpellName(id: number): string {
+  return NUZLOL_SPELLS[id]?.name ?? `Sort ${id}`
+}
+
+/** Games a champion at its affinity limit still sits out; 0 when it can be played. */
+export function nuzlolRestLeft(c: LoLNuzlolChampion): number {
+  return c.status === 'alive' ? Math.max(0, c.restLeft ?? 0) : 0
+}
+
+/** "2 games" / "1 game": what a rest still lasts. */
+export function nuzlolRestLabel(c: LoLNuzlolChampion): string {
+  const n = nuzlolRestLeft(c)
+  return `${n} game${n > 1 ? 's' : ''}`
+}
+
+/** A leave risk drawn in red: critical, or the sadness count, which is red from its first game. */
+export function nuzlolRiskRed(risk: LoLNuzlolLeaveRisk): boolean {
+  return risk.level === 'critical' || risk.kind === 'sad'
+}
+
+/**
+ * A sad champion's count to a certain leave ("4/10"), or `null` when the run's rules leave it to chance
+ * (a run from before, or rules changed by an admin).
+ */
+export function nuzlolSadCount(run: LoLNuzlolRunState, c: LoLNuzlolChampion): string | null {
+  const r = run.rules
+  if (!c.sad || r.leaveChance < 100 || r.leaveAfter <= 0) return null
+  return `${Math.min(c.idle, r.leaveAfter)}/${r.leaveAfter}`
 }
 
 /** Where a build comes from, as a caption. An OP.GG build (`opgg`, `snapshot`) is simply the build: no caption. */

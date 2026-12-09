@@ -44,6 +44,12 @@ const champions = computed(() => props.run.team.slice(0, 6))
         <span class="flex min-w-0 items-center gap-2">
           <span class="nz-cond truncate text-[21px] tracking-[0.03em]">{{ showPlayer ? run.player.nickname : `Run #${run.number}` }}</span>
           <UiStatus v-if="mine" variant="me" />
+          <span v-if="run.won" class="nz-chip shrink-0 border-nz-gold/60 text-[10.5px] text-nz-gold-2">Challenger</span>
+          <span
+            v-if="run.outdated"
+            class="nz-chip shrink-0 border-nz-line-2 text-[10.5px] text-nz-muted"
+            title="Créée avant les règles du 9 décembre 2026 : elle continue avec les siennes."
+          >Ancienne version</span>
         </span>
         <span class="nz-label flex min-w-0 items-center gap-1.5 truncate text-nz-muted">
           <span v-if="run.status === 'active'" class="size-[7px] shrink-0 rounded-full bg-nz-red shadow-[0_0_8px_var(--nz-red)]" aria-hidden="true" />

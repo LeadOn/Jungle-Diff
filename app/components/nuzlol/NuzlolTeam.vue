@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { nuzlolPc, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
+import { nuzlolPc, nuzlolRestLeft, nuzlolRiskRed, nuzlolSadCount, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolPortrait from './NuzlolPortrait.vue'
 
@@ -52,8 +52,7 @@ const confirmSwap = () => {
   swapping.value = false
 }
 
-const restingOf = (uid: string) => props.dto.championStatus[uid]?.resting ?? false
-const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r.level === 'high') ?? false
+const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r.kind !== 'sad' && nuzlolRiskRed(r)) ?? false
 </script>
 
 <template>
@@ -100,14 +99,15 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
               :level="c.level"
               :status="c.status"
               :selected="swapping && out === c.uid"
+              :rest="nuzlolRestLeft(c)"
               size="lg"
               fluid
             />
           </button>
-          <span v-if="restingOf(c.uid)" class="nz-chip w-fit border-nz-amber/50 text-nz-amber">Caprice{{ c.whim ? ` · ${c.whim}` : '' }}</span>
-          <span v-else-if="c.preEvolution" class="nz-chip w-fit border-nz-gold/50 text-nz-gold-2">Évolué · 2e vie</span>
+          <span v-if="nuzlolRestLeft(c)" class="nz-chip w-fit border-nz-amber/50 text-nz-amber"><Icon name="lucide:lock" class="size-3" aria-hidden="true" />Bloqué · {{ nuzlolRestLeft(c) }} game{{ nuzlolRestLeft(c) > 1 ? 's' : '' }}</span>
+          <span v-else-if="c.sad" class="nz-chip w-fit border-nz-red bg-nz-red/15 text-nz-red-ink">Triste{{ nuzlolSadCount(run, c) ? ` ${nuzlolSadCount(run, c)}` : '' }}</span>
           <span v-else-if="riskOf(c.uid)" class="nz-chip w-fit border-nz-red/55 text-nz-red-ink">Risque de départ</span>
-          <span v-else-if="c.sad" class="nz-chip w-fit border-nz-red/55 text-nz-red-ink">Triste</span>
+          <span v-else-if="c.preEvolution" class="nz-chip w-fit border-nz-gold/50 text-nz-gold-2">Évolué · 2e vie</span>
         </li>
         <li
           v-for="n in freeSlots"
@@ -139,6 +139,7 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
               :name="nuzlolShortName(c)"
               :shiny="c.shiny"
               :level="c.level"
+              :rest="nuzlolRestLeft(c)"
               size="sm"
               :selected="swapping && into === c.uid"
               fluid

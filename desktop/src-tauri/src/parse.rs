@@ -81,7 +81,7 @@ fn names(player: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The game in progress as the run reads it: my champion, my kills on each enemy and the skin it wears.
+/// The game in progress as the run reads it: my champion, my items, my kills on each enemy and the skin it wears.
 pub fn live_game(data: &Value, game_id: i64, queue_id: Option<i64>) -> Option<LiveGame> {
     let players = data.get("allPlayers")?.as_array()?;
     let my_names = names(data.get("activePlayer")?);
@@ -116,6 +116,11 @@ pub fn live_game(data: &Value, game_id: i64, queue_id: Option<i64>) -> Option<Li
         game_time: data.pointer("/gameData/gameTime").and_then(Value::as_f64).unwrap_or(0.0).max(0.0).round() as u64,
         queue_id,
         enemies,
+        items: me
+            .get("items")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(|i| i.get("itemID").and_then(Value::as_i64)).filter(|id| *id > 0).collect())
+            .unwrap_or_default(),
     })
 }
 
@@ -274,7 +279,8 @@ mod tests {
         let data = json!({
             "activePlayer": { "riotId": "Me#EUW" },
             "allPlayers": [
-                { "riotId": "Me#EUW", "team": "ORDER", "rawChampionName": "game_character_displayname_Ahri", "skinID": 0 },
+                { "riotId": "Me#EUW", "team": "ORDER", "rawChampionName": "game_character_displayname_Ahri", "skinID": 0,
+                  "items": [{ "itemID": 3089, "slot": 0 }, { "itemID": 1056, "slot": 1 }, { "itemID": 3340, "slot": 6 }] },
                 { "riotId": "Foe#EUW", "team": "CHAOS", "rawChampionName": "game_character_displayname_Zed", "skinID": 4 },
                 { "riotId": "Other#EUW", "team": "CHAOS", "rawChampionName": "game_character_displayname_Lux", "skinID": 0 },
                 { "riotId": "Mate#EUW", "team": "ORDER", "rawChampionName": "game_character_displayname_Leona", "skinID": 0 }
@@ -291,6 +297,7 @@ mod tests {
         assert_eq!(live.game_id, "7212345678");
         assert_eq!(live.game_time, 755);
         assert_eq!(live.enemies.len(), 2);
+        assert_eq!(live.items, vec![3089, 1056, 3340]);
         let zed = live.enemies.iter().find(|e| e.champion_id == "Zed").unwrap();
         assert_eq!((zed.kills_by_me, zed.skin_num), (2, 4));
         assert_eq!(live.enemies.iter().find(|e| e.champion_id == "Lux").unwrap().kills_by_me, 0);
