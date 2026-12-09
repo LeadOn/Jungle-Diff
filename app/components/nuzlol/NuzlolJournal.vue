@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { getChampionIconUrl } from '~/utils/ddragon'
 import { formatClock, formatDayMonth } from '~/utils/date'
-import { NUZLOL_MODE_LABELS, nuzlolPlainText } from '~/utils/lol-nuzlol'
+import { NUZLOL_MODE_LABELS, nuzlolEventTone, nuzlolPlainText } from '~/utils/lol-nuzlol'
 import { formatSigned } from '~/utils/number'
 import { formatQueueShort } from '~/lib/utils/lol'
 import { tierLabel } from '~/utils/lol-tier'
@@ -11,10 +11,12 @@ import type { LoLNuzlolGameRecord, LoLNuzlolMateDto, LoLNuzlolRunDto } from '~/l
 
 /**
  * The run's memory: every game the API applied (valid or not, and why), then the journal the
- * engine writes as it goes. Newest first.
+ * engine writes as it goes. Newest first. `focus` (a game's number, from a step clicked on the
+ * mountain) scrolls to that game and marks it.
  */
 const props = defineProps<{
   dto: LoLNuzlolRunDto
+  focus?: number | null
 }>()
 
 const store = useNuzlolStore()
@@ -60,6 +62,18 @@ const journal = computed(() => {
   return all.filter(e => e.type === filter.value)
 })
 
+const bringIntoView = async () => {
+  if (props.focus == null) return
+  view.value = 'games'
+  await nextTick()
+  const row = document.getElementById(`nz-game-${props.focus}`)
+  if (!row) return
+  row.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  row.focus({ preventScroll: true })
+}
+onMounted(bringIntoView)
+watch(() => props.focus, bringIntoView)
+
 const resultLabel = (g: LoLNuzlolGameRecord) => {
   if (!g.valid) return 'Hors run'
   return g.win ? 'Victoire' : 'Défaite'
@@ -101,9 +115,11 @@ const notes = (g: LoLNuzlolGameRecord): string[] => {
       <ol v-else class="m-0 flex list-none flex-col overflow-hidden rounded-2 border border-nz-line bg-nz-panel p-0">
         <li
           v-for="{ g, notes: summary, mates } in games"
+          :id="`nz-game-${g.no}`"
           :key="g.gameId"
-          class="grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-l-[3px] border-b-nz-line px-3.5 py-2.5 transition-colors duration-150 ease-out last:border-b-0 hover:bg-nz-panel-2"
-          :class="!g.valid ? 'border-l-nz-faint opacity-75' : g.win ? 'border-l-nz-gold' : 'border-l-nz-red'"
+          :tabindex="g.no === focus ? -1 : undefined"
+          class="grid scroll-mt-32 outline-none grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-l-[3px] border-b-nz-line px-3.5 py-2.5 transition-colors duration-150 ease-out last:border-b-0 hover:bg-nz-panel-2"
+          :class="[!g.valid ? 'border-l-nz-faint opacity-75' : g.win ? 'border-l-nz-gold' : 'border-l-nz-red', g.no === focus ? 'bg-nz-gold/10 shadow-[inset_0_0_0_1px_var(--nz-gold)]' : '']"
         >
           <img v-if="g.championId && version" :src="getChampionIconUrl(g.championId, version)" :alt="g.championName" class="size-10 rounded-1 border border-nz-line-2">
           <span v-else class="size-10 rounded-1 bg-nz-bg-2" />
@@ -162,7 +178,7 @@ const notes = (g: LoLNuzlolGameRecord): string[] => {
       <UiEmptyState v-if="!journal.length" title="Rien à raconter ici" :panel="false" />
       <ol v-else class="m-0 flex list-none flex-col overflow-hidden rounded-2 border border-nz-line bg-nz-panel p-0">
         <li v-for="entry in journal" :key="entry.id" class="flex items-center gap-2.5 border-b border-nz-line px-3.5 py-2 last:border-b-0">
-          <span class="size-2 shrink-0 rounded-full bg-nz-gold" aria-hidden="true" />
+          <span class="size-2 shrink-0 rounded-full" :class="nuzlolEventTone(entry.type)" aria-hidden="true" />
           <span class="min-w-0 flex-1 text-[13px] text-nz-text-2">
             {{ nuzlolPlainText(entry.text) }}<span v-if="entry.gameNo" class="nz-label text-[10.5px] text-nz-muted"> · game {{ entry.gameNo }}</span>
           </span>

@@ -37,7 +37,10 @@ export default defineNuxtConfig({
         styles: ['normal'],
         variableAxis: { wdth: [{ min: 62, max: 125 }] },
       },
-      { name: 'Geist Mono', provider: 'google', weights: [400, 500, 600, 700] }
+      { name: 'Geist Mono', provider: 'google', weights: [400, 500, 600, 700] },
+      // NuzLoL's own faces, the standalone app's: only its pages (`.nz-skin`) use them.
+      { name: 'Barlow Condensed', provider: 'google', weights: [500, 600, 700, 800], styles: ['normal'] },
+      { name: 'Inter', provider: 'google', weights: ['400 700'], styles: ['normal'] }
     ]
   },
 

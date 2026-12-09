@@ -13,7 +13,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
 - Tailwind CSS v4 driven by a custom CSS-variable design system
 - Pinia setup stores
 - Keycloak OIDC, implemented **server-side** in Nitro — no OIDC library ships to the browser
-- `@nuxt/fonts` (self-hosted Archivo / Geist Mono), `@nuxt/icon` (lucide), `chart.js` + `vue-chartjs`
+- `@nuxt/fonts` (self-hosted Archivo / Geist Mono; Barlow Condensed and Inter for NuzLoL only), `@nuxt/icon` (lucide), `chart.js` + `vue-chartjs`
 - Playwright for end-to-end tests, ESLint via `@nuxt/eslint`
 
 # Language Policy
@@ -127,10 +127,16 @@ public sign-up — authentication exists so a crew member can edit their own pro
     last rules, sent with the new run) and in a run's Règles tab. Everyone else never sees them —
     no rules toggle on `/nuzlol`, no Règles tab on a run — and starts on the defaults. The API enforces it: `POST runs`
     drops a non-admin's `rules`, the `rules` action answers 403, `GET me` offers the defaults.
-  - `/nuzlol/run/[id]` — read after mount (`canEdit` depends on the session): a night hero over the
-    last played champion's splash, Synchroniser (`POST runs/{id}/sync?refresh=true`), pause / resume /
-    undo / abandon, the voice toggle, then the starter reveal while the run is in `starter`, else seven
-    tabs — Aventure (the rank mountain `NuzlolMountain`, next round, team, journal), Équipe (team and
+  - `/nuzlol/run/[id]` — read after mount (`canEdit` depends on the session): a sticky game bar, as
+    the standalone app's header (under the site header, `top-[57px]`) — the NuzLoL logo, the run pill
+    (player, run number, mode; its menu: all runs, undo, abandon), the tabs (red underline, glowing),
+    then pause, the voice toggle, the sync pill (`POST runs/{id}/sync?refresh=true`) and the run's
+    rank; a paused run gets a gold band with « Reprendre la run ». Then the starter reveal while the
+    run is in `starter`, else seven tabs — Aventure (laid out as the zip's: banners for an open wheel,
+    a champion about to leave and a finished run, then `NuzlolScene` across the whole width, then the
+    team cards, the next round card — big number, V1…Vn or LP gauge, next event, caprices — the recent
+    journal and the eggs in incubation; a step clicked on the mountain opens the Journal on that game,
+    `focus`), Équipe (team and
     PC, swaps), Roue (`NuzlolWheel`, the case-opening strip), Mémorial (`NuzlolMemorial`, the
     standalone app's headstones: the run's toll — fallen, games, LP, games per death, the nemesis —
     the last fallen on a large arched stone over a night plate, the others on small stones that pick it,
@@ -401,12 +407,14 @@ public sign-up — authentication exists so a crew member can edit their own pro
     `UiEmptyState` or a `text-ink` inside it draws dark without a second vocabulary. A teleported
     NuzLoL dialog (`NuzlolModal`) carries `nz-skin` itself, since it leaves the page's tree.
   - Its utilities: type `nz-huge` / `nz-title` / `nz-cond` / `nz-kicker` / `nz-label` / `nz-num`
-    (Archivo at its narrowest width, 62 %, in capitals, standing in for the zip's Barlow Condensed);
+    (the zip's own Barlow Condensed, in capitals; running text is Inter — both served by
+    `@nuxt/fonts` and used only under `.nz-skin`, through `--nz-font-cond` / `--nz-font-sans`);
     surfaces `nz-panel`, `nz-panel-gold`, `nz-panel-red`; actions `nz-btn` (red, the call to
     action), `nz-btn-ghost`, `nz-btn-light`, sized by `nz-btn-sm` / `nz-btn-lg` (variables, so the
     order Tailwind emits them in never matters); `nz-input`, `nz-chip`, `nz-tag` (over art),
     `nz-art-fade`, `nz-card-back` (a face-down starter), `nz-coin`, `nz-ping`, `nz-holo`,
-    `nz-shiny-frame`, `nz-shiny-tag`, `nz-glow-gold` / `nz-glow-red`, `nz-shadow`, `nz-stone-frame`.
+    `nz-shiny-frame`, `nz-shiny-tag`, `nz-glow-gold` / `nz-glow-red`, `nz-shadow`, `nz-stone-frame`,
+    and the game bar's `nz-bar-btn` / `nz-menu-item`.
     NuzLoL components use native `<button class="nz-btn">` rather than `UiButton`.
   - Colour roles inside it: **red** is the action and the danger (buttons, the tab underline, the
     case-opening needle, a selected card, a loss); **gold** is NuzLoL's accent — wins, levels, shop
@@ -416,6 +424,31 @@ public sign-up — authentication exists so a crew member can edit their own pro
   - Motion is the zip's too, and only there: cards lift 2–6 px on hover, starters flip face up, the
     capture art arrives overexposed, and a few loops run (the open-wheel dot, the "here" pin, the shiny
     sheen, a rocking egg, a paused run's pulse). `prefers-reduced-motion` still stops them all.
+  - **The mountain, `NuzlolScene`**, is a port of the zip's `scene.js`: `nuzlolScene()` in
+    `app/utils/lol-nuzlol-scene.ts` builds the trail (one medallion per game, the weather of the last
+    results, the road to Challenger) as SVG on a 600 px frame, and the component scales it to its
+    height, pans it by drag and wheel (the wheel walks the trail until an end, then the page scrolls)
+    and emits `game` on a step. It is a game screen: full bleed, frameless (no border, no radius),
+    flush under the game bar.
+    **Nothing in it is drawn by hand: League's own art, from Community Dragon.** A hand-drawn landscape
+    was tried and rejected as AI slop; do not bring trees, rocks or flags back.
+    - The landscape is the client's lobby paintings (`ART`): the Rift's valley by night (Unranked to
+      Silver), the Rift at dusk (Gold to Emerald), the Howling Abyss (Diamond and up). The component
+      cross-fades to the painting of the stretch in the middle of the view (`artZones`, `data-art`).
+      The lobby screens carry the client's side panel and a top band, cropped off in CSS, and are
+      dimmed for the client's UI, brought back up with a `filter`.
+    - Tiers are the official rank emblems (`tierEmblemUrl`): a milestone per tier, a crest on a
+      rank-up or a badge, Challenger's at the summit.
+    - Easter eggs (`app/utils/lol-nuzlol-scene-monsters.ts`): jungle camps per tier (wolves, Krugs,
+      buffs, the scuttle crab, drakes, the Herald, grubs, Atakhan, the Elder, the Poro King in the
+      snow), a plant or a ward now and then, and Baron Nashor at the foot of Grandmaster. Each one is
+      the game's round HUD portrait in a gold hextech frame, like the in-game camp icons, named on
+      hover (`<title>`), in the band under the trail.
+    - Over the art, the trail is client UI: a hextech gold route (dotted ahead), navy plates with a
+      gold edge, medallions and callouts in the champions' UI colours.
+    Its rules live in `app/assets/css/nuzlol-scene.css`; the client's UI colours (navy, hextech gold)
+    and the weather are written in those two files, not as tokens. That is the one exception to the
+    rule below.
   - Still no raw colour in a `.vue` file: a new NuzLoL colour is a `--nz-*` token first.
 - **Motion**: state transitions 120–200 ms with `ease-out`; no spring, no hover lift, no decorative
   loop. The one orchestrated moment is the ladder reordering (620 ms, `ease-glide`, FLIP). The live dot

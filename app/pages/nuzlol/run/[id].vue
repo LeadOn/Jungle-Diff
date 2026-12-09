@@ -7,7 +7,8 @@ import { useAuthStore } from '~/stores/auth'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { errorStatusCode, isAbortError } from '~/lib/types/error'
 import { timeAgo } from '~/utils/date'
-import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS, nuzlolChampion, nuzlolHeroChampion, nuzlolPlainText, nuzlolSplashArt } from '~/utils/lol-nuzlol'
+import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS, nuzlolChampion, nuzlolPlainText } from '~/utils/lol-nuzlol'
+import { NUZLOL_TIER_COLOR, nuzlolLpUnit, nuzlolRankLabel, nuzlolTier } from '~/utils/lol-nuzlol-scene'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolActionResultDto, LoLNuzlolRules, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolAdventure from '~/components/nuzlol/NuzlolAdventure.vue'
 import NuzlolChampionSheet from '~/components/nuzlol/NuzlolChampionSheet.vue'
@@ -119,6 +120,8 @@ const sync = async (refresh: boolean) => {
 }
 
 onMounted(async () => {
+  document.addEventListener('pointerdown', closeMenu)
+  document.addEventListener('keydown', closeMenu)
   now.value = Date.now()
   clock = setInterval(() => { now.value = Date.now() }, 30000)
   // The background job applies games every few minutes; a quiet re-read keeps an open page current.
@@ -132,6 +135,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', closeMenu)
+  document.removeEventListener('keydown', closeMenu)
   if (poll) clearInterval(poll)
   if (clock) clearInterval(clock)
   requests.abort()
@@ -143,8 +148,19 @@ watch(runId, () => {
   void load()
 })
 
-const hero = computed(() => (dto.value ? nuzlolHeroChampion(dto.value) : undefined))
-const heroArt = computed(() => (hero.value ? nuzlolSplashArt(hero.value.championId, hero.value.skinNum) : ''))
+const rankLabel = computed(() => (run.value ? nuzlolRankLabel(run.value.rank, { unit: nuzlolLpUnit(run.value) }) : ''))
+const rankColor = computed(() => {
+  const tier = nuzlolTier(run.value?.rank?.tier)
+  return tier ? NUZLOL_TIER_COLOR[tier] : null
+})
+
+// The run pill's menu closes on a click elsewhere or on Escape.
+const menuOpen = ref(false)
+const pill = ref<HTMLElement | null>(null)
+const closeMenu = (event: Event) => {
+  if (!menuOpen.value) return
+  if (event instanceof KeyboardEvent ? event.key === 'Escape' : !pill.value?.contains(event.target as Node)) menuOpen.value = false
+}
 const openChampion = computed(() => (run.value ? nuzlolChampion(run.value, openUid.value) : undefined))
 const ownedKeys = computed(() => run.value?.champions.map(c => c.key) ?? [])
 const rerolls = computed(() => run.value?.inventory.reroll ?? 0)
@@ -171,6 +187,16 @@ const TABS = computed<RunTab[]>(() => [
 const setTab = (value: string) => {
   if (TABS.value.some(t => t.value === value)) tab.value = value as Tab
 }
+
+/** A step clicked on the mountain: the journal, opened on that game. */
+const focusGame = ref<number | null>(null)
+const showGame = (no: number) => {
+  focusGame.value = no
+  tab.value = 'journal'
+}
+watch(tab, (value) => {
+  if (value !== 'journal') focusGame.value = null
+})
 
 // The rules tab edits a copy; the run's own rules only change once the API accepts them.
 const draftRules = ref<LoLNuzlolRules | null>(null)
@@ -219,89 +245,121 @@ useSeoMeta({
     </div>
 
     <template v-else>
-      <section class="relative overflow-hidden border-b border-nz-line">
-        <div
-          v-if="heroArt"
-          aria-hidden="true"
-          data-photo
-          class="absolute inset-0 bg-nz-deep bg-cover bg-no-repeat bg-[position:right_20%] after:absolute after:inset-0 after:bg-scrim-side after:content-['']"
-          :style="{ backgroundImage: `url(${heroArt})` }"
-        />
-        <div aria-hidden="true" class="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-nz-bg to-transparent" />
-        <div class="relative mx-auto flex w-full max-w-[1280px] flex-col gap-4 px-4 pt-6 pb-8 md:px-6 md:pt-8 md:pb-10 rail:px-8">
-          <NuxtLink to="/nuzlol" class="nz-label inline-flex w-fit items-center gap-1 text-nz-muted no-underline hover:text-nz-text">
-            <Icon name="lucide:arrow-left" class="size-3.5" />
-            NuzLoL
-          </NuxtLink>
-          <div class="flex flex-col gap-2">
-            <p class="nz-kicker m-0 flex flex-wrap items-center gap-x-2 text-nz-red">
-              <span v-if="run.status === 'active'" class="nz-ping nz-ping-red size-[7px]" aria-hidden="true" />
-              Run #{{ run.number }} · {{ NUZLOL_MODE_LABELS[run.mode] }} · {{ NUZLOL_STATUS_LABELS[run.status] }}
-            </p>
-            <h1 class="nz-huge m-0 text-nz-text">{{ dto.player.nickname }}</h1>
-            <p class="nz-label m-0 flex flex-wrap gap-x-2 text-[12.5px] text-nz-text-2">
-              <span><b class="text-nz-text">{{ dto.summary.survived }}</b> game{{ dto.summary.survived > 1 ? 's' : '' }} survécue{{ dto.summary.survived > 1 ? 's' : '' }}</span>
-              <span aria-hidden="true">·</span>
-              <span><b class="text-nz-text">{{ dto.summary.avgElo || 'rang inconnu' }}</b> en moyenne</span>
-              <template v-if="hero">
-                <span aria-hidden="true">·</span>
-                <span>dernier joué : <b class="text-nz-gold-2">{{ hero.nickname || hero.name }}</b></span>
-              </template>
-            </p>
+      <!-- The game bar, as the standalone app's header: who and which run, the tabs, and the run's controls. -->
+      <header class="sticky top-[57px] z-40 border-b border-nz-line bg-nz-deep/92 backdrop-blur-md">
+        <div class="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-0 px-4 md:px-6">
+          <div class="flex h-14 min-w-0 items-center gap-3">
+            <NuxtLink to="/nuzlol" class="nz-cond flex shrink-0 items-center gap-1.5 text-[19px] tracking-[0.06em] text-nz-text no-underline uppercase hover:text-nz-gold-2" aria-label="NuzLoL, toutes les runs">
+              <Icon name="lucide:star" class="size-4 fill-nz-red text-nz-red" aria-hidden="true" />
+              Nuz<span class="text-nz-red">LoL</span>
+            </NuxtLink>
+            <span class="h-6 w-px bg-nz-line-2" aria-hidden="true" />
+            <div ref="pill" class="relative">
+              <button
+                type="button"
+                class="nz-label flex h-9 cursor-pointer items-center gap-2 rounded-1 border border-nz-line-2 bg-nz-panel px-2.5 text-[13px] text-nz-text transition-colors duration-150 ease-out hover:border-nz-gold"
+                :aria-expanded="menuOpen"
+                aria-haspopup="menu"
+                @click="menuOpen = !menuOpen"
+              >
+                <span v-if="run.status === 'active'" class="nz-ping nz-ping-red size-[7px]" aria-hidden="true" />
+                <span class="max-w-[16ch] truncate text-nz-text-2 max-sm:hidden">{{ dto.player.nickname }}</span>
+                <b>Run #{{ run.number }}</b>
+                <span class="rounded-[3px] bg-nz-gold/15 px-1.5 py-px text-[10.5px] text-nz-gold">{{ NUZLOL_MODE_LABELS[run.mode] }}</span>
+                <Icon name="lucide:chevron-down" class="size-3.5 text-nz-muted transition-transform duration-150" :class="menuOpen ? 'rotate-180' : ''" aria-hidden="true" />
+              </button>
+              <div
+                v-if="menuOpen"
+                role="menu"
+                class="absolute top-[calc(100%+6px)] left-0 z-10 grid min-w-[250px] gap-0.5 rounded-2 border border-nz-line-2 bg-nz-panel p-1.5 shadow-[0_18px_40px_-12px] shadow-nz-deep"
+                @click="menuOpen = false"
+              >
+                <p class="nz-label m-0 px-2.5 pt-1.5 pb-1 text-[11px] text-nz-muted">
+                  {{ NUZLOL_STATUS_LABELS[run.status] }} · {{ dto.summary.survived }} game{{ dto.summary.survived > 1 ? 's' : '' }} survécue{{ dto.summary.survived > 1 ? 's' : '' }}
+                </p>
+                <NuxtLink to="/nuzlol" role="menuitem" class="nz-menu-item">
+                  <Icon name="lucide:arrow-left" class="size-3.5" aria-hidden="true" />Toutes les runs
+                </NuxtLink>
+                <button v-if="dto.canEdit && dto.canUndo" type="button" role="menuitem" class="nz-menu-item" :disabled="busy" @click="act('undo')">
+                  <Icon name="lucide:undo-2" class="size-3.5" aria-hidden="true" />Annuler la dernière étape
+                </button>
+                <button v-if="dto.canEdit && (live || run.status === 'starter')" type="button" role="menuitem" class="nz-menu-item !text-nz-red-ink" :disabled="busy" @click="abandon">
+                  <Icon name="lucide:flag" class="size-3.5" aria-hidden="true" />Abandonner la run
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div v-if="dto.canEdit" class="flex flex-wrap items-center gap-2">
-            <button v-if="live" type="button" class="nz-btn nz-btn-sm" :disabled="syncing" :aria-busy="syncing || undefined" @click="sync(true)">
-              <Icon name="lucide:refresh-cw" class="size-3.5" :class="syncing ? 'animate-spin' : ''" />
-              Synchroniser
-            </button>
-            <button v-if="run.status === 'active'" type="button" class="nz-btn-ghost nz-btn-sm" :disabled="busy" @click="act('pause')">
-              <Icon name="lucide:pause" class="size-3.5" />
-              Pause
-            </button>
-            <button
-              v-else-if="run.status === 'paused'"
-              type="button"
-              class="nz-btn-ghost nz-btn-sm animate-[nz-pulse_1.6s_ease-in-out_infinite] border-nz-gold text-nz-gold-2"
-              :disabled="busy"
-              @click="act('resume')"
-            >
-              <Icon name="lucide:play" class="size-3.5" />
-              Reprendre
-            </button>
-            <button v-if="dto.canUndo" type="button" class="nz-btn-ghost nz-btn-sm" :disabled="busy" @click="act('undo')">
-              <Icon name="lucide:undo-2" class="size-3.5" />
-              Annuler la dernière étape
-            </button>
-            <button
-              v-if="live || run.status === 'starter'"
-              type="button"
-              class="nz-btn-ghost nz-btn-sm hover:!border-nz-red hover:text-nz-red-ink"
-              :disabled="busy"
-              @click="abandon"
-            >
-              Abandonner
-            </button>
-            <button
-              type="button"
-              class="nz-btn-ghost nz-btn-sm ml-auto"
-              :class="voice.mode.value === 'voices' ? 'text-nz-gold' : 'text-nz-muted'"
-              :aria-pressed="voice.mode.value === 'voices'"
-              @click="voice.setMode(voice.mode.value === 'voices' ? 'muted' : 'voices')"
-            >
-              <Icon :name="voice.mode.value === 'voices' ? 'lucide:volume-2' : 'lucide:volume-x'" class="size-4" />
-              {{ VOICE_LABELS[voice.mode.value] }}
-            </button>
-          </div>
+          <nav v-if="run.status !== 'starter'" aria-label="Sections de la run" class="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto border-t border-nz-line px-2 [scrollbar-width:none] lg:order-none lg:mx-0 lg:w-auto lg:flex-1 lg:border-t-0 lg:px-0">
+            <ul class="m-0 flex h-12 list-none gap-0.5 p-0 lg:h-14 lg:justify-center">
+              <li v-for="t in TABS" :key="t.value" class="h-full">
+                <button
+                  type="button"
+                  class="nz-cond relative flex h-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-3 text-[15px] tracking-[0.1em] whitespace-nowrap uppercase transition-colors duration-150 ease-out"
+                  :class="tab === t.value ? 'text-nz-text' : 'text-nz-muted hover:text-nz-text'"
+                  :aria-current="tab === t.value ? 'page' : undefined"
+                  @click="setTab(t.value)"
+                >
+                  {{ t.label }}
+                  <span v-if="t.count" class="nz-num rounded-full px-1.5 py-px text-[11px]" :class="t.alert ? 'bg-nz-red text-nz-white' : 'bg-nz-panel-2 text-nz-text-2'">{{ t.count }}</span>
+                  <span v-if="tab === t.value" class="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-nz-red shadow-[0_0_14px_var(--nz-red)]" aria-hidden="true" />
+                </button>
+              </li>
+            </ul>
+          </nav>
+          <span v-else class="flex-1" aria-hidden="true" />
 
-          <p class="m-0 flex flex-wrap items-center gap-2">
-            <span v-if="syncedAgo" class="nz-chip rounded-full border-nz-green/45 bg-nz-green/8 px-2.5 py-[5px] text-nz-green">Synchro {{ syncedAgo }}</span>
-            <span v-if="dto.syncMessage" class="text-[12.5px] text-nz-muted">{{ nuzlolPlainText(dto.syncMessage) }}</span>
-          </p>
+          <div class="ml-auto flex items-center gap-2 lg:ml-0">
+            <template v-if="dto.canEdit">
+              <button v-if="run.status === 'active'" type="button" class="nz-bar-btn" :disabled="busy" aria-label="Mettre la run en pause" title="Pause" @click="act('pause')">
+                <Icon name="lucide:pause" class="size-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                class="nz-bar-btn"
+                :class="voice.mode.value === 'voices' ? 'text-nz-gold' : 'text-nz-muted'"
+                :aria-pressed="voice.mode.value === 'voices'"
+                :aria-label="VOICE_LABELS[voice.mode.value]"
+                :title="VOICE_LABELS[voice.mode.value]"
+                @click="voice.setMode(voice.mode.value === 'voices' ? 'muted' : 'voices')"
+              >
+                <Icon :name="voice.mode.value === 'voices' ? 'lucide:volume-2' : 'lucide:volume-x'" class="size-4" aria-hidden="true" />
+              </button>
+            </template>
+            <button
+              v-if="live && dto.canEdit"
+              type="button"
+              class="nz-label flex h-9 cursor-pointer items-center gap-2 rounded-full border border-nz-green/45 bg-nz-green/8 px-3 text-[11.5px] text-nz-green transition-colors duration-150 ease-out hover:bg-nz-green/15 disabled:cursor-wait"
+              :disabled="syncing"
+              :aria-busy="syncing || undefined"
+              :title="dto.syncMessage ? nuzlolPlainText(dto.syncMessage) ?? undefined : 'Relire les games depuis Riot'"
+              @click="sync(true)"
+            >
+              <Icon name="lucide:refresh-cw" class="size-3.5" :class="syncing ? 'animate-spin' : ''" aria-hidden="true" />
+              <span class="max-sm:hidden">{{ syncing ? 'Mise à jour…' : syncedAgo ? `Synchro · ${syncedAgo}` : 'Synchroniser' }}</span>
+            </button>
+            <span v-else-if="syncedAgo" class="nz-label text-[11.5px] text-nz-muted max-sm:hidden">Synchro · {{ syncedAgo }}</span>
+            <span class="hidden flex-col items-end leading-[1.1] xl:flex">
+              <b class="nz-cond text-[17px] tracking-[0.03em]" :style="rankColor ? { color: rankColor } : undefined">{{ rankLabel }}</b>
+              <small class="nz-label text-[10.5px] text-nz-muted">{{ dto.summary.avgElo ? `moy. ${dto.summary.avgElo}` : 'Rang de la run' }}</small>
+            </span>
+          </div>
         </div>
-      </section>
+      </header>
 
-      <div class="mx-auto flex w-full max-w-[1280px] flex-col gap-6 px-4 py-6 md:px-6 md:py-8 rail:px-8">
+      <div
+        v-if="run.status === 'paused'"
+        class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-nz-gold/35 bg-gradient-to-r from-nz-gold/5 via-nz-gold/14 to-nz-gold/5 px-4 py-2.5 text-center"
+        role="status"
+      >
+        <span class="nz-cond text-[16px] tracking-[0.1em] text-nz-gold-2 uppercase">Run en pause</span>
+        <span class="text-[13px] text-nz-text-2">Les games jouées pendant la pause ne comptent pas.</span>
+        <button v-if="dto.canEdit" type="button" class="nz-btn nz-btn-sm animate-[nz-pulse_1.8s_ease-in-out_infinite]" :disabled="busy" @click="act('resume')">
+          <Icon name="lucide:play" class="size-3.5" aria-hidden="true" />Reprendre la run
+        </button>
+      </div>
+
+      <div class="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-4 py-5 md:px-6 md:py-6">
         <NuzlolStarterReveal
           v-if="run.status === 'starter'"
           :options="run.starterOptions"
@@ -311,26 +369,7 @@ useSeoMeta({
         />
 
         <template v-else>
-          <nav aria-label="Sections de la run" class="-mt-2 overflow-x-auto border-b border-nz-line [scrollbar-width:none]">
-            <ul class="m-0 flex list-none gap-1 p-0">
-              <li v-for="t in TABS" :key="t.value">
-                <button
-                  type="button"
-                  class="relative flex h-11 cursor-pointer items-center gap-1.5 border-0 bg-transparent px-3 text-[14px] whitespace-nowrap transition-colors duration-150 ease-out nz-label tracking-[0.06em]"
-                  :class="tab === t.value ? 'text-nz-text' : 'text-nz-muted hover:text-nz-text'"
-                  :aria-current="tab === t.value ? 'page' : undefined"
-                  @click="setTab(t.value)"
-                >
-                  {{ t.label }}
-                  <span v-if="t.count" class="nz-num rounded-full bg-nz-panel-2 px-1.5 py-0.5 text-[11px] text-nz-text-2">{{ t.count }}</span>
-                  <span v-if="t.alert" class="size-1.5 animate-[nz-pulse_1.4s_ease-in-out_infinite] rounded-full bg-nz-red" aria-hidden="true" />
-                  <span v-if="tab === t.value" class="absolute inset-x-2.5 -bottom-px h-0.5 bg-nz-red shadow-[0_0_10px_var(--nz-red)]" aria-hidden="true" />
-                </button>
-              </li>
-            </ul>
-          </nav>
-
-          <NuzlolAdventure v-if="tab === 'adventure'" :dto="dto" @open="openUid = $event" @tab="setTab" />
+          <NuzlolAdventure v-if="tab === 'adventure'" :dto="dto" :now="now" @open="openUid = $event" @tab="setTab" @game="showGame" />
 
           <NuzlolTeam v-else-if="tab === 'team'" :dto="dto" :busy="busy" @open="openUid = $event" @act="act" />
 
@@ -371,7 +410,7 @@ useSeoMeta({
 
           <NuzlolShop v-else-if="tab === 'shop'" :dto="dto" :busy="busy" @act="act" />
 
-          <NuzlolJournal v-else-if="tab === 'journal'" :dto="dto" />
+          <NuzlolJournal v-else-if="tab === 'journal'" :dto="dto" :focus="focusGame" />
 
           <section v-else-if="tab === 'rules' && auth.isAdmin && draftRules" class="flex flex-col gap-4">
             <div class="flex flex-col gap-1">
