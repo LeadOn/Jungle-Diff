@@ -15,6 +15,9 @@
           <a :href="config.public.peekDiffUrl" title="PeekDiff, le crew sur Valorant" class="font-semibold text-ink no-underline hover:underline">
             PeekDiff <span aria-hidden="true">↗</span>
           </a>
+          <NuxtLink to="/desktop" class="font-semibold text-ink no-underline hover:underline">
+            Application de bureau
+          </NuxtLink>
         </span>
         <span>Créé en France par <a href="https://www.valentinvirot.fr" target="_blank" rel="noopener noreferrer" class="font-semibold text-ink no-underline hover:underline">LeadOn</a></span>
         <UiButton

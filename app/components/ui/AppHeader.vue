@@ -5,12 +5,23 @@ import { usePlayerStore } from '~/stores/player'
 import { useRuntimeConfig } from '#app'
 import { usePlayerPalette } from '~/composables/usePlayerPalette'
 import { applyTheme, isDarkTheme } from '~/utils/theme'
+import { useDesktopClient } from '~/composables/useDesktopClient'
+import { DOT_TONES, desktopClientTone, desktopPhaseLabel } from '~/utils/desktop'
 
 const authStore = useAuthStore()
 const playerStore = usePlayerStore()
 const config = useRuntimeConfig()
 const palette = usePlayerPalette()
 const isDark = ref(false)
+const desktop = useDesktopClient()
+
+// Only inside the desktop app: its League client connection, linking to the status page.
+const desktopTone = computed(() => desktopClientTone(desktop.status.value))
+const desktopLabel = computed(() => {
+  const update = desktop.update.value ? ` · mise à jour ${desktop.update.value.version} prête` : ''
+  if (desktopTone.value === 'closed') return `Client fermé : League of Legends n'est pas lancé${update}`
+  return `Client LoL connecté · ${desktopPhaseLabel(desktop.status.value?.phase ?? null)}${update}`
+})
 
 // Server and first client render agree on the non-Mac label; the Mac one only appears after mount.
 const shortcutLabel = ref('Ctrl K')
@@ -76,7 +87,10 @@ const toggleTheme = () => {
       <nav aria-label="Navigation principale" class="ml-3 hidden items-center gap-0.5 md:flex">
         <NuxtLink to="/" class="navtab">Accueil</NuxtLink>
         <NuxtLink to="/stats" class="navtab">Records</NuxtLink>
-        <NuxtLink to="/nuzlol" class="navtab">NuzLoL</NuxtLink>
+        <NuxtLink to="/nuzlol" class="navtab inline-flex items-center gap-1.5">
+          NuzLoL
+          <span class="rounded-1 bg-canopy-soft px-1 py-px text-[10px] font-[650] uppercase leading-[1.4] tracking-[0.04em] text-canopy">Bêta</span>
+        </NuxtLink>
       </nav>
 
       <span class="flex-1" />
@@ -91,6 +105,36 @@ const toggleTheme = () => {
         <span class="min-w-0 flex-1 truncate">Chercher un joueur…</span>
         <kbd class="inline-flex h-[22px] items-center rounded-1 border border-line bg-surface px-1.5 font-mono text-[11px] font-medium text-ink-2">{{ shortcutLabel }}</kbd>
       </button>
+
+      <!--
+        Inside the desktop app, its League client connection; in a browser, the invitation to download
+        it (from md:, the app being for computers). Both lead to /desktop. Client-only: the server cannot
+        tell the app's window from a browser.
+      -->
+      <ClientOnly>
+        <NuxtLink
+          v-if="!desktop.inApp"
+          to="/desktop"
+          aria-label="Télécharger l'application JungleDiff pour ordinateur"
+          title="Télécharger l'application JungleDiff : skins, partie en direct, LP exacts"
+          class="hidden h-9 shrink-0 items-center gap-2 rounded-2 border border-line px-2.5 text-[13px] font-[620] text-ink no-underline transition-colors duration-120 ease-out hover:border-line-strong hover:bg-neutral-soft md:inline-flex"
+        >
+          <Icon name="lucide:monitor-down" class="size-4 text-ink-2" aria-hidden="true" />
+          <span class="hidden lg:inline">Télécharger l'app</span>
+        </NuxtLink>
+        <NuxtLink
+          v-else-if="desktop.isDesktop.value"
+          to="/desktop"
+          :aria-label="desktopLabel"
+          :title="desktopLabel"
+          class="inline-flex h-9 shrink-0 items-center gap-2 rounded-2 px-2.5 text-[13px] font-[620] text-ink-2 no-underline transition-colors duration-120 ease-out hover:bg-neutral-soft hover:text-ink"
+        >
+          <UiStatusDot :tone="DOT_TONES[desktopTone]" />
+          <span class="hidden lg:inline">{{ desktopTone === 'closed' ? 'Client fermé' : 'Client LoL' }}</span>
+          <!-- A release is downloaded: /desktop installs it. -->
+          <Icon v-if="desktop.update.value" name="lucide:circle-arrow-down" class="size-4 text-canopy" aria-hidden="true" />
+        </NuxtLink>
+      </ClientOnly>
 
       <!-- The crew's Valorant twin. Hidden on phones, where the header is full: the footer carries it. -->
       <a

@@ -77,6 +77,8 @@ export interface LoLImportCustomGameResultDto {
   matchId: string
   /** The game was already stored and got replaced. */
   replaced: boolean
+  /** The stored game was kept as is: the payload added nothing, or would have dropped its timeline. Absent before the desktop app's API build. */
+  skipped?: boolean
   gameStart: string // ISO 8601 UTC
   queueId: number | null
   participantCount: number

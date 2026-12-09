@@ -7,7 +7,9 @@ import { useNuzlolStore } from '~/stores/nuzlol'
 import { errorStatusCode, isAbortError } from '~/lib/types/error'
 import { NUZLOL_MODE_LABELS, nuzlolSplashArt } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolMeDto, LoLNuzlolMode, LoLNuzlolRules } from '~/lib/types'
+import NuzlolDesktopCallout from '~/components/nuzlol/NuzlolDesktopCallout.vue'
 import NuzlolRulesForm from '~/components/nuzlol/NuzlolRulesForm.vue'
+import { useDesktopClient } from '~/composables/useDesktopClient'
 import NuzlolRunCard from '~/components/nuzlol/NuzlolRunCard.vue'
 
 /**
@@ -15,6 +17,7 @@ import NuzlolRunCard from '~/components/nuzlol/NuzlolRunCard.vue'
  * member their current run or the form that starts one, then their past runs. Everything that
  * depends on the viewer is read after mount.
  */
+const desktop = useDesktopClient()
 const api = useGameOnLol()
 const auth = useAuthStore()
 const store = useNuzlolStore()
@@ -122,6 +125,11 @@ const create = async () => {
           </p>
         </div>
       </header>
+
+      <!-- A browser cannot tell from the server whether it is the app's window. -->
+      <ClientOnly>
+        <NuzlolDesktopCallout v-if="!desktop.inApp" />
+      </ClientOnly>
 
       <ClientOnly>
         <section v-if="meLoading" class="flex flex-col gap-3" aria-busy="true">

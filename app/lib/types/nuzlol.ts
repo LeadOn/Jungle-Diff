@@ -696,5 +696,7 @@ export interface LoLNuzlolActionRequest {
 
 export interface LoLNuzlolOwnedSkinsRequest {
   puuid: string | null
+  /** "Name#TAG": what the API identifies the account by (the client's PUUID is not the form it stores). */
+  riotId?: string | null
   skins: Record<string, number[]>
 }
