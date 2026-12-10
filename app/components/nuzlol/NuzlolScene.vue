@@ -4,7 +4,7 @@ import { useNuzlolStore } from '~/stores/nuzlol'
 import { getChampionIconUrl } from '~/utils/ddragon'
 import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS } from '~/utils/lol-nuzlol'
 import { NUZLOL_SCENE_HEIGHT, type NuzlolSceneArt, nuzlolScene } from '~/utils/lol-nuzlol-scene'
-import type { LoLNuzlolRunState } from '~/lib/types'
+import type { LoLNuzlolGameEvent, LoLNuzlolRunState } from '~/lib/types'
 import '~/assets/css/nuzlol-scene.css'
 
 /**
@@ -16,6 +16,8 @@ import '~/assets/css/nuzlol-scene.css'
  */
 const props = defineProps<{
   run: LoLNuzlolRunState
+  /** What the next games are worth (`dto.upcoming`), drawn on the steps ahead. */
+  upcoming?: LoLNuzlolGameEvent[]
 }>()
 
 const emit = defineEmits<{
@@ -28,7 +30,7 @@ const track = ref<HTMLElement | null>(null)
 
 const icon = (championId: string) => (store.meta?.version ? getChampionIconUrl(championId, store.meta.version) : '')
 
-const model = computed(() => nuzlolScene(props.run, { icon }))
+const model = computed(() => nuzlolScene(props.run, { icon, upcoming: props.upcoming }))
 const art = ref<NuzlolSceneArt>(model.value.artKey)
 
 let scale = 1
@@ -54,7 +56,12 @@ const updateArt = () => {
   art.value = next
 }
 
-const focusLeft = () => Math.max(0, model.value.focusX * scale - (track.value?.clientWidth ?? 0) * 0.6)
+// The last step stands at 40 % of the view: what is ahead (the next games' events) gets the larger part.
+const focusLeft = () => Math.max(0, model.value.focusX * scale - (track.value?.clientWidth ?? 0) * 0.4)
+
+// Whether the view has been placed on the last step with the scene at its size. Mounted before its
+// styles apply (a first load under `nuxt dev`), the scene has no height yet: the resize that follows places it.
+let placed = false
 
 const focus = (smooth: boolean) => {
   const tr = track.value
@@ -62,6 +69,7 @@ const focus = (smooth: boolean) => {
   const left = focusLeft()
   if (smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) tr.scrollTo({ left, behavior: 'smooth' })
   else tr.scrollLeft = left
+  placed = scale > 0 && tr.clientWidth > 0
   updateArt()
 }
 
@@ -135,7 +143,8 @@ onMounted(() => {
   focus(false)
   observer = new ResizeObserver(() => {
     layout()
-    updateArt()
+    if (placed) updateArt()
+    else focus(false)
   })
   if (scene.value) observer.observe(scene.value)
   window.addEventListener('pointerup', onPointerUp)

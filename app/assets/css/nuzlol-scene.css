@@ -56,6 +56,16 @@
 .nz-scene .sc-dead-img { filter: grayscale(1) brightness(0.7); opacity: 0.7; }
 .nz-scene .sc-dim { filter: grayscale(1); opacity: 0.5; }
 .nz-scene .sc-future { fill: rgb(1 10 19 / 0.5); stroke: #c8aa6e; stroke-opacity: 0.8; stroke-width: 2; stroke-dasharray: 4 4; }
+/* The games ahead (`dto.upcoming`): a quest marker over a plate; a capture game and double XP in gold. */
+.nz-scene .sc-future.goal, .nz-scene .sc-future.xp, .nz-scene .sc-future.capture { fill: rgb(1 10 19 / 0.88); stroke-dasharray: none; }
+.nz-scene .sc-future.xp, .nz-scene .sc-future.capture { fill: rgb(30 22 8 / 0.94); stroke: #f0d58c; stroke-opacity: 1; }
+.nz-scene .sc-ico { fill: none; stroke: #c8aa6e; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nz-scene .sc-ico.xp, .nz-scene .sc-ico.capture { stroke: #f0d58c; }
+.nz-scene .sc-ico .dot { fill: #c8aa6e; stroke: none; }
+.nz-scene .sc-tag rect { fill: rgb(1 10 19 / 0.9); stroke: #785a28; }
+.nz-scene .sc-tag.xp rect, .nz-scene .sc-tag.capture rect { fill: rgb(30 22 8 / 0.94); stroke: #c8aa6e; }
+.nz-scene .sc-tag text { fill: #f0e6d2; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-anchor: middle; }
+.nz-scene .sc-tag.xp text, .nz-scene .sc-tag.capture text { fill: #f0d58c; }
 .nz-scene .sc-proj { stroke: #c8aa6e; stroke-opacity: 0.4; stroke-width: 1.4; stroke-dasharray: 7 6; }
 /* The route, as the client draws its progression tracks: a hextech gold line, dotted ahead. */
 .nz-scene [class^='sc-route'] { fill: none; stroke-linecap: round; stroke-linejoin: round; }

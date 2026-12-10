@@ -7,15 +7,16 @@ mod history;
 mod lcu;
 mod model;
 mod outbox;
+mod overlay;
 mod parse;
 mod updater;
 mod watcher;
 
-use model::{ClientData, OutboxItem, OutboxPayload, Status, PROTOCOL};
+use model::{ClientData, OutboxItem, OutboxPayload, OverlayState, Status, PROTOCOL};
 use outbox::Outbox;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// The site the window shows. A debug build points at the local dev server unless told otherwise.
 #[cfg(debug_assertions)]
@@ -44,6 +45,8 @@ pub struct Shared {
     /// One history catch-up at a time, periodic or asked for.
     pub scan_lock: tokio::sync::Mutex<()>,
     pub updates: updater::Updates,
+    /// The in-game overlays: what they show, where they sit.
+    pub overlays: overlay::Overlays,
 }
 
 #[tauri::command]
@@ -106,6 +109,56 @@ async fn desktop_install_update(shared: State<'_, Arc<Shared>>) -> Result<(), St
     updater::install_now(&shared)
 }
 
+/// What the in-game overlays show and whether they are being placed: read by each overlay as it loads.
+#[tauri::command]
+fn desktop_overlay_state(shared: State<'_, Arc<Shared>>) -> OverlayState {
+    shared.overlays.state()
+}
+
+/// The game in progress as the API judged it, from the main window; `null` once it is over. Async, like every
+/// command below: it may open the overlay windows, which a synchronous command would deadlock on Windows.
+#[tauri::command]
+async fn desktop_overlay_push(payload: Option<serde_json::Value>, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    overlay::push(&shared, payload)
+}
+
+/// Starts or ends the placement of the overlays (`/desktop`, or an overlay's own « Terminer »).
+#[tauri::command]
+async fn desktop_overlay_arrange(arranging: bool, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    overlay::arrange(&shared, arranging)
+}
+
+/// Turns one overlay on or off.
+#[tauri::command]
+async fn desktop_overlay_enable(kind: String, enabled: bool, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    overlay::enable(&shared, &kind, enabled)
+}
+
+/// How much of an overlay shows while the mouse is elsewhere, from `/desktop`.
+#[tauri::command]
+async fn desktop_overlay_opacity(opacity: f64, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    overlay::set_idle_opacity(&shared, opacity)
+}
+
+/// What an overlay draws, at rest or `opened` up (the area the mouse opens it from, then keeps it open over), from
+/// that overlay's own window: `null` when it shows nothing. The window's label names the overlay, so one cannot
+/// speak for another.
+#[tauri::command]
+fn desktop_overlay_hit(
+    hit: Option<overlay::Hit>,
+    opened: bool,
+    window: tauri::WebviewWindow,
+    shared: State<'_, Arc<Shared>>,
+) -> Result<(), String> {
+    overlay::set_hit(&shared, window.label(), hit, opened)
+}
+
+/// Puts every overlay back where it starts.
+#[tauri::command]
+async fn desktop_overlay_reset(shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    overlay::reset(&shared)
+}
+
 /// Only web pages leave for the system browser: any other scheme (`file:`, `smb:`, a protocol handler)
 /// would launch something on the player's machine without a prompt.
 fn opens_externally(url: &Url) -> bool {
@@ -141,7 +194,14 @@ pub fn run() {
             desktop_client_data,
             desktop_import_custom,
             desktop_sync_history,
-            desktop_install_update
+            desktop_install_update,
+            desktop_overlay_state,
+            desktop_overlay_push,
+            desktop_overlay_arrange,
+            desktop_overlay_enable,
+            desktop_overlay_reset,
+            desktop_overlay_opacity,
+            desktop_overlay_hit
         ])
         .setup(|app| {
             let site: Url = SITE_URL.parse().expect("JUNGLEDIFF_URL is a valid URL");
@@ -161,7 +221,26 @@ pub fn run() {
                     .permission("allow-desktop-client-data")
                     .permission("allow-desktop-import-custom")
                     .permission("allow-desktop-sync-history")
-                    .permission("allow-desktop-install-update"),
+                    .permission("allow-desktop-install-update")
+                    .permission("allow-desktop-overlay-state")
+                    .permission("allow-desktop-overlay-push")
+                    .permission("allow-desktop-overlay-arrange")
+                    .permission("allow-desktop-overlay-enable")
+                    .permission("allow-desktop-overlay-reset")
+                    .permission("allow-desktop-overlay-opacity"),
+            )?;
+            #[cfg(debug_assertions)]
+            app.add_capability(
+                tauri::ipc::CapabilityBuilder::new("junglediff-dev-overlay")
+                    .remote(format!("{}*", site.as_str()))
+                    .window("overlay-*")
+                    .permission("core:event:allow-listen")
+                    .permission("core:event:allow-unlisten")
+                    .permission("core:window:allow-start-dragging")
+                    .permission("core:window:allow-set-size")
+                    .permission("allow-desktop-overlay-state")
+                    .permission("allow-desktop-overlay-arrange")
+                    .permission("allow-desktop-overlay-hit"),
             )?;
 
             let version = app.package_info().version.to_string();
@@ -176,6 +255,7 @@ pub fn run() {
                     live: None,
                     history_synced_at: None,
                     update: None,
+                    overlays: true,
                 }),
                 app_version: version,
                 outbox: Outbox::default(),
@@ -183,6 +263,7 @@ pub fn run() {
                 history_synced_at: AtomicU64::new(0),
                 scan_lock: tokio::sync::Mutex::new(()),
                 updates: updater::Updates::default(),
+                overlays: overlay::Overlays::load(app.path().app_data_dir().ok().map(|dir| dir.join("overlays.json"))),
             });
             app.manage(shared.clone());
 
@@ -209,15 +290,17 @@ pub fn run() {
                 .build()?;
 
             watcher::spawn(shared.clone());
+            overlay::spawn_tracker(shared.clone());
             updater::spawn(shared);
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("error while building the JungleDiff desktop app")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                updater::install_on_exit(app);
-            }
+        .run(|app, event| match event {
+            // The overlays are windows too: without this, closing JungleDiff would leave the app running for them.
+            RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } if label == "main" => app.exit(0),
+            RunEvent::Exit => updater::install_on_exit(app),
+            _ => {}
         });
 }
 

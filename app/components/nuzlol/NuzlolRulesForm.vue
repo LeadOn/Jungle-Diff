@@ -36,8 +36,8 @@ const GROUPS: Group[] = [
   {
     title: 'Captures',
     numbers: [
-      { key: 'placementGames', label: 'Games de placement', hint: 'Elles ouvrent un round à la victoire, pas aux LP.', min: 0, max: 30 },
-      { key: 'roundEveryWins', label: 'Round toutes les … victoires', hint: 'Pendant le placement.', min: 1, max: 10 },
+      { key: 'placementGames', label: 'Games de placement', hint: 'Chacune est une game de capture ; ensuite, un round aux LP.', min: 0, max: 30 },
+      { key: 'roundEveryWins', label: 'Round toutes les … victoires', hint: 'Pendant le placement : le round de la dernière passe à la game suivante.', min: 1, max: 10 },
       { key: 'roundEveryLP', label: 'Round tous les … LP', min: 10, max: 1000, step: 10, suffix: 'LP' },
       { key: 'killDropChance', label: 'Chance de drop par kill', min: 0, max: 100, step: 0.5, suffix: '%' },
       { key: 'shinyOdds', label: 'Shiny : 1 chance sur', hint: '0 désactive les shiny.', min: 0, max: 100000 },
@@ -73,7 +73,6 @@ const GROUPS: Group[] = [
       { key: 'neglectAfter', label: 'Triste après … games sans jouer', hint: '0 désactive.', min: 0, max: 50 },
       { key: 'leaveAfter', label: 'Part après … games sans jouer', hint: 'Compté dès qu’il est triste (4/10…). 0 désactive.', min: 0, max: 50 },
       { key: 'leaveChance', label: 'Chance qu’il parte', hint: '100 % : il part à coup sûr au bout du compte.', min: 0, max: 100, suffix: '%' },
-      { key: 'pcLeaveAfter', label: 'Quitte le PC après … games sans jouer', hint: 'Il part à la game suivante. 0 désactive (par défaut).', min: 0, max: 100 },
     ],
     switches: [],
   },

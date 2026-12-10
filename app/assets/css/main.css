@@ -323,6 +323,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* The desktop app's in-game overlays (`/overlay/{kind}`) are transparent windows: their page paints no background. */
+html.jd-overlay,
+html.jd-overlay body {
+  background: transparent;
+  overflow: hidden;
+}
+
 ::selection { background: color-mix(in oklch, var(--canopy) 26%, transparent); }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 input::placeholder { color: var(--ink-3); opacity: 1; }

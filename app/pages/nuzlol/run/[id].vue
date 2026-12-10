@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from '#app'
 import { useDesktopClient } from '~/composables/useDesktopClient'
 import { useGameOnLol } from '~/composables/useGameOnLol'
+import { useNuzlolLive } from '~/composables/useNuzlolLive'
 import { useNuzlolVoice } from '~/composables/useNuzlolVoice'
 import { useAuthStore } from '~/stores/auth'
 import { useNuzlolStore } from '~/stores/nuzlol'
@@ -14,6 +15,7 @@ import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolActionResultDto,
 import NuzlolAdventure from '~/components/nuzlol/NuzlolAdventure.vue'
 import NuzlolDesktopCallout from '~/components/nuzlol/NuzlolDesktopCallout.vue'
 import NuzlolChampionSheet from '~/components/nuzlol/NuzlolChampionSheet.vue'
+import NuzlolInGame from '~/components/nuzlol/NuzlolInGame.vue'
 import NuzlolJournal from '~/components/nuzlol/NuzlolJournal.vue'
 import NuzlolLiveBand from '~/components/nuzlol/NuzlolLiveBand.vue'
 import NuzlolMemorial from '~/components/nuzlol/NuzlolMemorial.vue'
@@ -29,7 +31,8 @@ import NuzlolWheel from '~/components/nuzlol/NuzlolWheel.vue'
  * A run. Read after mount, since what the viewer may do (`canEdit`) depends on the session. New
  * games arrive through the API's background job (every few minutes) or a manual sync. Inside the
  * JungleDiff desktop app they also arrive as soon as the League client says a game ended (relayed by
- * `useDesktopClient`), and the owner sees the game in progress (`NuzlolLiveBand`).
+ * `useDesktopClient`), and the owner sees the game in progress (`NuzlolLiveBand`), and in « En game » what the
+ * champion played may take (picked on its own while the app reads a game that counts).
  */
 const route = useRoute()
 const api = useGameOnLol()
@@ -37,6 +40,7 @@ const store = useNuzlolStore()
 const voice = useNuzlolVoice()
 const auth = useAuthStore()
 const desktop = useDesktopClient()
+const { status: liveStatus } = useNuzlolLive()
 
 const runId = computed(() => Number(route.params.id))
 const dto = ref<LoLNuzlolRunDto | null>(null)
@@ -48,7 +52,7 @@ const syncing = ref(false)
 const openUid = ref<string | null>(null)
 const now = ref(0)
 
-type Tab = 'adventure' | 'team' | 'wheel' | 'memorial' | 'shop' | 'journal' | 'rules'
+type Tab = 'adventure' | 'ingame' | 'team' | 'wheel' | 'memorial' | 'shop' | 'journal' | 'rules'
 const tab = ref<Tab>('adventure')
 
 const requests = new AbortController()
@@ -173,12 +177,24 @@ const closedWheels = computed(() => (run.value?.wheels.filter(w => w.status === 
 const syncedAgo = computed(() => (dto.value?.lastSyncOn && now.value ? timeAgo(dto.value.lastSyncOn, now.value) : null))
 const wheelChampionName = (uid: string | null) => (run.value && uid ? nuzlolChampion(run.value, uid)?.name ?? '' : '')
 
+/**
+ * The team champion of the game in progress, when the desktop app reads one that counts. Uids are run-local, so the
+ * champion must match too: on the owner's run of another queue, the same uid names someone else.
+ */
+const liveUid = computed(() => {
+  const build = liveStatus.value?.build
+  if (!build || !run.value) return null
+  return nuzlolChampion(run.value, build.uid)?.championId === build.championId ? build.uid : null
+})
+
 const fallenCount = computed(() => run.value?.champions.filter(c => c.status !== 'alive').length ?? 0)
 
 /** The tab bar, drawn like the standalone app's header tabs; an open wheel gets a pulsing dot. */
 interface RunTab { value: Tab, label: string, count?: number, alert?: boolean }
 const TABS = computed<RunTab[]>(() => [
   { value: 'adventure', label: 'Aventure' },
+  // What the champion played may take: for the owner of a run in progress only.
+  ...(dto.value?.canEdit && live.value ? [{ value: 'ingame' as const, label: 'En game' }] : []),
   { value: 'team', label: 'Équipe' },
   { value: 'wheel', label: 'Roue', count: openWheels.value.length || undefined, alert: openWheels.value.length > 0 },
   { value: 'memorial', label: 'Mémorial', count: fallenCount.value || undefined },
@@ -187,6 +203,11 @@ const TABS = computed<RunTab[]>(() => [
   // Rules are an admin setting: nobody else even sees them.
   ...(auth.isAdmin ? [{ value: 'rules' as const, label: 'Règles' }] : []),
 ])
+
+// A tab that goes away (the run ends or is set aside: no more « En game ») gives way to the adventure.
+watch(TABS, (tabs) => {
+  if (!tabs.some(t => t.value === tab.value)) tab.value = 'adventure'
+})
 
 const setTab = (value: string) => {
   if (TABS.value.some(t => t.value === value)) tab.value = value as Tab
@@ -217,10 +238,6 @@ const abandon = () => {
 const resume = () => {
   const mode = run.value ? NUZLOL_MODE_LABELS[run.value.mode] : ''
   if (window.confirm(`Reprendre cette run met de côté ta run ${mode} en cours, s’il y en a une : tu pourras la reprendre. Continuer ?`)) void act('activate')
-}
-
-const releaseWheel = (wheelId: string) => {
-  if (window.confirm('Relâcher ce champion ? La capture est perdue.')) void act('wheel-release', { wheelId })
 }
 
 const VOICE_LABELS = { voices: 'Son activé', muted: 'Son coupé' } as const
@@ -257,7 +274,7 @@ useSeoMeta({
     <template v-else>
       <!-- The game bar, as the standalone app's header: who and which run, the tabs, and the run's controls. -->
       <header class="sticky top-[57px] z-40 border-b border-nz-line bg-nz-deep/92 backdrop-blur-md">
-        <div class="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-4 gap-y-0 px-4 md:px-6">
+        <div class="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-0 px-4 md:px-6 xl:gap-x-4">
           <div class="flex h-14 min-w-0 items-center gap-3">
             <NuxtLink to="/nuzlol" class="nz-cond flex shrink-0 items-center gap-1.5 text-[19px] tracking-[0.06em] text-nz-text no-underline uppercase hover:text-nz-gold-2" aria-label="NuzLoL, toutes les runs">
               <Icon name="lucide:star" class="size-4 fill-nz-red text-nz-red" aria-hidden="true" />
@@ -273,7 +290,7 @@ useSeoMeta({
                 @click="menuOpen = !menuOpen"
               >
                 <span v-if="run.status === 'active'" class="nz-ping nz-ping-red size-[7px]" aria-hidden="true" />
-                <span class="max-w-[16ch] truncate text-nz-text-2 max-sm:hidden">{{ dto.player.nickname }}</span>
+                <span class="max-w-[16ch] truncate text-nz-text-2 max-sm:hidden lg:max-2xl:hidden">{{ dto.player.nickname }}</span>
                 <b>Run #{{ run.number }}</b>
                 <span class="rounded-[3px] bg-nz-gold/15 px-1.5 py-px text-[10.5px] text-nz-gold">{{ NUZLOL_MODE_LABELS[run.mode] }}</span>
                 <span
@@ -314,12 +331,19 @@ useSeoMeta({
             </div>
           </div>
 
-          <nav v-if="run.status !== 'starter'" aria-label="Sections de la run" class="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto border-t border-nz-line px-2 [scrollbar-width:none] lg:order-none lg:mx-0 lg:w-auto lg:flex-1 lg:border-t-0 lg:px-0">
-            <ul class="m-0 flex h-12 list-none gap-0.5 p-0 lg:h-14 lg:justify-center">
+          <!--
+            Below lg: the tabs take a row of their own and scroll. From lg: they sit between the run pill and
+            the controls, centred only while they fit (`justify-center-safe`): a centred row too wide for its
+            box would push its first tabs out of reach, under the run pill. Up to 2xl the bar is compact (tighter
+            tabs; the player's name and the run's rank wait for 2xl, the client is a dot that the site header
+            names) so that the eight tabs of an admin playing their own run fit beside the controls.
+          -->
+          <nav v-if="run.status !== 'starter'" aria-label="Sections de la run" class="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto border-t border-nz-line px-2 [scrollbar-width:none] lg:order-none lg:mx-0 lg:w-auto lg:min-w-0 lg:flex-1 lg:border-t-0 lg:px-0">
+            <ul class="m-0 flex h-12 list-none gap-0.5 p-0 lg:h-14 lg:justify-center-safe">
               <li v-for="t in TABS" :key="t.value" class="h-full">
                 <button
                   type="button"
-                  class="nz-cond relative flex h-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-3 text-[15px] tracking-[0.1em] whitespace-nowrap uppercase transition-colors duration-150 ease-out"
+                  class="nz-cond relative flex h-full cursor-pointer items-center gap-1.5 border-0 bg-transparent px-3 text-[15px] tracking-[0.1em] whitespace-nowrap uppercase transition-colors duration-150 ease-out lg:max-2xl:px-1.5 lg:max-2xl:tracking-[0.05em]"
                   :class="tab === t.value ? 'text-nz-text' : 'text-nz-muted hover:text-nz-text'"
                   :aria-current="tab === t.value ? 'page' : undefined"
                   @click="setTab(t.value)"
@@ -360,9 +384,9 @@ useSeoMeta({
               @click="sync(true)"
             >
               <Icon name="lucide:refresh-cw" class="size-3.5" :class="syncing ? 'animate-spin' : ''" aria-hidden="true" />
-              <span class="max-sm:hidden">{{ syncing ? 'Mise à jour…' : syncedAgo ? `Synchro · ${syncedAgo}` : 'Synchroniser' }}</span>
+              <span class="max-sm:hidden lg:max-xl:hidden">{{ syncing ? 'Mise à jour…' : syncedAgo ? `Synchro · ${syncedAgo}` : 'Synchroniser' }}</span>
             </button>
-            <span v-else-if="syncedAgo" class="nz-label text-[11.5px] text-nz-muted max-sm:hidden">Synchro · {{ syncedAgo }}</span>
+            <span v-else-if="syncedAgo" class="nz-label text-[11.5px] text-nz-muted max-sm:hidden lg:max-xl:hidden">Synchro · {{ syncedAgo }}</span>
             <span
               v-if="dto.canEdit && desktop.isDesktop.value"
               class="nz-label flex items-center gap-1.5 text-[11.5px] max-sm:hidden"
@@ -370,9 +394,9 @@ useSeoMeta({
               :title="desktop.clientConnected.value ? 'L’appli JungleDiff lit ton client LoL' : 'Lance le client LoL pour que l’appli le lise'"
             >
               <span class="size-2 rounded-full" :class="desktop.clientConnected.value ? 'bg-nz-green' : 'bg-nz-faint'" aria-hidden="true" />
-              {{ desktop.clientConnected.value ? 'Client LoL' : 'Client fermé' }}
+              <span class="sr-only">{{ desktop.clientConnected.value ? 'Client LoL' : 'Client fermé' }}</span>
             </span>
-            <span class="hidden flex-col items-end leading-[1.1] xl:flex">
+            <span class="hidden flex-col items-end leading-[1.1] 2xl:flex">
               <b class="nz-cond text-[17px] tracking-[0.03em]" :style="rankColor ? { color: rankColor } : undefined">{{ rankLabel }}</b>
               <small class="nz-label text-[10.5px] text-nz-muted">{{ dto.summary.avgElo ? `moy. ${dto.summary.avgElo}` : 'Rang de la run' }}</small>
             </span>
@@ -406,7 +430,7 @@ useSeoMeta({
 
       <!-- The run is read after mount, so `inApp` is already known here. -->
       <template v-if="dto.canEdit && live">
-        <NuzlolLiveBand v-if="desktop.inApp" />
+        <NuzlolLiveBand v-if="desktop.inApp" :ingame="!!liveUid" @view="setTab('ingame')" />
         <NuzlolDesktopCallout v-else variant="compact" />
       </template>
 
@@ -421,6 +445,8 @@ useSeoMeta({
 
         <template v-else>
           <NuzlolAdventure v-if="tab === 'adventure'" :dto="dto" :now="now" @open="openUid = $event" @tab="setTab" @game="showGame" />
+
+          <NuzlolInGame v-else-if="tab === 'ingame'" :dto="dto" :live-uid="liveUid" @open="openUid = $event" />
 
           <NuzlolTeam v-else-if="tab === 'team'" :dto="dto" :busy="busy" @open="openUid = $event" @act="act" />
 
@@ -440,7 +466,6 @@ useSeoMeta({
               :busy="busy"
               @spin="(reroll) => act('wheel-spin', { wheelId: wheel.id, reroll })"
               @confirm="(nickname) => act('wheel-confirm', { wheelId: wheel.id, nickname })"
-              @release="releaseWheel(wheel.id)"
             />
             <section v-if="closedWheels.length" class="nz-panel flex flex-col gap-1 px-4 py-3.5">
               <h2 class="nz-label m-0 mb-2 text-[13px] text-nz-muted">Captures passées</h2>

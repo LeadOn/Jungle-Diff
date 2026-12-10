@@ -390,8 +390,8 @@ const rename = () => {
           <p v-if="c.shiny" class="m-0 text-[12.5px] text-nz-shiny">Shiny : il joue ce qu’il veut, objets et runes libres.</p>
         </section>
 
-        <p v-if="c.status === 'alive' && !inTeam && run.rules.pcLeaveAfter" class="m-0 rounded-1 border border-nz-blue/30 bg-nz-blue/7 px-3 py-2 text-[12.5px] text-nz-blue">
-          Au PC, son affinité est figée. Pas joué depuis {{ c.pcIdle }} game{{ c.pcIdle > 1 ? 's' : '' }} : au bout de {{ run.rules.pcLeaveAfter }}, il part à la suivante.
+        <p v-if="c.status === 'alive' && !inTeam" class="m-0 rounded-1 border border-nz-blue/30 bg-nz-blue/7 px-3 py-2 text-[12.5px] text-nz-blue">
+          Au PC, il ne part jamais : son affinité retombe d’un point par game qui compte, jusqu’à 0.
         </p>
 
         <section v-if="editable" class="flex flex-wrap items-end gap-2 border-t border-nz-line pt-4">

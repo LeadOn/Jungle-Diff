@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "junglediff-site",
-  "description": "What the JungleDiff site may ask the native side: read the League client status and what it knows, relay the outbox, queue a custom game of the client's history, read that history for missed games, and install an update the app already downloaded and verified. Nothing else, and only from JungleDiff's own origins (a debug build adds localhost:3000 at startup, see lib.rs).",
+  "description": "What the JungleDiff site may ask the native side: read the League client status and what it knows, relay the outbox, queue a custom game of the client's history, read that history for missed games, install an update the app already downloaded and verified, and drive the in-game overlays (what they show, their placement, how faint they are at rest). Nothing else, and only from JungleDiff's own origins (a debug build adds localhost:3000 at startup, see lib.rs).",
   "windows": [
     "main"
   ],
@@ -20,6 +20,12 @@
     "allow-desktop-client-data",
     "allow-desktop-import-custom",
     "allow-desktop-sync-history",
-    "allow-desktop-install-update"
+    "allow-desktop-install-update",
+    "allow-desktop-overlay-state",
+    "allow-desktop-overlay-push",
+    "allow-desktop-overlay-arrange",
+    "allow-desktop-overlay-enable",
+    "allow-desktop-overlay-reset",
+    "allow-desktop-overlay-opacity"
   ]
 }

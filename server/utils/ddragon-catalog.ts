@@ -59,7 +59,9 @@ export function buildDdragonCatalog(
   const catalog: DdragonCatalog = { version, items: {}, runes: {}, spells: {} }
 
   for (const [id, item] of Object.entries(items.fr.data)) {
-    if (!item.maps?.['11']) continue
+    // Six-digit ids are other modes' copies of Rift items (323190, a Locket at 2600 gold besides the real
+    // 3190) or their own items, and still claim map 11: the Rift's shop only sells four-digit ids.
+    if (!item.maps?.['11'] || Number(id) >= 10000) continue
     catalog.items[id] = {
       fr: ddragonPlain(item.name),
       en: ddragonPlain(items.en.data[id]?.name) || ddragonPlain(item.name),

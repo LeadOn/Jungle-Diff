@@ -88,6 +88,11 @@ const activeIds = computed(() => me.value?.activeRunIds ?? (me.value?.activeRunI
 const activeRuns = computed(() => (me.value?.runs ?? []).filter(r => activeIds.value.includes(r.id)))
 const parkedRuns = computed(() => (me.value?.runs ?? []).filter(r => r.status === 'parked'))
 const pastRuns = computed(() => (me.value?.runs ?? []).filter(r => !activeIds.value.includes(r.id) && r.status !== 'parked'))
+// The memorial shows the latest ended runs (the API lists them newest first); the rest on demand.
+const MEMORIAL_SHOWN = 3
+const memorialAll = ref(false)
+const memorialRuns = computed(() => (memorialAll.value ? pastRuns.value : pastRuns.value.slice(0, MEMORIAL_SHOWN)))
+const memorialHidden = computed(() => pastRuns.value.length - MEMORIAL_SHOWN)
 const playedIn = (m: LoLNuzlolMode) => activeRuns.value.find(r => r.mode === m) ?? null
 
 const resuming = ref<number | null>(null)
@@ -253,10 +258,20 @@ const create = async () => {
           </section>
 
           <section v-if="pastRuns.length" class="flex flex-col gap-3">
-            <h2 class="nz-label m-0 text-[13px] text-nz-muted">Mémorial</h2>
-            <div class="grid gap-3 md:grid-cols-2">
-              <NuzlolRunCard v-for="run in pastRuns" :key="run.id" :run="run" :show-player="false" />
+            <h2 class="nz-label m-0 text-[13px] text-nz-muted">Mémorial <span class="text-nz-text-2">· {{ pastRuns.length }}</span></h2>
+            <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <NuzlolRunCard v-for="run in memorialRuns" :key="run.id" :run="run" :show-player="false" />
             </div>
+            <button
+              v-if="memorialHidden > 0"
+              type="button"
+              class="nz-btn-ghost nz-btn-sm self-start"
+              :aria-expanded="memorialAll"
+              @click="memorialAll = !memorialAll"
+            >
+              <Icon :name="memorialAll ? 'lucide:chevron-up' : 'lucide:chevron-down'" class="size-3.5" aria-hidden="true" />
+              {{ memorialAll ? `Seulement les ${MEMORIAL_SHOWN} dernières` : `Voir les ${memorialHidden} autre${memorialHidden > 1 ? 's' : ''}` }}
+            </button>
           </section>
         </template>
 

@@ -5,10 +5,19 @@ import type { DesktopClientData, DesktopOutboxItem, DesktopRelayEntry, DesktopSt
 import { AppError } from '~/lib/types/error'
 import { useAuthStore } from '~/stores/auth'
 
+/** The window the page runs in: the main one, or an in-game overlay (`overlay-build`…). */
+interface TauriWindow {
+  label: string
+  startDragging: () => Promise<void>
+  setSize: (size: unknown) => Promise<void>
+}
+
 /** The part of Tauri's global API (`app.withGlobalTauri`) the page uses. */
 interface TauriGlobal {
   core: { invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T> }
   event: { listen: <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void> }
+  window?: { getCurrentWindow: () => TauriWindow }
+  dpi?: { LogicalSize: new (width: number, height: number) => unknown }
 }
 
 declare global {
@@ -42,6 +51,15 @@ let running: Promise<void> | null = null
 let drainAgain = false
 
 const tauri = (): TauriGlobal | null => (import.meta.client ? window.__TAURI__ ?? null : null)
+
+/**
+ * True in the app's main window, and in a plain browser. An in-game overlay loads the site too, in a window
+ * of its own: it relays nothing and asks the API nothing (its capability would refuse it anyway).
+ */
+export const isDesktopMainWindow = (): boolean => {
+  const label = tauri()?.window?.getCurrentWindow().label
+  return !label || label === 'main'
+}
 
 /**
  * The JungleDiff desktop app, seen from the page: its League client status, and the relay that takes
@@ -204,10 +222,10 @@ export const useDesktopClient = () => {
     await bridge.core.invoke(DESKTOP_COMMANDS.installUpdate)
   }
 
-  /** Wires the bridge once per window. Called by `plugins/desktop.client.ts`. */
+  /** Wires the bridge once, in the main window. Called by `plugins/desktop.client.ts`. */
   const start = async (): Promise<void> => {
     const bridge = tauri()
-    if (!bridge || started) return
+    if (!bridge || started || !isDesktopMainWindow()) return
     started = true
     // Listening first, so that a status emitted while the first one is read is not missed; the read
     // then only fills in when no event came before it.

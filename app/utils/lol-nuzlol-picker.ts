@@ -73,7 +73,8 @@ const option = (o: Partial<NuzlolPickerOption> & Pick<NuzlolPickerOption, 'id' |
 export function nuzlolItemOptions(meta: LoLNuzlolMetaDto | null, catalog: DdragonCatalog | null, taken: ReadonlySet<number>): NuzlolPickerOption[] {
   if (!meta) return []
   return meta.items
-    .filter(item => item.finished)
+    // An API from before 2026-12-10 still lists other modes' copies (six-digit ids) as Rift items.
+    .filter(item => item.finished && item.id < 10000)
     .map((item) => {
       const extra = catalog?.items[item.id]
       return option({

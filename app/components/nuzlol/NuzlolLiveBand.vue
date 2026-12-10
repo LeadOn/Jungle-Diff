@@ -1,74 +1,27 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useDesktopClient } from '~/composables/useDesktopClient'
-import { useGameOnLol } from '~/composables/useGameOnLol'
-import { isAbortError } from '~/lib/types/error'
-import type { LoLNuzlolLiveStatusDto } from '~/lib/types'
+import { useNuzlolLive } from '~/composables/useNuzlolLive'
 
 /**
  * The game in progress, as the run sees it: shown to the run's owner while the JungleDiff desktop app
  * reads a game on their League client. The API decides (whether the game counts, its event, the drops
- * so far, an item held outside the build); this band only asks and shows. Nothing here is stored: the
- * game itself is applied once match-v5 serves it.
+ * so far, an item held outside the build, which only warns: the game is judged on the items it ends
+ * with); this band only shows what `useNuzlolLive` asked, the one poll of the window, which also feeds
+ * the in-game overlays. Nothing here is stored: the game itself is applied once match-v5 serves it. While the
+ * game counts, it offers the « En game » tab, where the champion played is already picked.
  */
+/** The game is played with a champion of this run: the band offers its « En game » view. */
+defineProps<{ ingame?: boolean }>()
+const emit = defineEmits<{ view: [] }>()
+
 const desktop = useDesktopClient()
-const api = useGameOnLol()
-
-/** The API's answer moves with kills; every 15 s is enough and stays far from any rate concern. */
-const POLL_MS = 15_000
-
-const status = ref<LoLNuzlolLiveStatusDto | null>(null)
-// When the last answer came, to count an item warning down between two polls.
-const answeredAt = ref(0)
-const now = ref(0)
-let timer: ReturnType<typeof setInterval> | null = null
-let clock: ReturnType<typeof setInterval> | null = null
-let controller: AbortController | null = null
-
-const ask = async () => {
-  const live = desktop.live.value
-  if (!live) return
-  controller?.abort()
-  controller = new AbortController()
-  try {
-    status.value = await api.getNuzlolLiveStatus(live, controller.signal)
-    answeredAt.value = Date.now()
-    now.value = answeredAt.value
-  } catch (error) {
-    if (!isAbortError(error)) console.error('[nuzlol] Statut de la game en cours indisponible:', error)
-  }
-}
-
-const stop = () => {
-  if (timer) clearInterval(timer)
-  if (clock) clearInterval(clock)
-  timer = null
-  clock = null
-  controller?.abort()
-}
-
-// One game at a time: a new game id resets the band, the end of the game clears it.
-watch(() => desktop.live.value?.gameId ?? null, (gameId) => {
-  stop()
-  status.value = null
-  if (!gameId) return
-  void ask()
-  timer = setInterval(() => { void ask() }, POLL_MS)
-  clock = setInterval(() => { now.value = Date.now() }, 1000)
-}, { immediate: true })
-
-onBeforeUnmount(stop)
+const { status } = useNuzlolLive()
 
 const drops = computed(() => status.value?.drops ?? [])
 
-// An item outside the build: the API counts in game time, the band counts down between its answers.
+// An item outside the build: a warning, the game is judged on the items it ends with.
 const warning = computed(() => status.value?.itemWarning ?? null)
-const secondsLeft = computed(() => {
-  const w = warning.value
-  if (!w || w.late) return 0
-  return Math.max(0, Math.round(w.secondsLeft - (now.value - answeredAt.value) / 1000))
-})
-const countdown = computed(() => `${Math.floor(secondsLeft.value / 60)}:${String(secondsLeft.value % 60).padStart(2, '0')}`)
 </script>
 
 <template>
@@ -97,12 +50,14 @@ const countdown = computed(() => `${Math.floor(secondsLeft.value / 60)}:${String
       <span v-if="warning" class="inline-flex flex-wrap items-center justify-center gap-x-2 text-[13px] text-nz-red-ink" role="alert">
         <Icon name="lucide:triangle-alert" class="size-4 shrink-0" aria-hidden="true" />
         <b>Hors build : {{ warning.names.join(', ') }}.</b>
-        <template v-if="warning.late">Gardé plus de 2 minutes : cette game ne rapportera rien.</template>
-        <template v-else>Change-le dans <span class="nz-num text-[16px] text-nz-white">{{ countdown }}</span>, ou la game ne rapportera rien.</template>
+        <span>Change-le avant la fin : s’il y est encore, la game ne rapportera rien.</span>
       </span>
       <span v-if="drops.length" class="text-[13px] text-nz-gold">
         Drops : {{ drops.map(d => d.name).join(', ') }}<template v-if="status.dropOnDefeat"> (même en défaite)</template>
       </span>
+      <button v-if="status.build && ingame" type="button" class="nz-btn-ghost nz-btn-sm" @click="emit('view')">
+        <Icon name="lucide:swords" class="size-3.5" aria-hidden="true" />Ce que {{ status.build.name }} a le droit de prendre
+      </button>
     </template>
     <span v-else class="text-[13px] text-nz-muted">Lecture de la game…</span>
   </div>

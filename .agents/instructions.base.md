@@ -121,7 +121,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
   - `/nuzlol` — the crew leaderboard (best run of each player, server-rendered: it is anonymous
     upstream), then, after mount, the viewer's runs in progress (`me.activeRunIds`), the runs set aside
     with « Reprendre », the form that starts one (queue: Solo/Duo, Flex or Normale with a virtual MMR
-    rank) and their memorial.
+    rank) and their memorial — the three latest ended runs (the API lists them newest first), the others
+    behind « Voir les N autres ».
   - **Several runs, one played per queue.** A player keeps as many runs as they like, but only one per
     queue takes games. Starting a run, or taking one back (`activate`), sets the run played in that queue
     aside (status `parked`, after a confirmation) — nothing is archived any more. A parked run takes no
@@ -140,13 +141,24 @@ public sign-up — authentication exists so a crew member can edit their own pro
     the standalone app's header (under the site header, `top-[57px]`) — the NuzLoL logo, the run pill
     (player, run number, mode; its menu: all runs, undo, abandon), the tabs (red underline, glowing),
     then pause, the voice toggle, the sync pill (`POST runs/{id}/sync?refresh=true`) and the run's
-    rank; a paused run gets a gold band with « Reprendre la run ». Then the starter reveal while the
-    run is in `starter`, else seven tabs — Aventure (laid out as the zip's: banners for an open wheel,
+    rank; a paused run gets a gold band with « Reprendre la run ». Below `lg:` the tabs scroll on a row
+    of their own; from `lg:` they sit in the bar, centred only while they fit (`justify-center-safe`),
+    and up to `2xl:` the bar is compact (tighter tabs; the player's name and the rank wait for `2xl:`, the
+    sync label for `xl:`, and the client is a dot that the site header names) so an admin's eight tabs never
+    slide under the pill. The site header
+    likewise keeps its search to an icon below `lg:` and its labels (download, client, account name)
+    for `xl:`. Then the starter reveal while the
+    run is in `starter`, else seven tabs (eight for the owner of a run in progress) — Aventure (laid out as the zip's: banners for an open wheel,
     a champion about to leave and a finished run, then `NuzlolScene` across the whole width, then the
     team cards, the next round card — big number, V1…Vn or LP gauge, next event, rests — the recent
     journal and the eggs in incubation; a step clicked on the mountain opens the Journal on that game,
-    `focus`), Équipe (team and
-    PC, swaps), Roue (`NuzlolWheel`, the case-opening strip), Mémorial (`NuzlolMemorial`, the
+    `focus`), En game (`NuzlolInGame`, the owner's while the run is active or paused: what a team
+    champion may take and nothing else — its summoner spells, each build's rune page, its items — as the API's
+    end-of-game check allows them, version 1 runs showing the keystone alone and no spell; the champion of the
+    game in progress is picked on its own inside the app, matched on its uid *and* champion, since uids are
+    run-local, and `NuzlolLiveBand` links to it), Équipe (team and
+    PC, swaps), Roue (`NuzlolWheel`, the case-opening strip; a spun wheel is kept — « Relâcher » and
+    the `wheel-release` action are gone since 2026-12-10, an old run's released wheels stay listed), Mémorial (`NuzlolMemorial`, the
     standalone app's headstones: the run's toll — fallen, games, LP, games per death, the nemesis —
     the last fallen on a large arched stone over a night plate, the others on small stones that pick it,
     and a revive from the bag), Boutique (shop, bag, incubator), Journal (games and events) and Règles. `NuzlolCaseStrip` is the case-opening strip itself, shared by the
@@ -176,11 +188,16 @@ public sign-up — authentication exists so a crew member can edit their own pro
   - **MVP bonus.** The game's MVP earns `rules.mvpGold` (50) for the shop and one extra level; the
     journal notes it.
   - **Something happens every game.** `run.nextEvent` is what the next valid game is worth, planned by
-    the API: the capture game when a round is open, else a rare double XP game
+    the API: the capture game when a round is open, and every game of the placements
+    (`rules.placementGames`, 5: capture games and nothing else, `nuzlolNextIsCapture`; Aventure counts
+    them down), else a rare double XP game
     (`rules.doubleXpChance`, 8 %) or an objective paid in shop gold (win with N kills, the dragon soul,
     a Baron, deathless…). Aventure's "Prochaine game" shows it, and each
     game keeps its `event` (`done` once played). A win is one level, +1 in double XP, +1 for the MVP —
-    the bonuses add up, they do not multiply: 3 levels at most (`game.xp`). Rounds open every 70 LP.
+    the bonuses add up, they do not multiply: 3 levels at most (`game.xp`). Rounds open every 100 LP
+    (70 for runs created from 2026-12-07 to 2026-12-10, which keep their stored rules). `dto.upcoming`
+    announces the next ten games (the API's draw is deterministic: only a round opened by LP can turn
+    one into a capture game), drawn on the mountain's steps ahead.
   - **Rest, no more caprice.** A champion whose affinity reaches `rules.obedienceLimit` (5) rests for
     `rules.restGames` (2) games that count (`champion.restLeft`): it cannot be played — a game with it
     does not count, and `POST me/live` says so — then comes back one point under the limit. The front
@@ -201,9 +218,11 @@ public sign-up — authentication exists so a crew member can edit their own pro
     `champion.extraSpells`; level 8 is our choice for the third), offered on version 2 runs only: an
     older run imposes no spells, so an extra one would allow nothing. `NuzlolKit` draws the spells and the
     page — the meta's trees carry their minor `runes` for it.
-  - **Items are checked during the game (v2, desktop app 1.1.0).** The app sends the items held with
-    `POST me/live`; one outside the build gives `itemWarning` and two minutes of game time to change it.
-    Kept longer, the game earns nothing (`buildCheck.lateItems`). `NuzlolLiveBand` counts it down.
+  - **Items are watched during the game (v2, desktop app 1.1.0).** The app sends the items held with
+    `POST me/live`; one outside the build gives `itemWarning`, and `NuzlolLiveBand` (and, from app 1.2.0,
+    the `item` overlay) warns that the game will earn nothing if it is still there at the end. Since 2026-12-10 it is a warning only — no
+    countdown, nothing cancelled during the game: the end-of-game check judges the final items.
+    `secondsLeft`, `late` and `buildCheck.lateItems` only survive on games applied before.
   - **Levels 5 and 10.** Level 5 changes the six items once — runes and extra items stay. Level 10
     evolves (action `evolve` with a `skin` among `dto.ownedSkins`, or 0): a second life, and its next
     death sends it back to level 1 as it was before (`preEvolution`, `game.devolved`).
@@ -220,13 +239,21 @@ public sign-up — authentication exists so a crew member can edit their own pro
   - **The build check is lenient.** Item order never matters; a part of the build, a component or an
     upgrade respects it; once every build item is there, extra items from a long game do not count; a
     support item is ignored (short game, ended up support) unless the player has six finished items.
+    Starting items are never judged (the Doran's, the Dark Seal, the Cull, a jungle pet until it is
+    finished); Mejai's Soulstealer is judged like any finished item. The item a completed role quest
+    moves out of the six slots (a bot laner's boots, match-v5's `roleBoundItem`) counts as held. A drawn
+    build holds one item of each group the game sells one of (Last Whisper — Lord Dominik's, Mortal
+    Reminder, Black Cleaver…; Lifeline, Spellblade, Cleave, Void…; read from the game's own data), and
+    "Support AP/AD" is only given to a kit with the support item.
   - **Playing together shows.** The API adds `dto.mates` (by `matchId`) on every run read: the other
     crew runs that have the same game — who, `ally` or facing, their champion and result for *their*
     run, and their rank and team **today**. Nothing is stored, so a mate whose run syncs later still
     appears. `NuzlolJournal` puts an "À N nuzlockers" chip on the game and a row per mate with a link
     to their run. `mates` is optional: older API builds lack it.
-  - **The PC has no time limit for now.** `rules.pcLeaveAfter` defaults to 0 and older runs were set to
-    0 once; an admin can still set one (`deathCause` `pc`, the sheet shows `pcIdle`).
+  - **The PC is never left (2026-12-10).** A champion on the PC never leaves, whatever
+    `rules.pcLeaveAfter` says (ignored, gone from the rules form): every counted game takes it one affinity
+    point, down to 0 and no lower — no neglect, no sadness there, and a resting one's affinity waits. The
+    sheet says so; `pcIdle` no longer counts, and `deathCause` `pc` only survives in older memorials.
   - **Nicknames as in Pokémon, at the moment of arrival.** A starter and a wheel capture are named in
     their reveal; a drop or an egg in `NuzlolUnlock`, which then shows a field and waits (the toast
     carries the champion's `uid`): closing it without a name sends `rename` with `nickname: null`,
@@ -248,7 +275,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
   - **NuzLoL and the League client** go through the desktop app below. A plain browser still plays a
     full run: games arrive through the API's background job (every 3 min) or "Synchroniser", owned
     skins stay unknown and there is no live status. The run page shows the client's state in its game
-    bar and, to the owner, `NuzlolLiveBand` while a game is in progress (`POST me/live` every 15 s).
+    bar and, to the owner, `NuzlolLiveBand` while a game is in progress (`POST me/live`, asked by
+    `useNuzlolLive`, see "In-game overlays" below).
 - **Desktop app** (`desktop/`, Tauri 2, macOS and Windows, decided 2026-12-09) — the site in its own
   window plus a native side that reads the League client, which no page can (random port and password
   in the `lockfile`, a certificate signed by Riot's own root, closed CORS, and Chrome's local network
@@ -272,9 +300,58 @@ public sign-up — authentication exists so a crew member can edit their own pro
     history and timeline. It never writes to the client.
   - **The contract is `app/lib/types/desktop.ts`**, mirrored by `desktop/src-tauri/src/model.rs`, and
     versioned by `DESKTOP_PROTOCOL`: commands `desktop_status`, `desktop_outbox`, `desktop_ack`,
-    `desktop_client_data`, `desktop_import_custom`, `desktop_sync_history`, `desktop_install_update`, events
-    `jd://status` and `jd://outbox`. The capability (`capabilities/junglediff-site.json`) grants them to
-    junglediff.fr only (`app.withGlobalTauri`, read as `window.__TAURI__`).
+    `desktop_client_data`, `desktop_import_custom`, `desktop_sync_history`, `desktop_install_update`, the
+    overlays' `desktop_overlay_state`, `desktop_overlay_push`, `desktop_overlay_arrange`,
+    `desktop_overlay_enable`, `desktop_overlay_reset`, `desktop_overlay_opacity` and `desktop_overlay_hit` (1.2.0,
+    announced by `status.overlays`), events
+    `jd://status`, `jd://outbox` and `jd://overlay`. The capability (`capabilities/junglediff-site.json`)
+    grants them to junglediff.fr only (`app.withGlobalTauri`, read as `window.__TAURI__`), in the main window;
+    the overlay windows get `junglediff-overlay.json` (read their state, report what they draw at rest, end a
+    placement or a move, move and resize themselves).
+  - **In-game overlays (app 1.2.0, 2026-12-10).** Three small windows over the game, each drawn by the site's
+    `/overlay/{kind}` (`app/pages/overlay/[kind].vue`: no layout, a transparent page, `html.jd-overlay`),
+    framed by `NuzlolOverlay`: `build` (the items the champion played may hold: its six, its extra items in
+    gold — one per level from level 2, nine at level 10 — and the level-8 build, up to 21 icons in the default
+    window; no runes and no summoner spells, set before the game, on purpose: `NuzlolOverlayBuild`), `drop` (the
+    kill drops so far: `NuzlolOverlayDrop`) and `item` (an item held outside the build: `NuzlolOverlayItem`).
+    Their contents scale with the window (`em` off container units). `drop` and `item` only show when they have
+    something to say, always at the place the player chose.
+    - **Faint and compact at rest, whole on hover.** At rest each card is `compact` (the champion and its six
+      items with a "+N"; the dropped champions' faces; the warning sign and the items) at the opacity set on
+      `/desktop` (`idleOpacity`, 30 % by default, 10–100 %: `desktop_overlay_opacity`). The mouse resting on it
+      (three ticks, so a sweep in a fight opens nothing) opens it up, whole and opaque, from the same corner, until
+      the cursor leaves the card. Both forms hug their content (the rest of the window stays empty): the build keeps
+      to the side of its window nearest the screen's edge, `drop` and `item` sit on the left and open to the right
+      (asked by the players); vertically, an overlay low on the screen opens upwards.
+    - **The windows never take the mouse; the app follows it.** `overlay.rs`'s tracker reads the cursor and the
+      buttons every 50 ms while something shows (`GetCursorPos`, `GetAsyncKeyState` on Windows, Core Graphics on
+      macOS: reading only, no hook, nothing ever sent to the game), against what each page draws, at rest and open
+      (`desktop_overlay_hit` with `opened`, from the overlay's own window — the label names it — `null` when it
+      shows nothing; open, the card and the compact one it opened from, so a card that opens smaller never closes
+      under the cursor),
+      and tells the pages (`hovered`, `moving` in the state). So every click, left or right, reaches League. A
+      left click on an overlay makes it movable (`moving`): that window alone takes the mouse — dragged to move,
+      by its corner to resize — until the cursor leaves it or a right click (which that one window catches: the
+      next goes to the game); then its place is kept and the window that had the focus (the game) gets it back
+      (`SetForegroundWindow`; not on macOS). The left click that unlocks it reaches the game too.
+    - **One poll feeds everything.** `useNuzlolLive` (started by `plugins/desktop.client.ts`, main window
+      only) asks `POST me/live` at once on a kill or an item bought (4 s apart at most), every 15 s anyway,
+      every 60 s for a game that does not count; `NuzlolLiveBand` reads it. While the game counts, the answer
+      (which now carries `build` and the icons' `version`) is pushed to the app (`desktop_overlay_push`), and
+      `null` once it ends or stops counting: a player with no run never gets an overlay.
+    - **The app only relays and places.** `overlay.rs` keeps the last push, re-emits it (`jd://overlay`) and
+      remembers each overlay's place and whether it is on (`overlays.json` in the app's data folder; a place
+      off every screen falls back to the default). The windows open at the first game that shows something,
+      or the first placement, never before; they then stay open, transparent and click-through
+      (`set_ignore_cursor_events`): nothing is shown or hidden during a game, which could take the focus
+      from League. Closing the main window quits the app.
+    - **Placement**: `DesktopOverlayPanel` on `/desktop` turns each overlay on or off, sets the opacity at rest,
+      starts the placement of all three at once (the overlays take the mouse, open, with a preview of the two that
+      only show when needed) and ends it (« Terminer », there or on an overlay), or puts them back. A game
+      starting ends a placement left open.
+    - **An overlay window loads the site too**: `isDesktopMainWindow` keeps it from relaying the outbox or
+      polling. League must run « Sans bordure »: nothing draws over exclusive fullscreen. Transparent windows
+      need `macOSPrivateApi` (and the `macos-private-api` feature) on macOS.
   - **The page relays, the app never calls the API.** `useDesktopClient` (started by
     `plugins/desktop.client.ts`) drains the outbox while signed in, every 30 s and on each `jd://outbox`:
     skins → `POST lol/nuzlol/me/skins`; a finished matchmade game → `POST lol/match/{id}/import` 90 s
@@ -307,6 +384,10 @@ public sign-up — authentication exists so a crew member can edit their own pro
     the page relayed it; the app remembers those match ids on disk (`handed-off.json` in its data
     folder, `history.rs`), so a restart sends nothing twice. The page syncs the NuzLoL run once per
     drain, not once per game.
+  - **The game renamed its raw champion names** (seen on 2026-12-10): the Live Client Data's `rawChampionName` is
+    now `Character_Aatrox_Name`, no longer `game_character_displayname_Aatrox`. `parse::champion_id` reads both
+    from app 1.2.0; the API's `DataDragonCatalog.ChampionById` reads both too, so the apps already installed (which
+    send the raw name, which no champion matched: no live band, no drop) work again as soon as the API is deployed.
   - **The client also lists a separate mode's champions** (ids 60001 and up, aliases `Jade_…`, skins
     named "… Classic"): Data Dragon has no art for them and no Rift game uses them, so `parse.rs` leaves
     every champion key from 1000 up out of the skins sent and shown. A skin tile whose art is missing
@@ -323,7 +404,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
     ended, and the page relays it to `POST lol/match/custom/client` (so the API's checks apply: a crew
     account must have played it).
   - **Outside the app, the site asks for it.** In a plain browser the header carries "Télécharger
-    l'app" (from `md:`) and the footer "Application de bureau", both to `/desktop`, whose download
+    l'app" (from `md:`, its label from `xl:`) and the footer "Application de bureau", both to `/desktop`, whose download
     button goes to `runtimeConfig.public.desktopDownloadUrl` (the repository's latest GitHub release,
     `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL`). NuzLoL says it louder, since it is built around the app:
     `NuzlolDesktopCallout` sits under the hub's hero for everyone ("Pour la meilleure expérience de
@@ -343,7 +424,7 @@ public sign-up — authentication exists so a crew member can edit their own pro
     macOS, WebView2 on Windows, fetched by the installer if missing). Not signed by Apple or Microsoft:
     the first launch goes through "Ouvrir quand même" (macOS) or SmartScreen's "Exécuter quand même".
   - **Versions**: the app has its own (1.0.0 on 2026-12-09; 1.1.0 on 2026-12-10, which adds the items
-    held to `live` for NuzLoL's item check), the same in `desktop/package.json`, `Cargo.lock`,
+    held to `live` for NuzLoL's item check; 1.2.0 on 2026-12-10, the in-game overlays), the same in `desktop/package.json`, `Cargo.lock`,
     `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. A site deploy needs no new app; a new app
     is published only when `src-tauri/` changes. Deploy order: API, then site, then app.
   - **The app updates itself** (`tauri-plugin-updater`, driven from `updater.rs` only: no capability
@@ -377,6 +458,15 @@ public sign-up — authentication exists so a crew member can edit their own pro
     on Windows 11 (NSIS, 2.2 MB, signed for the updater) and installs; releases `desktop-v1.0.0` and
     `desktop-v1.1.0` carry both platforms (the Windows installer built on a PC, the macOS universal
     build on a Mac, one `latest.json` completed by each run of `release:manifest`). Not yet seen: a full ranked game (live band, import, LP reading).
+    1.2.0 (the overlays) compiles on Windows 11 (no warning, clippy clean, 21 tests) and was run as a debug build
+    against `nuxt dev` and a mock API (2026-12-10): placement opens the three overlays, a resize and « Terminer »
+    are saved to `overlays.json`, a pushed game shows in all three, they stay topmost and click-through
+    (`WS_EX_TRANSPARENT`), and closing the main window quits the app. A debug run beside an installed JungleDiff
+    needs its own `WEBVIEW2_USER_DATA_FOLDER`: both would share one WebView2 profile, which refuses a second
+    browser started with other arguments (`0x8007139F`). Then over a practice tool game (Windows 11, League
+    « Sans bordure »), fed by a test relay since the app does not read a custom game live: the overlays show over
+    the game, the hover areas reach the app, the opacity set on `/desktop` reaches the overlays and is saved
+    (30 tests). Not yet seen: a counting game, the macOS build.
   - **Still to do**: a release workflow (Windows has to be built by hand), the champion select advice (`me/live` before the lock), and a
     tray icon.
 
@@ -482,7 +572,9 @@ public sign-up — authentication exists so a crew member can edit their own pro
   anonymous and an unknown version is never cached, so nothing else may reach the CDN) serves NuzLoL's pickers one
   patch of items, runes and summoner spells named in French and English, with stats and descriptions
   (`DdragonCatalog` in `shared/types/`, built by `server/utils/ddragon-catalog.ts` from six Data
-  Dragon files), cached a day with a week's stale window; `server/api/desktop/update.get.ts` serves
+  Dragon files; Rift items only — a six-digit id is another mode's copy, such as 323190, a Locket of the Iron
+  Solari at 2600 gold beside the real 3190, still flagged for map 11, and is left out, as the API's meta now
+  does, `RepairRiftItems` mending a run that picked one), cached a day with a week's stale window; `server/api/desktop/update.get.ts` serves
   the desktop app's update manifest from GitHub the same way (ten minutes, see "Desktop app").
 - `app/lib/api/BaseApiService` gives every call a 120 s timeout, one retry on reads and none on
   writes, maps failures to `AppError`, and encodes path segments via `encodePathSegment`. The ceiling
@@ -574,8 +666,11 @@ public sign-up — authentication exists so a crew member can edit their own pro
     `app/utils/lol-nuzlol-scene.ts` builds the trail (one medallion per game, the weather of the last
     results, the road to Challenger) as SVG on a 600 px frame, and the component scales it to its
     height, pans it by drag and wheel (the wheel walks the trail until an end, then the page scrolls)
-    and emits `game` on a step. It is a game screen: full bleed, frameless (no border, no radius),
-    flush under the game bar.
+    and emits `game` on a step. Ten steps ahead (`dto.upcoming`, closer together, the last game held at
+    40 % of the view so most of them show) carry what each game is worth — a wheel for a capture game,
+    chevrons for double XP, a target and its gold for an objective — with the details on hover; without
+    `upcoming` (an older API) they are question marks. It is a game screen: full bleed, frameless (no
+    border, no radius), flush under the game bar.
     **Nothing in it is drawn by hand: League's own art, from Community Dragon.** A hand-drawn landscape
     was tried and rejected as AI slop; do not bring trees, rocks or flags back.
     - The landscape is the client's lobby paintings (`ART`): the Rift's valley by night (Unranked to

@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "junglediff-overlay",
+  "description": "What an in-game overlay (the site's /overlay page, in a window of its own) may ask the native side: read what to show and be told when it changes, say what it draws at rest (where the mouse opens it from), be moved and resized by the player while placing or moving it, and end that. Nothing else, and only from JungleDiff's own origins (a debug build adds localhost:3000 at startup, see lib.rs).",
+  "windows": [
+    "overlay-*"
+  ],
+  "remote": {
+    "urls": [
+      "https://junglediff.fr/*",
+      "https://www.junglediff.fr/*"
+    ]
+  },
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-size",
+    "allow-desktop-overlay-state",
+    "allow-desktop-overlay-arrange",
+    "allow-desktop-overlay-hit"
+  ]
+}

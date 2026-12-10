@@ -275,9 +275,12 @@ leaderboard ranks each player's best run by games survived, then average elo.
   C# port of the original NuzLoL engine, and games are read from the API's own match store as the
   crew's accounts sync. A background job applies new games every 3 minutes. The front renders the
   document and sends actions; it never decides a rule.
-- **Pages**: `/nuzlol` (leaderboard, your runs in progress and set aside, new run with its rules, memorial) and
-  `/nuzlol/run/[id]` (hero, starter reveal, then Aventure / Équipe / Roue / Mémorial / Boutique /
-  Journal / Règles, and a sheet per champion). The Mémorial tab draws the run's fallen champions on
+- **Pages**: `/nuzlol` (leaderboard, your runs in progress and set aside, new run with its rules, memorial of
+  the three latest ended runs, the rest on demand) and
+  `/nuzlol/run/[id]` (hero, starter reveal, then Aventure / En game / Équipe / Roue / Mémorial / Boutique /
+  Journal / Règles, and a sheet per champion). « En game », for the owner of a run in progress, shows only
+  what a champion may take — summoner spells, rune pages, items — for champion select and the game itself;
+  inside the app it opens on the champion being played. The Mémorial tab draws the run's fallen champions on
   headstones, like the standalone app.
 - **Its own skin**: the NuzLoL pages look like the standalone NuzLoL app, not like Canopée — dark
   panels in both themes, red call-to-action buttons, gold accents, condensed capitals, tall
@@ -288,11 +291,12 @@ leaderboard ranks each player's best run by games survived, then average elo.
   picked). A drawn parent rolls on the case-opening strip; the egg can hatch a champion sharing a
   parent's main position (OP.GG) or region (Riot Universe), once two goals tied to the parents are
   met. Nothing of the draw shows before the strips land. A parent waits 5 games before another egg.
-- **Every game is worth something**: the capture game, an objective paid in shop gold (win with N
+- **Every game is worth something**: the capture game (all five placement games are capture games), an objective paid in shop gold (win with N
   kills, the dragon soul, a Baron, deathless…) or, rarely (8 %), double XP. The MVP earns gold (50 by
-  default) and one extra level too (3 levels at most with double XP: the bonuses add up). Rounds open every 70 LP.
-- **Caprice**: a champion at its affinity limit still counts, but played again at once it imposes
-  another archetype; playing someone else calms it.
+  default) and one extra level too (3 levels at most with double XP: the bonuses add up). Rounds open every 100 LP.
+  The mountain announces the next ten games and what each one is worth.
+- **Rest**: a champion at its affinity limit rests for two games that count (played anyway, the game
+  does not count), then comes back one point under the limit.
 - **Levels**: level 5 changes the six items once (not the runes); level 10 evolves — a skin chosen
   among the player's own and a second life that sends it back to level 1 as it was.
 - **Skins**: the wheel's strip rolls through the candidates and the skins the player owns of them
@@ -300,7 +304,13 @@ leaderboard ranks each player's best run by games survived, then average elo.
   not in it; a kill drop wears the skin of the champion killed when the player owns it.
 - **Team changes**: one every 10 games, won or lost (a "Ticket d’équipe" in the shop adds one).
 - **Lenient build check**: item order never matters, components and upgrades count, extra items are
-  fine once the build is complete, and a support item is ignored unless the player is full items.
+  fine once the build is complete, a support item is ignored unless the player is full items,
+  starting items (Doran's, Dark Seal, Cull, a jungle pet) are never judged and a bot laner's quest
+  boots count. An item outside the build during the game is only a warning: the game is judged on
+  its final items. Pickers only offer Rift items: Data Dragon's copies for other modes (a second
+  Locket of the Iron Solari at 2600 gold) are left out, and a run that picked one is mended.
+- **The PC is never left** (2026-12-10): a champion there only cools down, one affinity point per game
+  that counts, down to 0 and no lower.
 - **Playing together**: a game also played by another crew member's run carries an "À N nuzlockers"
   chip in the Journal, with a preview of each run (champion, result, rank, team) and a link to it.
 - **Rules are for admins**: only `gameon_admin` holders see and change a run's rules (everyone else plays on the defaults, with no rules UI at all); the API enforces it.
@@ -312,8 +322,10 @@ leaderboard ranks each player's best run by games survived, then average elo.
 - **Reading the League client: through the desktop app.** In a browser, games arrive through the
   API's background job (every 3 min) or "Synchroniser" and every champion wears its base skin. Inside
   the JungleDiff desktop app (below), a finished game is imported at once, owned skins reach the API,
-  and the run's owner sees the game in progress (`NuzlolLiveBand`: whether it counts, its event, the
-  whim, the drops so far).
+  and the run's owner sees the game in progress (`NuzlolLiveBand`: whether it counts, its event, an
+  item outside the build, the drops so far). From app 1.2.0, **in-game overlays** draw over League
+  itself: the imposed items (with up to nine extra ones at level 10), a kill drop and an item bought outside the
+  build — faint and compact at rest, opened by the mouse, click-through, moved and resized by the player.
 - **Status**: front and API written on 2026-12-07; lint, types and build pass. The run page has been
   rendered against a run built by the real engine (mock upstream): every tab, the champion sheets,
   the egg dialog and the unlock popup. Not yet exercised end
@@ -323,8 +335,8 @@ leaderboard ranks each player's best run by games survived, then average elo.
 
 <img src="./desktop/src-tauri/icons/128x128.png" alt="" width="64" align="right" />
 
-A Tauri 2 app for macOS and Windows, version 1.0.0 (1.1.0 in progress: the items held in game, for
-NuzLoL's item check): the live site in its own window, plus a native
+A Tauri 2 app for macOS and Windows, version 1.1.0 (1.2.0 written, not built yet: the in-game
+overlays): the live site in its own window, plus a native
 side (Rust) that reads the player's League client — which no web page can reach (random port and
 password, a certificate signed by Riot's own root, closed CORS). It replaces the Node bridge removed
 on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.md).
@@ -348,6 +360,15 @@ on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.
 - **Missed games are caught up**: every 10 minutes (and on demand from `/desktop`) the app reads the
   client's last 20 games and queues those not handed over yet, so a game played with the app closed
   still reaches JungleDiff and the NuzLoL run.
+- **In-game overlays (1.2.0)**: three small transparent windows over the game, each loading the site's
+  `/overlay/{kind}` — the imposed items (the six, the extra ones the champion's levels unlocked and the
+  level-8 build; runes and summoner spells stay out), a kill drop, an item outside the build. They show only during a NuzLoL game that
+  counts (the drop and the item only when there is one), compact and faint at rest (opacity set on `/desktop`),
+  whole while the mouse rests on them. They let every click through to League: the app follows the mouse
+  itself (reading only), and a left click on one makes it movable and resizable until the cursor leaves it,
+  then gives the focus back to the game. `/desktop` turns them on or off and places all three at once
+  (« Disposer les overlays »); the app remembers where they sit. League must run « Sans bordure ». One poll of `POST lol/nuzlol/me/live` in the main window feeds them and the live
+  band.
 - **What the client knows can be browsed** on `/desktop` inside the app: ranks as the client reads them,
   owned skins (searchable, with their French names), and the custom games of the client's last 100
   games, each linked to JungleDiff when stored or importable in one click.
@@ -367,7 +388,10 @@ on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.
   `desktop-v1.1.0` carry both. Not yet seen: a full ranked game (live
   band, import, LP reading). The updater was checked end to end on macOS
   (installed from the restart button and at quit, a forged version refused). Still to do: a release workflow, champion select
-  advice, a tray icon.
+  advice, a tray icon. **1.2.0 (the overlays) compiles on Windows** and was run as a debug build against
+  a mock API: placement, resize, saved places, a game shown in all three overlays, clicks going through
+  them, the app quitting with its main window; then over a practice tool game through a test relay (hover
+  areas, opacity). Not yet seen over a counting game, nor built on macOS.
 
 ## 🛠️ Admin space
 
@@ -440,6 +464,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.2.0 | 2026-12-10 | NuzLoL: in-game overlays (desktop app 1.2.0: the build, the kill drops and an item outside the build over the game, faint and compact until hovered, moved by a click), an « En game » tab, five capture games to start, rounds every 100 LP, ten games announced on the mountain, PC champions that never leave, a lenient build check (starting items, role quest boots, exclusive item groups), a warning only for an item outside the build, the wheel's « Relâcher » gone, and the hub's memorial cut to the three latest runs. Needs the GameOn API with its `Added_LoLGameParticipantRoleBoundItem` migration. |
 | 2.1.0 | 2026-12-09 | NuzLoL rules version 2 (rests, sadness counted to 10, spells and full rune pages imposed, items checked in game, defeat at the team's fall, Challenger as the goal, one run played per queue), and a picker with icons and a French/English search for extra items, keystones and spells. Needs the GameOn API with its `Added_LoLGameParticipantSummonerSpells` migration, and desktop app 1.1.0 for the item check. |
 | **2.0.0** | 2026-12-09 | **The desktop app** (`desktop/`, 1.0.0): the site in a native window reading the League client — owned skins for every account (smurfs included), the game in progress, exact LP from the client, custom games, and a catch-up on missed games every 10 minutes. `/desktop` shows the connection and what the client knows; outside the app the site and NuzLoL invite players to download it. Needs GameOn API 8.0.0. |
 | 1.11.0 | 2026-12-08 | NuzLoL's game screen: the mountain drawn from League's own art (lobby paintings, rank emblems, jungle camps). |

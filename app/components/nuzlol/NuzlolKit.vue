@@ -2,8 +2,8 @@
 import { computed } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { getItemIconUrl, getSummonerSpellIconUrl } from '~/utils/ddragon'
-import { NUZLOL_SHARDS, NUZLOL_SPELLS, nuzlolKitSource, nuzlolPlainText, nuzlolRuneIcon, nuzlolSpellName } from '~/utils/lol-nuzlol'
-import type { LoLNuzlolKit, LoLNuzlolMetaRuneDto } from '~/lib/types'
+import { NUZLOL_SPELLS, nuzlolKitSource, nuzlolPlainText, nuzlolRuneIcon, nuzlolRunePage, nuzlolSpellName } from '~/utils/lol-nuzlol'
+import type { LoLNuzlolKit } from '~/lib/types'
 
 /**
  * An imposed build: its items, its summoner spells, its whole rune page (keystone, the runes of both trees,
@@ -25,29 +25,14 @@ const store = useNuzlolStore()
 const version = computed(() => store.meta?.version ?? '')
 const items = computed(() => (props.kit?.items ?? []).filter(id => id > 0))
 const itemName = (id: number) => nuzlolPlainText(store.meta?.items.find(i => i.id === id)?.name ?? `Objet ${id}`)
-const keystone = computed(() => {
-  const id = props.kit?.keystone
-  if (!id || !store.meta) return null
-  for (const tree of store.meta.runes) {
-    const rune = tree.keystones.find(k => k.id === id)
-    if (rune) return rune
-  }
-  return null
-})
-// Every rune and tree by id, to name the rest of the page.
-const runeIndex = computed(() => {
-  const index = new Map<number, LoLNuzlolMetaRuneDto>()
-  for (const tree of store.meta?.runes ?? []) {
-    index.set(tree.id, { id: tree.id, name: tree.name, icon: tree.icon })
-    for (const rune of [...tree.keystones, ...(tree.runes ?? [])]) index.set(rune.id, rune)
-  }
-  return index
-})
+// The whole page by name, from the meta (shared with the in-game build overlay).
+const runes = computed(() => nuzlolRunePage(store.meta, props.kit))
+const keystone = computed(() => runes.value.keystone)
 const page = computed(() => props.kit?.page ?? null)
-const primaryRunes = computed(() => (page.value?.perks ?? []).slice(1, 4).map(id => runeIndex.value.get(id) ?? { id, name: `Rune ${id}`, icon: '' }))
-const secondaryRunes = computed(() => (page.value?.perks ?? []).slice(4, 6).map(id => runeIndex.value.get(id) ?? { id, name: `Rune ${id}`, icon: '' }))
-const secondaryTree = computed(() => (page.value?.sub ? runeIndex.value.get(page.value.sub) ?? null : null))
-const shards = computed(() => (page.value?.shards ?? []).map(id => NUZLOL_SHARDS[id] ?? `Stat ${id}`))
+const primaryRunes = computed(() => runes.value.primary)
+const secondaryRunes = computed(() => runes.value.secondary)
+const secondaryTree = computed(() => runes.value.secondaryTree)
+const shards = computed(() => runes.value.shards)
 const spells = computed(() => (props.kit?.spells ?? []).filter(id => id > 0))
 const spellIcon = (id: number) => (version.value && NUZLOL_SPELLS[id] ? getSummonerSpellIconUrl(NUZLOL_SPELLS[id].key, version.value) : '')
 const source = computed(() => nuzlolKitSource(props.kit))

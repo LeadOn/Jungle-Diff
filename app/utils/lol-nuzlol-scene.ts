@@ -1,5 +1,5 @@
-import type { LoLNuzlolRank, LoLNuzlolRunState } from '~/lib/types'
-import { NUZLOL_TIERS, nuzlolAbsLp, nuzlolChampion, nuzlolShortName } from '~/utils/lol-nuzlol'
+import type { LoLNuzlolGameEvent, LoLNuzlolRank, LoLNuzlolRunState } from '~/lib/types'
+import { NUZLOL_TIERS, nuzlolAbsLp, nuzlolChampion, nuzlolNextIsCapture, nuzlolPlainText, nuzlolShortName } from '~/utils/lol-nuzlol'
 import { NUZLOL_EGG_DEFS, type NuzlolEggKind, nuzlolEgg } from '~/utils/lol-nuzlol-scene-monsters'
 import { tierEmblemUrl } from '~/utils/lol-tier'
 
@@ -22,7 +22,9 @@ const H = NUZLOL_SCENE_HEIGHT
 const HORIZON = 312
 const PAD_L = 250
 const STEP = 150
-const FUTURE = 5
+/** Steps drawn ahead of the last game: as many as the API announces (`dto.upcoming`), closer together so most fit in view. */
+const FUTURE = 10
+const STEP_AHEAD = 115
 const Y_TOP = 382
 const Y_BOT = 506
 const AHEAD = { div: 170, apex: 560, gap: 300, tail: 820 }
@@ -271,13 +273,9 @@ export function nuzlolWeather(run: LoLNuzlolRunState): Weather {
 
 /** When the next capture round opens, in words. */
 export function nuzlolNextRoundText(run: LoLNuzlolRunState): string {
-  if (run.rounds.pending > 0) return 'prochaine game'
+  // Every placement game is a capture game.
+  if (nuzlolNextIsCapture(run)) return 'prochaine game'
   const r = run.rules
-  if (run.validGames < r.placementGames) {
-    const winsNeeded = r.roundEveryWins - (run.rounds.placementWins % r.roundEveryWins)
-    if (winsNeeded > r.placementGames - run.validGames) return 'après les placements'
-    return `dans ${winsNeeded} victoire${winsNeeded > 1 ? 's' : ''}`
-  }
   return `dans ${Math.max(0, r.roundEveryLP - (run.rounds.progress || 0))} ${nuzlolLpUnit(run)} gagnés`
 }
 
@@ -345,6 +343,37 @@ function medallion(icon: string, name: string, kind: NodeKind, key: string, curr
     + '<circle r="25.2" fill="none" stroke="#c8aa6e" stroke-opacity=".5" stroke-width="1"/>'
     + (kind === 'dead' ? '<path d="M-14,-14 L14,14 M14,-14 L-14,14" stroke="#e5484d" stroke-width="3" stroke-linecap="round" opacity=".85"/>' : '')
     + (current ? '<circle r="32.5" fill="none" stroke="#f0e6d2" stroke-width="1.4" opacity=".9"/>' : '')
+}
+
+/**
+ * A game ahead: what it is worth as the API announces it (a quest marker in the client's colours — a wheel
+ * for a capture game, chevrons for double XP, a target for an objective — over a plate naming it, the
+ * details on hover), or a question mark when the API does not say (a build before `upcoming`).
+ */
+function futureNode(x: number, y: number, k: number, ev: LoLNuzlolGameEvent | undefined): string {
+  if (!ev) {
+    return `<g transform="translate(${r1(x)},${r1(y)})" opacity="${r1(1 - k * 0.08)}"><ellipse cy="14" rx="12" ry="3.5" fill="#000" opacity=".25"/><circle r="12" class="sc-future"/><text class="sc-q" dy="4">?</text></g>`
+  }
+  const kind = ev.kind === 'capture' ? 'capture' : ev.kind === 'doubleXp' ? 'xp' : 'goal'
+  const icon = {
+    capture: '<circle r="7"/><path d="M0,-7 V7 M-7,0 H7 M-4.9,-4.9 L4.9,4.9 M4.9,-4.9 L-4.9,4.9"/>',
+    xp: '<path d="M-6,1 L0,-5 L6,1 M-6,7 L0,1 L6,7"/>',
+    goal: '<circle r="7"/><circle r="3.5"/><circle r="1.3" class="dot"/>',
+  }[kind]
+  const tag = kind === 'capture' ? 'CAPTURE' : kind === 'xp' ? 'DOUBLE XP' : `+${fr(ev.gold)} OR`
+  const label = nuzlolPlainText(ev.label)
+  const what = kind === 'capture'
+    ? 'game de capture'
+    : kind === 'xp'
+      ? 'double XP, une victoire vaut deux niveaux'
+      : `objectif, ${label.charAt(0).toLowerCase()}${label.slice(1)} (+${fr(ev.gold)} or)`
+  // Only a round opened by LP changes what is announced, and it cannot change the very next game.
+  const maybe = k > 0 && kind !== 'capture' ? ', sauf si un round de capture s’ouvre avant' : ''
+  const w = tag.length * 8.4 + 18
+  return `<g transform="translate(${r1(x)},${r1(y)})" opacity="${r1(1 - k * 0.04)}"><title>${esc(`${k === 0 ? 'Prochaine game' : `${k + 1}e game à venir`} : ${what}${maybe}.`)}</title>`
+    + '<ellipse cy="22" rx="18" ry="5" fill="#000" opacity=".3"/>'
+    + `<circle r="20" class="sc-future ${kind}"/><g class="sc-ico ${kind}" transform="scale(1.4)">${icon}</g>`
+    + `<g class="sc-tag ${kind}" transform="translate(0,31)"><rect x="${r1(-w / 2)}" y="0" width="${r1(w)}" height="20" rx="2"/><text y="14.5">${esc(tag)}</text></g></g>`
 }
 
 type CalloutKind = 'dark' | 'gold' | 'red' | 'light' | 'green' | 'shiny'
@@ -428,6 +457,8 @@ export interface NuzlolSceneModel {
 export interface NuzlolSceneOptions {
   /** A champion's square icon (Data Dragon); an empty string falls back to initials. */
   icon: (championId: string) => string
+  /** What the next games are worth, the next one first (`dto.upcoming`); absent, the steps ahead are question marks. */
+  upcoming?: LoLNuzlolGameEvent[]
 }
 
 export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): NuzlolSceneModel {
@@ -439,7 +470,7 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
   const seed = run.number * 7919 + 17 + run.playerId * 131
 
   const future: Pt[] = []
-  for (let k = 1; k <= FUTURE; k++) future.push([last.x + k * STEP, Math.max(Y_TOP - 6, last.y - k * 8 + Math.sin((last.i + k) * 1.7) * 7)])
+  for (let k = 1; k <= FUTURE; k++) future.push([last.x + k * STEP_AHEAD, Math.max(Y_TOP - 6, last.y - k * 8 + Math.sin((last.i + k) * 1.7) * 7)])
   const trailPts: Pt[] = pts.map(p => [p.x, p.y])
   const first = trailPts[0]!
   const curve = catmull([[0, first[1] + 18], [PAD_L * 0.5, first[1] + 6], ...trailPts], 14)
@@ -568,7 +599,8 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
     nodes.push(`${n}</g>`)
   })
 
-  const futNodes = future.map(([fx, fy], k) => `<g transform="translate(${r1(fx)},${r1(fy)})" opacity="${r1(1 - k * 0.14)}"><ellipse cy="14" rx="12" ry="3.5" fill="#000" opacity=".25"/><circle r="12" class="sc-future"/><text class="sc-q" dy="4">?</text></g>`).join('')
+  const live = run.status === 'active' || run.status === 'paused'
+  const futNodes = future.map(([fx, fy], k) => futureNode(fx, fy, k, live ? opts.upcoming?.[k] : undefined)).join('')
   const marksSvg = marks.map((m) => {
     const y = trailY(m.x)
     if (m.major) return milestone(m.x, y, m.tier, m.abs != null ? `${fr(nuzlolAltitude(m.abs))} m` : '')
@@ -579,9 +611,9 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
     + callout(summitX - 120, 52, 'CHALLENGER', 'gold', 'le sommet')
   const gm = marks.find(m => m.tier === 'GRANDMASTER')
   const baron = gm ? nuzlolEgg('baron', gm.x + 230, 522, 1.3) : ''
-  const live = run.status === 'active' || run.status === 'paused'
   const firstFuture = future[0]!
-  if (live) labels.push(callout(firstFuture[0], firstFuture[1] - 34, run.rounds.pending > 0 ? 'GAME DE CAPTURE' : 'ROUND DE CAPTURE', run.rounds.pending > 0 ? 'gold' : 'dark', nuzlolNextRoundText(run), run.rounds.pending > 0))
+  const capture = nuzlolNextIsCapture(run)
+  if (live) labels.push(callout(firstFuture[0], firstFuture[1] - 42, capture ? 'GAME DE CAPTURE' : 'PROCHAIN ROUND', capture ? 'gold' : 'dark', nuzlolNextRoundText(run), capture))
 
   const fireflies = B.night
     ? Array.from({ length: 14 }, (_, i) => {

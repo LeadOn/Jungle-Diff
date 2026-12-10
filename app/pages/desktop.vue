@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import DesktopClientPanels from '~/components/desktop/DesktopClientPanels.vue'
+import DesktopOverlayPanel from '~/components/desktop/DesktopOverlayPanel.vue'
 import { useDesktopClient } from '~/composables/useDesktopClient'
 import type { DesktopRelayEntry } from '~/lib/types/desktop'
 import { useAuthStore } from '~/stores/auth'
@@ -284,6 +285,8 @@ const lastRelay = computed(() =>
             </div>
           </div>
         </UiPanel>
+
+        <DesktopOverlayPanel />
 
         <div
           v-if="!authStore.isAuthenticated"
