@@ -355,8 +355,8 @@ public sign-up — authentication exists so a crew member can edit their own pro
     and a player's first launch. Players install nothing else (WKWebView on
     macOS, WebView2 on Windows, fetched by the installer if missing). Not signed by Apple or Microsoft:
     the first launch goes through "Ouvrir quand même" (macOS) or SmartScreen's "Exécuter quand même".
-  - **Versions**: the app has its own (1.0.0 on 2026-12-09; 1.1.0, not released yet, adds the items held
-    to `live` for NuzLoL's item check), the same in `desktop/package.json`, `Cargo.lock`,
+  - **Versions**: the app has its own (1.0.0 on 2026-12-09; 1.1.0 on 2026-12-10, which adds the items
+    held to `live` for NuzLoL's item check), the same in `desktop/package.json`, `Cargo.lock`,
     `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`. A site deploy needs no new app; a new app
     is published only when `src-tauri/` changes. Deploy order: API, then site, then app.
   - **The app updates itself** (`tauri-plugin-updater`, driven from `updater.rs` only: no capability
@@ -387,8 +387,9 @@ public sign-up — authentication exists so a crew member can edit their own pro
     API's `BACKGROUND_JOBS_DISABLED`): Keycloak sign-in in the window, the client read (account, phase,
     ranks, skins), skins relayed, the history catch-up queuing and relaying custom games without
     duplicating them. The release `.dmg` builds (4.4 MB, ad hoc signature). The Windows installer builds
-    on Windows 11 (NSIS, 2.2 MB, signed for the updater) and installs; release `desktop-v1.0.0` carries
-    both platforms. Not yet seen: a full ranked game (live band, import, LP reading).
+    on Windows 11 (NSIS, 2.2 MB, signed for the updater) and installs; releases `desktop-v1.0.0` and
+    `desktop-v1.1.0` carry both platforms (the Windows installer built on a PC, the macOS universal
+    build on a Mac, one `latest.json` completed by each run of `release:manifest`). Not yet seen: a full ranked game (live band, import, LP reading).
   - **Still to do**: a release workflow (Windows has to be built by hand), the champion select advice (`me/live` before the lock), and a
     tray icon.
 
@@ -961,8 +962,8 @@ Each of these is easy to reintroduce and hard to diagnose.
   without a count. There is no per-player "all queues over 7 days" figure upstream.
 - **No CI pipeline.** Delivery is manual by choice; lint, types, audit, build and the e2e suite only
   run when someone runs them. Nothing verifies the Docker image builds or boots.
-- **Only the desktop app reads the League client**, and it is not built, signed or released yet (see
-  "Desktop app" under Features). In a browser, NuzLoL has no live status, no owned skins and no sync
+- **Only the desktop app reads the League client**, released for macOS and Windows (`desktop-v1.1.0`,
+  see "Desktop app" under Features). In a browser, NuzLoL has no live status, no owned skins and no sync
   the moment a game ends.
 - **NuzLoL's run lock is in-process.** The API serialises actions on a run with an in-memory lock,
   which holds only while the API runs as a single instance.

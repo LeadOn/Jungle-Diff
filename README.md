@@ -363,7 +363,8 @@ on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.
 - **Status (2026-12-09)**: runs on macOS against `nuxt dev` and a local API: Keycloak sign-in in the
   window, the client read (account, phase, ranks, skins), skins relayed, the history catch-up queuing
   and relaying custom games without duplicating them. The release `.dmg` and the Windows installer
-  build and install; release `desktop-v1.0.0` carries both. Not yet seen: a full ranked game (live
+  build and install; releases `desktop-v1.0.0` and
+  `desktop-v1.1.0` carry both. Not yet seen: a full ranked game (live
   band, import, LP reading). The updater was checked end to end on macOS
   (installed from the restart button and at quit, a forged version refused). Still to do: a release workflow, champion select
   advice, a tray icon.
