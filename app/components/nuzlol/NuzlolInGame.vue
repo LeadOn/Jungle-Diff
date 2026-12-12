@@ -85,7 +85,7 @@ const pages = computed<PageView[]>(() => {
   const page = (key: string, label: string, kit: LoLNuzlolKit | null): PageView | null => {
     if (!kit?.keystone) return null
     const view = nuzlolRunePage(store.meta, kit)
-    return { key, label, view, full: whole.value && (kit.page?.perks.length ?? 0) >= 6 }
+    return { key, label, view, full: whole.value && !view.stale && (kit.page?.perks.length ?? 0) >= 6 }
   }
   // The second build's page counts too (the engine's `PageOk` takes either): shown when it differs from the first.
   const kit2 = c.kit2

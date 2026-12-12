@@ -17,7 +17,7 @@ import '~/assets/css/nuzlol-scene.css'
 const props = defineProps<{
   run: LoLNuzlolRunState
   /** What the next games are worth (`dto.upcoming`), drawn on the steps ahead. */
-  upcoming?: LoLNuzlolGameEvent[]
+  upcoming?: (LoLNuzlolGameEvent | null)[]
 }>()
 
 const emit = defineEmits<{

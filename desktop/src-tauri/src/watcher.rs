@@ -31,6 +31,9 @@ struct Tracked {
     before: Option<(&'static str, RankReading)>,
 }
 
+/// What was last sent of the account's collection: its skins and, when the client gave them, its champions.
+type Owned = (BTreeMap<String, Vec<u32>>, Option<Vec<String>>);
+
 #[derive(Default)]
 struct Watcher {
     credentials: Option<Credentials>,
@@ -38,7 +41,7 @@ struct Watcher {
     tracked: Option<Tracked>,
     skins_for: Option<String>,
     skins_read_at: u64,
-    last_skins: Option<BTreeMap<String, Vec<u32>>>,
+    last_skins: Option<Owned>,
     history_scanned_at: u64,
 }
 
@@ -214,13 +217,21 @@ impl Watcher {
         let Some(skins) = parse::owned_skins(&data).filter(|s| !s.is_empty()) else {
             return;
         };
+        // The champions owned ride with the skins; a read that fails or comes back empty (an inventory still
+        // loading) sends none, and the API keeps the last list.
+        let champions = match lcu::get(client, credentials, "/lol-inventory/v2/inventory/CHAMPION").await {
+            Reply::Ok(data) => parse::owned_champions(&data).filter(|c| !c.is_empty()),
+            _ => None,
+        };
         // Only a successful read waits ten minutes: a client still loading is asked again next tick.
         self.skins_read_at = now_ms();
-        let changed = self.skins_for.as_deref() != Some(puuid) || self.last_skins.as_ref() != Some(&skins);
+        let state = (skins, champions);
+        let changed = self.skins_for.as_deref() != Some(puuid) || self.last_skins.as_ref() != Some(&state);
         self.skins_for = Some(puuid.to_string());
         if changed {
-            self.last_skins = Some(skins.clone());
-            queue(shared, OutboxPayload::Skins { puuid: puuid.to_string(), riot_id: summoner.riot_id.clone(), skins }, 0);
+            self.last_skins = Some(state.clone());
+            let (skins, champions) = state;
+            queue(shared, OutboxPayload::Skins { puuid: puuid.to_string(), riot_id: summoner.riot_id.clone(), skins, champions }, 0);
         }
     }
 }

@@ -12,7 +12,7 @@ withDefaults(defineProps<{
 
 const PERKS = [
   { icon: 'lucide:shirt', text: 'Tes drops et ta roue portent les skins que tu possèdes' },
-  { icon: 'lucide:radio', text: 'En pleine game, tu vois ce qu’elle vaut : capture, drops, objectif' },
+  { icon: 'lucide:radio', text: 'En pleine game, tu vois ce qu’elle vaut : capture, drops, build à suivre' },
   { icon: 'lucide:zap', text: 'Ta run avance dès la fin de la partie, sans attendre' },
   { icon: 'lucide:trending-up', text: 'Tes LP exacts, lus dans le client' },
 ] as const

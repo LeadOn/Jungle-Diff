@@ -18,7 +18,8 @@ import { useNuzlolStore } from '~/stores/nuzlol'
  *
  * A left click on it, once the mouse has opened it, lets the player move it (dragged anywhere) and resize it (by its corner) until the cursor
  * leaves it; the placement from `/desktop` does the same for all three at once, with a preview of those that only
- * show when needed.
+ * show when needed. Opened, it has a close button (app 1.3.0): a click on it hides the overlay until the next game.
+ * The click still goes through the window: the app tells it apart from the area this page reports for the button.
  */
 const props = defineProps<{ kind: DesktopOverlayKind }>()
 
@@ -51,6 +52,10 @@ const open = computed(() => arranging.value || moving.value || hovered.value)
 const editable = computed(() => arranging.value || moving.value)
 const idleOpacity = computed(() => state.value?.idleOpacity ?? DEFAULT_IDLE_OPACITY)
 const enabled = computed(() => state.value?.enabled.includes(props.kind) ?? false)
+/** Closed by the player for this game (app 1.3.0). */
+const dismissed = computed(() => state.value?.dismissed?.includes(props.kind) ?? false)
+/** The close button: on the card the mouse opened, from an app that knows it (1.3.0), never while moving it. */
+const closable = computed(() => Array.isArray(state.value?.dismissed) && hovered.value && !editable.value)
 const live = computed(() => state.value?.payload?.live ?? null)
 const version = computed(() => live.value?.version || store.meta?.version || '')
 
@@ -62,7 +67,7 @@ const hasContent = computed(() => {
   if (props.kind === 'drop') return status.drops.length > 0
   return (status.itemWarning?.items.length ?? 0) > 0
 })
-const shown = computed(() => enabled.value && (arranging.value || hasContent.value))
+const shown = computed(() => enabled.value && (arranging.value || (hasContent.value && !dismissed.value)))
 
 // The card, compact or open, sits in a corner of the window and opens from it. The build keeps to the side
 // nearest the edge of the screen (on the right, against the right edge); the two alerts sit on the left and open
@@ -80,22 +85,35 @@ const placeAnchor = () => {
 }
 
 // What the card covers, compact or open, is all the mouse can open it from or keep it open over: reported to the
-// app, `null` when it shows nothing. While it is moved or placed the whole window takes the mouse.
+// app, `null` when it shows nothing. While it is moved or placed the whole window takes the mouse. Open, the close
+// button sits astride the card's corner: the area covers it too, and the button is reported on its own.
 const card = ref<HTMLElement | null>(null)
+const closer = ref<HTMLElement | null>(null)
+const area = (box: DOMRect): DesktopOverlayHit => ({ x: Math.floor(box.left), y: Math.floor(box.top), width: Math.ceil(box.width), height: Math.ceil(box.height) })
 let reported = ''
 const reportHit = () => {
   if (!inApp.value || (shown.value && editable.value)) return
   let hit: DesktopOverlayHit | null = null
+  let close: DesktopOverlayHit | null = null
   if (shown.value) {
     const box = card.value?.getBoundingClientRect()
     if (!box?.width || !box.height) return
-    hit = { x: Math.floor(box.left), y: Math.floor(box.top), width: Math.ceil(box.width), height: Math.ceil(box.height) }
+    hit = area(box)
+    const button = closable.value ? closer.value?.getBoundingClientRect() : undefined
+    if (button?.width && button.height) {
+      close = area(button)
+      const right = Math.max(hit.x + hit.width, close.x + close.width)
+      const bottom = Math.max(hit.y + hit.height, close.y + close.height)
+      const x = Math.min(hit.x, close.x)
+      const y = Math.min(hit.y, close.y)
+      hit = { x, y, width: right - x, height: bottom - y }
+    }
   }
   const opened = shown.value && open.value
-  const key = JSON.stringify([hit, opened])
+  const key = JSON.stringify([hit, opened, close])
   if (key === reported) return
   reported = key
-  overlay.reportHit(hit, opened).catch((error: unknown) => {
+  overlay.reportHit(hit, opened, close).catch((error: unknown) => {
     reported = ''
     console.error('[overlay] hover area not reported', error)
   })
@@ -130,7 +148,7 @@ watch(card, (element, previous) => {
 })
 // A move ends with a state change: the window may sit elsewhere on the screen by then.
 watch(state, placeAnchor)
-watch([shown, open, editable, anchor], reportHit, { flush: 'post' })
+watch([shown, open, editable, anchor, closable], reportHit, { flush: 'post' })
 
 // Moving: the whole card moves the window (but its buttons), its corner resizes it.
 const onDragStart = (event: PointerEvent) => {
@@ -205,6 +223,16 @@ const finish = async () => {
             :compact="!open"
           />
           <NuzlolOverlayItem v-else :warning="live?.itemWarning ?? null" :version="version" :compact="!open" />
+          <!-- Never clicked in the page (the window lets the click through): the app reads it from the reported area. -->
+          <span
+            v-if="closable"
+            ref="closer"
+            class="absolute -top-1.5 -right-1.5 grid size-[22px] place-items-center rounded-full border border-nz-gold/70 bg-nz-deep text-nz-text shadow-[0_2px_8px_-2px] shadow-nz-deep"
+            title="Fermer jusqu’à la prochaine game"
+            aria-hidden="true"
+          >
+            <Icon name="lucide:x" class="size-3.5" />
+          </span>
         </div>
 
         <template v-if="editable">

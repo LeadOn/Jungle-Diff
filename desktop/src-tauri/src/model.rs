@@ -20,6 +20,8 @@ pub struct Summoner {
 pub struct LiveEnemy {
     pub champion_id: String,
     pub kills_by_me: u32,
+    /// Its deaths I assisted (from 1.3.0): they roll for a drop in a game played support.
+    pub assists_by_me: u32,
     pub skin_num: u32,
 }
 
@@ -34,6 +36,8 @@ pub struct LiveGame {
     pub enemies: Vec<LiveEnemy>,
     /// The items I hold right now (trinket included), checked against the run's build.
     pub items: Vec<i64>,
+    /// The position I hold (`UTILITY` for support), when the live client tells it (from 1.3.0).
+    pub position: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -75,6 +79,9 @@ pub struct OverlayState {
     pub moving: Option<String>,
     /// How much of an overlay shows while the mouse is elsewhere (0.1 to 1), set on `/desktop`.
     pub idle_opacity: f64,
+    /// The overlays the player closed for the game in progress (the close button of an opened card, from 1.3.0):
+    /// they show again at the next game.
+    pub dismissed: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -124,7 +131,15 @@ pub struct CustomGamePayload {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum OutboxPayload {
     #[serde(rename_all = "camelCase")]
-    Skins { puuid: String, riot_id: Option<String>, skins: BTreeMap<String, Vec<u32>> },
+    Skins {
+        puuid: String,
+        riot_id: Option<String>,
+        skins: BTreeMap<String, Vec<u32>>,
+        /// Owned champions by key (app 1.4.0); left out when the client did not give them, so the API keeps
+        /// the last list.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        champions: Option<Vec<String>>,
+    },
     #[serde(rename_all = "camelCase")]
     GameEnded { match_id: String, queue_id: Option<i64>, puuid: String },
     #[serde(rename_all = "camelCase")]

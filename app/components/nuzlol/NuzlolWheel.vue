@@ -8,11 +8,14 @@ import type { LoLNuzlolSkinDto, LoLNuzlolWheel, LoLNuzlolWheelCandidate } from '
 import NuzlolCaseStrip from './NuzlolCaseStrip.vue'
 import type { NuzlolStripTile } from './NuzlolCaseStrip.vue'
 import NuzlolKit from './NuzlolKit.vue'
+import NuzlolOwnedNote from './NuzlolOwnedNote.vue'
+import NuzlolOwnedTag from './NuzlolOwnedTag.vue'
 
 /**
  * A capture wheel. The API draws the winner; the strip only rolls to it, case-opening style, then the
  * champion is revealed with its voice line, its skin and its imposed build. The strip shows the
  * candidates and the skins the player owns of them. Under reduced motion the strip lands at once.
+ * The champion drawn, and each possible one, say whether the account owns it in League (`leagueOwned`).
  */
 const props = withDefaults(defineProps<{
   wheel: LoLNuzlolWheel
@@ -22,9 +25,15 @@ const props = withDefaults(defineProps<{
   busy?: boolean
   /** Skins the player owns, by champion key (base skins left out). */
   skins?: Record<string, LoLNuzlolSkinDto[]>
+  /** Keys of the champions the account owns in League: null while unknown, undefined from an API that does not tell. */
+  leagueOwned?: string[] | null
+  /** The run owner's nickname, named in the tooltips of a run read by someone else. */
+  owner?: string | null
 }>(), {
   busy: false,
   skins: () => ({}),
+  leagueOwned: undefined,
+  owner: null,
 })
 
 const emit = defineEmits<{
@@ -50,6 +59,13 @@ const winnerTile = computed<NuzlolStripTile | null>(() => {
   const r = result.value
   return { key: w.key, id: w.id, name: w.name, skinNum: r && !r.skinPending ? r.skinNum : 0, skinName: r?.skinName }
 })
+
+const league = computed(() => (props.leagueOwned ? new Set(props.leagueOwned) : null))
+const ownsInLeague = (key: string): boolean | null | undefined => {
+  if (props.leagueOwned === undefined) return undefined
+  return league.value ? league.value.has(key) : null
+}
+const ownedCount = computed(() => (league.value ? eligible.value.filter(c => league.value!.has(c.key)).length : null))
 
 const iconOf = (c: LoLNuzlolWheelCandidate) => (version.value ? getChampionIconUrl(c.id, version.value) : '')
 
@@ -89,8 +105,12 @@ const confirm = () => emit('confirm', nickname.value.trim())
         <p class="nz-kicker m-0 text-nz-gold">Capture</p>
         <h3 class="nz-cond m-0 text-[28px]">Roue de capture · game {{ wheel.gameNo }}</h3>
       </div>
-      <span class="nz-label text-nz-muted">{{ eligible.length }} champion{{ eligible.length > 1 ? 's' : '' }} possible{{ eligible.length > 1 ? 's' : '' }}</span>
+      <span class="nz-label text-nz-muted">
+        {{ eligible.length }} champion{{ eligible.length > 1 ? 's' : '' }} possible{{ eligible.length > 1 ? 's' : '' }}<template v-if="ownedCount != null"> · <span class="text-nz-green">{{ ownedCount }} possédé{{ ownedCount > 1 ? 's' : '' }}</span></template>
+      </span>
     </header>
+
+    <NuzlolOwnedNote v-if="wheel.status === 'ready'" :owned-champions="leagueOwned" :can-edit="canEdit" />
 
     <NuzlolCaseStrip :candidates="stripTiles" :winner="winnerTile" :spin-key="spinKey" :duration="11000" @landed="landed" />
 
@@ -123,6 +143,7 @@ const confirm = () => emit('confirm', nickname.value.trim())
         <div class="flex flex-wrap items-center gap-2">
           <span class="nz-kicker text-nz-gold">Capturé</span>
           <span v-if="result.shiny" class="nz-shiny-tag"><Icon name="lucide:sparkles" class="size-3" /> Shiny</span>
+          <NuzlolOwnedTag :owned="ownsInLeague(winner.key)" :owner="owner" class="bg-nz-deep/80" />
         </div>
         <button type="button" class="w-fit cursor-pointer border-0 bg-transparent p-0 text-left" title="Réécouter" @click="voice.play(winner.key)">
           <span class="nz-cond block text-[clamp(44px,5vw,64px)] leading-[0.95] text-nz-text">{{ winner.name }}</span>
@@ -146,9 +167,24 @@ const confirm = () => emit('confirm', nickname.value.trim())
 
     <details v-if="wheel.status === 'ready'" class="group">
       <summary class="nz-link nz-label cursor-pointer text-[12.5px]">Voir les {{ eligible.length }} champions possibles</summary>
+      <p v-if="ownedCount != null" class="m-0 mt-2 text-[12.5px] text-nz-muted">Grisés : ceux que {{ owner ? owner : 'tu' }} ne possède{{ owner ? '' : 's' }} pas dans LoL.</p>
       <ul class="m-0 mt-3 flex max-h-[260px] list-none flex-wrap gap-1 overflow-auto p-1">
-        <li v-for="c in eligible" :key="c.key">
-          <img v-if="iconOf(c)" :src="iconOf(c)" :alt="c.name" :title="c.name" class="size-[38px] rounded-1 border border-nz-line-2" loading="lazy">
+        <li v-for="c in eligible" :key="c.key" class="relative">
+          <img
+            v-if="iconOf(c)"
+            :src="iconOf(c)"
+            :alt="ownsInLeague(c.key) === false ? `${c.name} (non possédé)` : c.name"
+            :title="ownsInLeague(c.key) === false ? `${c.name} · non possédé` : ownsInLeague(c.key) ? `${c.name} · possédé` : c.name"
+            class="size-[38px] rounded-1 border"
+            :class="ownsInLeague(c.key) === false ? 'border-nz-amber/70 opacity-45 grayscale' : ownsInLeague(c.key) ? 'border-nz-green/70' : 'border-nz-line-2'"
+            loading="lazy"
+          >
+          <Icon
+            v-if="ownsInLeague(c.key) === false"
+            name="lucide:ban"
+            class="absolute right-0.5 bottom-0.5 size-3.5 rounded-full bg-nz-deep text-nz-amber"
+            aria-hidden="true"
+          />
         </li>
       </ul>
     </details>

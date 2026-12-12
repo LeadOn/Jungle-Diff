@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { nuzlolPc, nuzlolRestLeft, nuzlolRiskRed, nuzlolSadCount, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
+import { nuzlolOwnsInLeague, nuzlolPc, nuzlolRestLeft, nuzlolRiskRed, nuzlolSadCount, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
+import NuzlolOwnedNote from './NuzlolOwnedNote.vue'
+import NuzlolOwnedTag from './NuzlolOwnedTag.vue'
 import NuzlolPortrait from './NuzlolPortrait.vue'
 
 /**
  * The team and the PC. A card opens the champion's sheet; a swap trades a team member for a PC one
- * and spends a team change, which the API counts.
+ * and spends a team change, which the API counts. Each living champion says whether the run's account
+ * owns it in League (`NuzlolOwnedTag`), as far as its desktop app told the API.
  */
 const props = defineProps<{
   dto: LoLNuzlolRunDto
@@ -52,6 +55,10 @@ const confirmSwap = () => {
   swapping.value = false
 }
 
+const ownsInLeague = (c: LoLNuzlolChampion) => nuzlolOwnsInLeague(props.dto, c.key)
+/** Named in the tooltip when someone else reads the run. */
+const ownerName = computed(() => (props.dto.canEdit ? null : props.dto.player.nickname))
+
 const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r.kind !== 'sad' && nuzlolRiskRed(r)) ?? false
 </script>
 
@@ -78,6 +85,7 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
           </button>
         </div>
       </header>
+      <NuzlolOwnedNote :owned-champions="dto.ownedChampions" :can-edit="dto.canEdit" />
       <p v-if="swapping" class="nz-panel-gold m-0 flex items-center gap-3 px-4 py-2.5 text-[13.5px] text-nz-text-2">
         <span class="nz-ping" aria-hidden="true" />
         Choisis qui sort de l’équipe, puis qui entre depuis le PC.
@@ -104,10 +112,13 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
               fluid
             />
           </button>
-          <span v-if="nuzlolRestLeft(c)" class="nz-chip w-fit border-nz-amber/50 text-nz-amber"><Icon name="lucide:lock" class="size-3" aria-hidden="true" />Bloqué · {{ nuzlolRestLeft(c) }} game{{ nuzlolRestLeft(c) > 1 ? 's' : '' }}</span>
-          <span v-else-if="c.sad" class="nz-chip w-fit border-nz-red bg-nz-red/15 text-nz-red-ink">Triste{{ nuzlolSadCount(run, c) ? ` ${nuzlolSadCount(run, c)}` : '' }}</span>
-          <span v-else-if="riskOf(c.uid)" class="nz-chip w-fit border-nz-red/55 text-nz-red-ink">Risque de départ</span>
-          <span v-else-if="c.preEvolution" class="nz-chip w-fit border-nz-gold/50 text-nz-gold-2">Évolué · 2e vie</span>
+          <div class="flex flex-wrap gap-1.5">
+            <NuzlolOwnedTag :owned="ownsInLeague(c)" :owner="ownerName" />
+            <span v-if="nuzlolRestLeft(c)" class="nz-chip w-fit border-nz-amber/50 text-nz-amber"><Icon name="lucide:lock" class="size-3" aria-hidden="true" />Bloqué · {{ nuzlolRestLeft(c) }} game{{ nuzlolRestLeft(c) > 1 ? 's' : '' }}</span>
+            <span v-else-if="c.sad" class="nz-chip w-fit border-nz-red bg-nz-red/15 text-nz-red-ink">Triste{{ nuzlolSadCount(run, c) ? ` ${nuzlolSadCount(run, c)}` : '' }}</span>
+            <span v-else-if="riskOf(c.uid)" class="nz-chip w-fit border-nz-red/55 text-nz-red-ink">Risque de départ</span>
+            <span v-else-if="c.preEvolution" class="nz-chip w-fit border-nz-gold/50 text-nz-gold-2">Évolué · 2e vie</span>
+          </div>
         </li>
         <li
           v-for="n in freeSlots"
@@ -126,7 +137,7 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
         Les champions capturés quand l’équipe est pleine arrivent ici.
       </p>
       <ul v-else class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-2.5 p-0">
-        <li v-for="c in pcAlive" :key="c.uid">
+        <li v-for="c in pcAlive" :key="c.uid" class="flex flex-col gap-1.5">
           <button
             type="button"
             class="block w-full cursor-pointer border-0 bg-transparent p-0 text-left"
@@ -145,6 +156,7 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
               fluid
             />
           </button>
+          <NuzlolOwnedTag :owned="ownsInLeague(c)" :owner="ownerName" />
         </li>
       </ul>
     </section>

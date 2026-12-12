@@ -16,7 +16,8 @@ export interface DdragonItemFile {
 export interface DdragonRuneTree {
   id: number
   name: string
-  slots: { runes: { id: number, name: string, shortDesc?: string }[] }[]
+  icon?: string
+  slots: { runes: { id: number, name: string, icon?: string, shortDesc?: string }[] }[]
 }
 
 export interface DdragonSpellFile {

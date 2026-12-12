@@ -125,6 +125,10 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
     `server/utils/ddragon-catalog.ts`), cached a day, one week stale. Only one of the 20 latest
     patches is accepted, else `404`: the route is anonymous, so nothing else may reach the CDN. Rift
     items only — a six-digit id is another mode's copy of a Rift item and is left out.
+  - `server/api/ddragon/loadout.get.ts`: French names and icons of every rune, tree and summoner spell
+    (`DdragonLoadout`), from the latest patch only — rune and spell ids are stable — so it takes no
+    parameter; cached a day, one week stale. Read through `useDdragonLoadout()` (one shared
+    `useAsyncData` key, awaited during SSR).
   - `server/api/desktop/update.get.ts`: the desktop app's update manifest (see Desktop app).
 - The only direct hits on the GameOn API are anonymous `<img src>` URLs built from
   `config.public.gameOnApiUrl`.
@@ -248,9 +252,14 @@ game-like look, which the players asked for.
   capture, a few loops — still stopped by `prefers-reduced-motion`.
 - Cards use loading-screen art (`NuzlolPortrait` over `nz-art-fade`), not splash art.
 - **The mountain (`NuzlolScene`)**: `nuzlolScene()` (`app/utils/lol-nuzlol-scene.ts`) builds the
-  trail as SVG on a 600 px frame — one medallion per game, the weather of recent results, tier
-  milestones, and ten steps ahead from `dto.upcoming` (capture, double XP or an objective; question
-  marks without it). The component scales it, pans it by drag and wheel, emits `game` on a step. It
+  trail as SVG on a 600 px frame — one medallion per game, the weather of recent results, the ranks
+  ahead (a stone per division, an emblem per tier), the ranks passed (`pastStone`: the starting rank before
+  « DÉPART », then a stone between the two games where the division changed — a larger emblem on a new tier, red
+  on a demotion; it replaces the old rank-up crest), and ten steps ahead from `dto.upcoming` (a capture game, a plain step for `null` — a game
+  without an event —, question marks without `upcoming`; past games may still carry double XP or an
+  objective). The « PROCHAIN ROUND » callout stands over the game the round should fall on at the recent
+  pace (`nuzlolWinsToRound`: LP left ÷ the average gain of the last ten wins, then the next game), never
+  simply the next one. The component scales it, pans it by drag and wheel, emits `game` on a step. It
   is a full-bleed, frameless game screen. **Nothing in it is drawn by hand**: the landscape is the
   League client's lobby paintings (`ART`, cross-faded by the stretch in view), tiers are the official
   emblems (`tierEmblemUrl`), jungle camps and Baron are the game's HUD portraits
@@ -282,13 +291,33 @@ game-like look, which the players asked for.
   with W/L and LP chips) beside a rail: `LpProgressionCard` (sparkline from `GET
   /lol/summoner/{id}/rank`, per-game bars `LpChangesChart` from `.../rank/changes`, one Solo/Flex
   switch), then `ChampionsAside`, `RolesAside`, `DuosAside`. Server-rendered; the crew list loads after
-  mount.
+  mount. Two tabs under the rank cards (`LolGameTabs` with a `label`, `?tab=nuzlol`): « Parties » (all
+  of the above, kept by `v-show` so the history keeps its pages) and « NuzLoL » (`NuzlolPlayerRuns`, the
+  NuzLoL skin as a stage of its own: runs in progress, set aside, the three latest ended). The runs are
+  read after mount from `GET /lol/nuzlol/player/{id}/runs` (anonymous), at once so the tab can say
+  « N en cours ». A run belongs to the LoL account it plays on (`run.playerId`), a smurf's included:
+  never redirect to the main account.
+- **NuzLoL games in the history** — the API links a game to the runs that recorded it (`GET
+  /lol/nuzlol/games?matchIds=…&playerId=`, API 8.4.0, anonymous, 50 ids per call): never work it out in the
+  front from the runs' documents. `useNuzlolGameLinks` asks for the history's games as they appear (only
+  the new ones, the profile's account only) and `nuzlolGameLink` (`app/utils/lol-nuzlol-games.ts`) puts each
+  in words; `LolGameCard` draws the « NuzLoL #N » badge, quieter for a refused game. The match page's
+  `NuzlolGameBand` asks for its one game without `playerId`: the route player's link, says what the game did
+  to the run (`nuzlolGameNotes`, shared with the journal), and the other links as the runs that played it too
+  (ally when the `teamId` matches); « Voir la run » opens `/nuzlol/run/{id}?game=N`, the journal on that game.
+  An older API answers `404`: no badge, no band.
 - **`/game/[id]/[playerId]`** — match: night hero (`LolGameHeader`), `LolGameObjectives`, key moments,
   then tabs in a sticky pill bar — Vue d'ensemble (scoreboards, Mentions spéciales), Film de la partie
   (timeline scrubber driving minimap, gold race, kill feed, charts), Performance, rAImmus, Données
   brutes. « Synchroniser » re-reads match and timeline; only the admin space calls `refreshGame`
   (`POST /lol/match/{id}/update`). Participants are named by Riot ID (`playerRiotName`); the GameOn
   nickname (`playerDisplayName`) only on a scoreboard row's crew chip.
+- **Spells and runes** — the participant's `summoner1Id` / `summoner2Id`, `perkKeystone`,
+  `perkPrimaryStyle` / `perkSubStyle`, `perkIds` and `statPerkIds`, resolved by `participantLoadout`
+  (`app/utils/lol-loadout.ts`) and drawn by `LolGameLoadout` (spells left, keystone over the secondary
+  tree right) on `LolGameCard` (from 600 px, `.has-loadout` adds the grid column) and each scoreboard row
+  (from `sm:`); the unfolded row lists the whole page. Spells read 0 before 2026-12-09 and runes `null`
+  before 2026-12-07 or on a custom game: `participantLoadout` returns `null` and nothing is drawn.
 - **LP per game** — `LolRankChangeBadge` (« +18 LP », tooltip « Emerald II 27 LP → Emerald II 45 LP »,
   a tier-tinted chevron on promotion) on every scoreboard row; `LolGameCard` draws the same from
   `app/utils/lol-rank-change.ts` (on `lol-tier.ts`).
@@ -305,7 +334,18 @@ game-like look, which the players asked for.
   possible »); `/admin/players` (filter in `?filter=`, `AdminAccountModal`, `AdminLinkSmurfModal`);
   `/admin/games` (resync, custom game import from the client's JSON via `lol-custom-game.ts`, LP
   recompute); `/admin/coach` (read, launch or `?force=true` regenerate, « Demandes de cette
-  session »). Every action prints the API route it calls under it.
+  session »); `/admin/nuzlol` (every run, any status, `GET lol/nuzlol/admin/runs`, API 8.6.0) and
+  `/admin/nuzlol/[id]`, the editor for the cases the rules did not foresee: it works on a copy of the run's
+  whole document (`cloneRunState`, `app/utils/lol-nuzlol-admin.ts`), forms for the state, rank, shop
+  inventory and each champion (`AdminNuzlolChampionEditor`: place, status, level, affinity, kit, rune page,
+  spells, level additions, each setting explained from the run's own rules), the raw JSON for the rest, and sends
+  it back at once (`PUT`, with the `revision` it read and a reason for the run's journal). Items, keystones and spells
+  are picked from Data Dragon (`AdminPickerField`, over NuzLoL's picker options and catalogue), never typed as ids;
+  an id the patch does not know shows as « inconnu ». From rules version 2 the rune page is built row by row
+  (`AdminRunePageField`, see Rune pages under NuzLoL) and written only once whole, the kit's keystone with it; the
+  API refuses a changed page League would refuse. The API refuses a document changed meanwhile (409, « Relire la
+  run »; `revision` is its fingerprint, not `updatedOn`, which a sync rewrites every few minutes), checks only what keeps the engine able to read it, and drops the undo
+  point; the rules of the game are not judged again. Every action prints the API route it calls under it.
 - **`/desktop`** — in the app: client status, outbox, relays, `DesktopOverlayPanel`,
   `DesktopClientPanels`; in a browser: the download page.
 - **`/nuzlol`**, **`/nuzlol/run/[id]`**, **`/overlay/[kind]`** — see NuzLoL and Desktop app.
@@ -321,7 +361,8 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
 « Bêta » chip.
 
 **Pages**
-- `/nuzlol`: the crew leaderboard (server-rendered, anonymous upstream), then after mount the
+- `/nuzlol`: the crew leaderboard (server-rendered, anonymous upstream; each player's best run by
+  `summary.score`, the API's: games survived × queue × average elo, drawn on `NuzlolRunCard`), then after mount the
   viewer's runs in progress, runs set aside (« Reprendre »), the start form (Solo/Duo, Flex, or
   Normale with a virtual MMR rank) and the memorial (three latest ended runs, the rest on demand).
 - `/nuzlol/run/[id]`: read after mount (`canEdit` depends on the session), re-read every 60 s (the API
@@ -347,17 +388,34 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
   badged « Ancienne version » (`dto.outdated`) and keeps its rule values. Version 2 adds the team wipe,
   Challenger as a win (`run.won`, `run.simulatedLp` for a run started there), the whole rune page and
   the summoner spells (`kit.spells`, `kit.page`, extra spells at levels 3, 5, 8). A version-1 run
-  imposes the keystone only and no spell — `NuzlolKit` and `NuzlolInGame` show it that way.
-- **What a game is worth**: `run.nextEvent` (capture, double XP, or an objective paid in shop gold),
-  each game keeping its `event`; every placement game is a capture game (`nuzlolNextIsCapture`);
-  `dto.upcoming` announces the next ten. A win is one level, +1 in double XP, +1 for the MVP (3 at
-  most).
-- **Rest and sadness**: at `rules.obedienceLimit` affinity a champion rests (`restLeft`, drawn
-  locked); at 0 affinity it gets sad and leaves for sure (`nuzlolRiskRed`, `nuzlolSadCount`). A PC
-  champion never leaves: its affinity drops to 0 (`pcLeaveAfter`, `pcIdle` are ignored).
+  imposes the keystone only and no spell — `NuzlolKit` and `NuzlolInGame` show it that way. Version 3
+  (2026-12-12) only lives in rule values (`killDropStep`, `supportAssistDrops`, `leaveChances`, affinity 3,
+  sad at 6): they are null on an older run, which keeps playing as before — the form offers them anyway,
+  and sends `leaveChances: []` (none), never `null`, once edited.
+- **What a game is worth**: `run.nextEvent` is the capture game or `null` — since 2026-12-12 no game
+  draws a double XP or a gold objective (the events to come are the user's to design); each game keeps
+  its `event`, so older ones still show theirs. Every placement game is a capture game
+  (`nuzlolNextIsCapture`); `dto.upcoming` announces the next ten (`null` for a game without an event).
+  A win is one level, +1 for the MVP.
+- **Rest and sadness**: at `rules.obedienceLimit` affinity (3 from version 3) a champion rests
+  (`restLeft`, drawn locked); at 0 affinity it gets sad after `neglectAfter` games (6), may leave at each
+  game after (`leaveChances`, 10 / 20 / 50 %) and leaves for sure at `leaveAfter` (10)
+  (`nuzlolRiskRed`, `nuzlolSadCount`; the risk's `short` and `reason` are the API's). A PC champion never
+  leaves: its affinity drops to 0 (`pcLeaveAfter`, `pcIdle` are ignored).
+- **Drops**: `killDropChance` on the first takedown of a champion, `killDropStep` more on each next one
+  in the game; in a game played support (`UTILITY`) assists roll too, after the kills. The live status
+  reads the assists and the position from app 1.3.0 (`assistsByMe`, `position`); an older app only
+  shows kill drops during the game, the end of the game reads Riot's data.
 - **Builds**: always fixed before the first game (memorised OP.GG build or the archetype); level 5
   changes the six items once; level 10 evolves (a second life, `preEvolution`). The build check is
   lenient and the API's: never re-implement it. The front never shows the kit's role.
+- **Rune pages**: from rules version 2 the level 2 change (`keystone`) sends the whole new `page` (API 8.7.0),
+  picked by `NuzlolRunePagePicker` the way the client builds one — primary tree, keystone and one rune per row,
+  another tree for two runes from two rows (a third pick drops the oldest), one shard per row — from the meta's
+  `rows` and `shardRows` (logic in `app/utils/lol-nuzlol-runes.ts`, shared with the admin). It only offers what
+  fits; the API's `NuzlolRunePages` judges. A version-1 run still changes the keystone alone. A page whose keystone
+  is not the kit's (a keystone changed alone before 8.7.0) is `stale` in `nuzlolRunePage`: only the keystone shows,
+  never another tree's runes under it.
 - **Live**: `POST me/live` says whether the game counts, its event, drops so far, an item outside the
   build (`itemWarning`, a warning only: the final items are judged), and the build to follow. A kill
   drop wears the killed champion's skin when owned (only the desktop app knows skins).
@@ -369,6 +427,14 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
   evolved champion can be renamed.
 - **Mates**: `dto.mates` (by `matchId`, optional) lists other crew runs in the same game; the
   journal shows them.
+- **Champions owned in League**: only the desktop app knows them (app 1.4.0, read with the skins and sent in
+  the same `POST me/skins` as `champions`). `dto.ownedChampions` is the run account's list, `null` while
+  unknown, absent from an older API; `nuzlolOwnsInLeague` reads it. `NuzlolOwnedTag` says « Possédé » (green) or
+  « Non possédé » (amber) on the team, the PC and the wheel (the champion drawn; the possible ones greyed when
+  not owned), nothing while unknown, where `NuzlolOwnedNote` tells the owner once to open the app. An undo's
+  answer is built without the owner's context (`ownedChampions: null`, no skins): the run page keeps what it
+  knew. The rule `unownedHalfDecay` (new runs from 2026-12-12) halves the affinity lost by a champion not
+  owned (`halfDecay` on the champion); the API decides it.
 - **Sound**: the champion's pick line from CommunityDragon on a starter, a capture and the sheet;
   one synthesized unlock chime (`useNuzlolVoice().chime`, Web Audio) when a champion joins. The
   toggle is stored in `localStorage` (`jd-nuzlol-voice`).
@@ -397,7 +463,7 @@ signed by Riot's root, closed CORS). It never writes to the client and never cal
   keys from 1000 up (another mode) are dropped; `rawChampionName` is read in both its old and new
   forms (`parse::champion_id`).
 - **The page relays**: `useDesktopClient` (started by `plugins/desktop.client.ts`, main window only)
-  drains the outbox while signed in — skins → `POST lol/nuzlol/me/skins`; a finished game →
+  drains the outbox while signed in — skins, with the champions owned from app 1.4.0 → `POST lol/nuzlol/me/skins`; a finished game →
   `POST lol/match/{id}/import` 90 s after its end (retried: match-v5 lags), then a run sync; a ranked
   reading → `POST lol/match/{id}/client-rank`; a custom game → `POST lol/match/custom/client`. An item
   is acknowledged once relayed or refused with a final 4xx; an unknown kind throws so it waits for a
@@ -406,7 +472,7 @@ signed by Riot's root, closed CORS). It never writes to the client and never cal
   `handed-off.json`.
 - **The API checks what the client says**: skins only for the player's accounts, a rank reading only
   when it agrees with match-v5, a custom game only if a crew account played it.
-- **In-game overlays (app 1.2.0)**: three transparent windows (`overlay-build`, `-drop`, `-item`)
+- **In-game overlays (app 1.2.0; close button 1.3.0)**: three transparent windows (`overlay-build`, `-drop`, `-item`)
   loading `/overlay/{kind}` (no layout, `html.jd-overlay`, `NuzlolOverlay` with
   `NuzlolOverlayBuild` / `Drop` / `Item`). `useNuzlolLive` (main window only) polls `POST me/live` —
   at once on a kill or an item bought (4 s apart at most), every 15 s, every 60 s when the game does
@@ -417,13 +483,17 @@ signed by Riot's root, closed CORS). It never writes to the client and never cal
     `GetCursorPos` / `GetAsyncKeyState` on Windows, Core Graphics on macOS) against the areas each
     page reports (`desktop_overlay_hit`). Resting on a card (`HOVER_TICKS`) opens it; **a left click
     on an opened card** makes that window movable until the cursor leaves it or a right click, then
-    the focus goes back to the game. A click through a compact card is the game's alone.
+    the focus goes back to the game. A click through a compact card is the game's alone. An opened card
+    draws a close button astride its corner (only when `state.dismissed` exists, app 1.3.0): the page
+    reports its area with the open one (`close`), and a click on it hides that overlay until the next
+    `gameId` (`dismissed`), never moving it; a placement shows them all again.
   - Windows open at the first game that shows something (or the first placement) and stay open:
     showing a window could take the focus from League. An overlay window only navigates within
     `/overlay/` (its capability matches the whole site). League must run « Sans bordure »; macOS needs
     `macOSPrivateApi`. Closing the main window quits the app.
   - `DesktopOverlayPanel` on `/desktop`: on/off per overlay, idle opacity, placement of all three
-    (« Disposer les overlays » / « Terminer »), reset.
+    (« Disposer les overlays » / « Terminer »), reset, « Réafficher » those closed for the game
+    (`desktop_overlay_dismiss`, main window only).
 - **Updates**: `tauri-plugin-updater`, driven from `updater.rs` only. The app asks
   `/api/desktop/update`, which serves the `latest.json` of the highest published `desktop-vX.Y.Z`
   release (not GitHub's *Latest*, which a site release can take), cached 10 min, `204` when none. A
@@ -453,6 +523,9 @@ Each of these is easy to reintroduce and hard to diagnose.
 - Register lifecycle hooks before any top-level `await`; after it they are silently dropped.
 - `createError` inside a `useAsyncData` handler never reaches Nuxt (captured into `error`, response
   stays 200): inspect `error.value` and throw at setup level for a real 404.
+- In a production SSR, Nuxt masks a plain `Error` thrown by a `useAsyncData` handler (`AppError`
+  included) into a bare 500: its status never reaches `error.value`. Return `null` for "not found" and
+  decide the 404 on the data, never on `error.value.statusCode` (`/summoner/[id]` did, and answered 200; `/game` turned an API failure into a 404).
 - A component that copies a prop into a `ref` freezes on the first value. Count-ups use
   `useAnimatedNumber(() => value)`, which starts on the real value (the server painted it).
 - Entrance animations grow from the server's state through `useEntered()` (false on the server and
@@ -593,7 +666,8 @@ Each of these is easy to reintroduce and hard to diagnose.
 - Only the desktop app reads the League client: in a browser, NuzLoL has no live status, no owned
   skins, no instant sync.
 - Desktop app: no release workflow (Windows built by hand), no champion-select advice, no tray icon;
-  1.2.0 (overlays) not yet run on macOS nor in a counting game.
+  1.2.0 (overlays), 1.3.0 (their close button, assists for drops) and 1.4.0 (champions owned) not yet run on macOS nor in a
+  counting game.
 - No sitemap, `robots.txt` allows everything, no image optimisation.
 - `app/components/home/LiveGameCard.vue` is unreferenced; ask before deleting it.
 - The GameOn API is a separate repository, also consumed by GameOn-Front: changes there need their

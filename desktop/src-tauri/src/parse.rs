@@ -47,6 +47,27 @@ pub fn owned_skins(data: &Value) -> Option<BTreeMap<String, Vec<u32>>> {
     Some(out)
 }
 
+/// Owned champions by key, from `/lol-inventory/v2/inventory/CHAMPION` (or `champions-minimal`): bought, not a
+/// free rotation's or a rental. None when the answer is not a list; an empty list while the client is still
+/// loading its inventory.
+pub fn owned_champions(data: &Value) -> Option<Vec<String>> {
+    let items = data.as_array()?;
+    let mut out: Vec<u64> = items
+        .iter()
+        .filter_map(|item| {
+            let key = item.get("itemId").or_else(|| item.get("id")).and_then(Value::as_u64)?;
+            let owned = match item.get("ownershipType").and_then(Value::as_str) {
+                Some(kind) => kind == "OWNED",
+                None => item.pointer("/ownership/owned").and_then(Value::as_bool).unwrap_or(false),
+            };
+            (owned && is_league_champion(key)).then_some(key)
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    Some(out.into_iter().map(|key| key.to_string()).collect())
+}
+
 /// One queue of `/lol-ranked/v1/current-ranked-stats`. None while unranked (placements): there is no
 /// LP to compare yet.
 pub fn ranked_reading(data: &Value, queue_type: &str) -> Option<RankReading> {
@@ -86,7 +107,8 @@ fn names(player: &Value) -> Vec<String> {
         .collect()
 }
 
-/// The game in progress as the run reads it: my champion, my items, my kills on each enemy and the skin it wears.
+/// The game in progress as the run reads it: my champion, my items and position, my kills and assists on each enemy
+/// and the skin it wears.
 pub fn live_game(data: &Value, game_id: i64, queue_id: Option<i64>) -> Option<LiveGame> {
     let players = data.get("allPlayers")?.as_array()?;
     let my_names = names(data.get("activePlayer")?);
@@ -106,12 +128,18 @@ pub fn live_game(data: &Value, game_id: i64, queue_id: Option<i64>) -> Option<Li
         .filter_map(|p| {
             let champion_id = champion_id(p)?;
             let enemy_names = names(p);
-            let kills_by_me = kills
+            let on_it: Vec<&&Value> = kills.iter().filter(|k| enemy_names.contains(&lower(k, "VictimName"))).collect();
+            let kills_by_me = on_it.iter().filter(|k| me_names.contains(&lower(k, "KillerName"))).count() as u32;
+            let assists_by_me = on_it
                 .iter()
-                .filter(|k| me_names.contains(&lower(k, "KillerName")) && enemy_names.contains(&lower(k, "VictimName")))
+                .filter(|k| {
+                    k.get("Assisters")
+                        .and_then(Value::as_array)
+                        .is_some_and(|names| names.iter().filter_map(Value::as_str).any(|name| me_names.contains(&name.to_lowercase())))
+                })
                 .count() as u32;
             let skin_num = p.get("skinID").and_then(Value::as_u64).unwrap_or(0) as u32;
-            Some(LiveEnemy { champion_id, kills_by_me, skin_num })
+            Some(LiveEnemy { champion_id, kills_by_me, assists_by_me, skin_num })
         })
         .collect();
 
@@ -126,6 +154,11 @@ pub fn live_game(data: &Value, game_id: i64, queue_id: Option<i64>) -> Option<Li
             .and_then(Value::as_array)
             .map(|items| items.iter().filter_map(|i| i.get("itemID").and_then(Value::as_i64)).filter(|id| *id > 0).collect())
             .unwrap_or_default(),
+        position: me
+            .get("position")
+            .and_then(Value::as_str)
+            .map(|position| position.trim().to_uppercase())
+            .filter(|position| !position.is_empty() && position != "NONE"),
     })
 }
 
@@ -269,6 +302,21 @@ mod tests {
     }
 
     #[test]
+    fn champions_keep_only_the_bought_ones() {
+        let data = json!([
+            { "itemId": 103, "ownershipType": "OWNED" },
+            { "itemId": 266, "ownershipType": "F2P" },
+            { "itemId": 1, "ownershipType": "RENTED" },
+            { "id": 22, "ownership": { "owned": true } },
+            { "id": 23, "ownership": { "owned": false } },
+            { "itemId": 103, "ownershipType": "OWNED" },
+            { "itemId": 1001, "ownershipType": "OWNED" }
+        ]);
+        assert_eq!(owned_champions(&data), Some(vec!["22".to_string(), "103".to_string()]));
+        assert_eq!(owned_champions(&json!({ "errorCode": "x" })), None);
+    }
+
+    #[test]
     fn ranked_reading_skips_placements() {
         let data = json!({ "queueMap": {
             "RANKED_SOLO_5x5": { "tier": "GOLD", "division": "II", "leaguePoints": 40, "wins": 10, "losses": 8 },
@@ -284,7 +332,7 @@ mod tests {
         let data = json!({
             "activePlayer": { "riotId": "Me#EUW" },
             "allPlayers": [
-                { "riotId": "Me#EUW", "team": "ORDER", "rawChampionName": "game_character_displayname_Ahri", "skinID": 0,
+                { "riotId": "Me#EUW", "team": "ORDER", "rawChampionName": "game_character_displayname_Ahri", "skinID": 0, "position": "utility",
                   "items": [{ "itemID": 3089, "slot": 0 }, { "itemID": 1056, "slot": 1 }, { "itemID": 3340, "slot": 6 }] },
                 { "riotId": "Foe#EUW", "team": "CHAOS", "rawChampionName": "game_character_displayname_Zed", "skinID": 4 },
                 { "riotId": "Other#EUW", "team": "CHAOS", "rawChampionName": "Character_Lux_Name", "skinID": 0 },
@@ -293,7 +341,8 @@ mod tests {
             "events": { "Events": [
                 { "EventName": "ChampionKill", "KillerName": "Me#EUW", "VictimName": "Foe#EUW" },
                 { "EventName": "ChampionKill", "KillerName": "Me#EUW", "VictimName": "Foe#EUW" },
-                { "EventName": "ChampionKill", "KillerName": "Mate#EUW", "VictimName": "Other#EUW" }
+                { "EventName": "ChampionKill", "KillerName": "Mate#EUW", "VictimName": "Other#EUW", "Assisters": ["Me#EUW"] },
+                { "EventName": "ChampionKill", "KillerName": "Mate#EUW", "VictimName": "Foe#EUW", "Assisters": ["Mate2#EUW"] }
             ]},
             "gameData": { "gameTime": 754.6 }
         });
@@ -304,8 +353,10 @@ mod tests {
         assert_eq!(live.enemies.len(), 2);
         assert_eq!(live.items, vec![3089, 1056, 3340]);
         let zed = live.enemies.iter().find(|e| e.champion_id == "Zed").unwrap();
-        assert_eq!((zed.kills_by_me, zed.skin_num), (2, 4));
-        assert_eq!(live.enemies.iter().find(|e| e.champion_id == "Lux").unwrap().kills_by_me, 0);
+        assert_eq!((zed.kills_by_me, zed.assists_by_me, zed.skin_num), (2, 0, 4));
+        let lux = live.enemies.iter().find(|e| e.champion_id == "Lux").unwrap();
+        assert_eq!((lux.kills_by_me, lux.assists_by_me), (0, 1));
+        assert_eq!(live.position.as_deref(), Some("UTILITY"));
     }
 
     #[test]

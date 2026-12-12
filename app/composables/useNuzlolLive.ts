@@ -83,11 +83,11 @@ export const useNuzlolLive = () => {
       if (gameId) schedule(0)
     }, { immediate: true })
 
-    // A kill (a drop) or an item bought (outside the build?) is worth asking again at once.
+    // A kill or an assist (a drop) or an item bought (outside the build?) is worth asking again at once.
     watch(() => {
       const live = desktop.live.value
       if (!live) return ''
-      return `${live.enemies.map(e => `${e.championId}:${e.killsByMe}`).join(',')}|${(live.items ?? []).join(',')}`
+      return `${live.enemies.map(e => `${e.championId}:${e.killsByMe}:${e.assistsByMe ?? 0}`).join(',')}|${(live.items ?? []).join(',')}`
     }, () => {
       if (desktop.live.value && status.value?.counts !== false) schedule(MIN_GAP_MS)
     })

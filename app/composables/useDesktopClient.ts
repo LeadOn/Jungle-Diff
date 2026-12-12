@@ -89,9 +89,9 @@ export const useDesktopClient = () => {
   const relay = async (item: DesktopOutboxItem): Promise<string> => {
     switch (item.kind) {
       case 'skins': {
-        await api.setNuzlolOwnedSkins({ puuid: item.puuid, riotId: item.riotId, skins: item.skins })
+        await api.setNuzlolOwnedSkins({ puuid: item.puuid, riotId: item.riotId, skins: item.skins, champions: item.champions ?? null })
         const count = Object.values(item.skins).reduce((sum, skins) => sum + skins.length, 0)
-        return `${count} skins enregistrés`
+        return item.champions ? `${count} skins et ${item.champions.length} champions enregistrés` : `${count} skins enregistrés`
       }
       case 'rank-report': {
         const result = await api.reportClientRank(item.matchId, item.report)

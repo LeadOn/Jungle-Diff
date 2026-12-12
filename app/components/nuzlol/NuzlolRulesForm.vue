@@ -22,12 +22,13 @@ const emit = defineEmits<{
 
 const store = useNuzlolStore()
 
+// The rules added on 2026-12-12 are optional (null on a run started before): offered with their neutral value.
 type NumberKey = {
-  [K in keyof LoLNuzlolRules]: LoLNuzlolRules[K] extends number ? K : never
-}[keyof LoLNuzlolRules]
+  [K in keyof LoLNuzlolRules]-?: LoLNuzlolRules[K] extends number ? K : never
+}[keyof LoLNuzlolRules] | 'killDropStep'
 type BooleanKey = {
-  [K in keyof LoLNuzlolRules]: LoLNuzlolRules[K] extends boolean ? K : never
-}[keyof LoLNuzlolRules]
+  [K in keyof LoLNuzlolRules]-?: LoLNuzlolRules[K] extends boolean ? K : never
+}[keyof LoLNuzlolRules] | 'supportAssistDrops' | 'unownedHalfDecay'
 
 interface NumberField { key: NumberKey, label: string, hint?: string, min: number, max: number, step?: number, suffix?: string }
 interface Group { title: string, numbers: NumberField[], switches: { key: BooleanKey, label: string }[] }
@@ -39,12 +40,14 @@ const GROUPS: Group[] = [
       { key: 'placementGames', label: 'Games de placement', hint: 'Chacune est une game de capture ; ensuite, un round aux LP.', min: 0, max: 30 },
       { key: 'roundEveryWins', label: 'Round toutes les … victoires', hint: 'Pendant le placement : le round de la dernière passe à la game suivante.', min: 1, max: 10 },
       { key: 'roundEveryLP', label: 'Round tous les … LP', min: 10, max: 1000, step: 10, suffix: 'LP' },
-      { key: 'killDropChance', label: 'Chance de drop par kill', min: 0, max: 100, step: 0.5, suffix: '%' },
+      { key: 'killDropChance', label: 'Chance de drop par kill', hint: 'Au 1er kill sur un champion dans la game.', min: 0, max: 100, step: 0.5, suffix: '%' },
+      { key: 'killDropStep', label: 'Bonus par kill de plus sur lui', hint: 'Ajouté à chaque kill suivant sur le même champion (2 %, 3 %, 4 %…). 0 désactive.', min: 0, max: 100, step: 0.5, suffix: '%' },
       { key: 'shinyOdds', label: 'Shiny : 1 chance sur', hint: '0 désactive les shiny.', min: 0, max: 100000 },
     ],
     switches: [
       { key: 'firstGameIsCapture', label: 'La 1re game est une game de capture' },
       { key: 'dropOnDefeat', label: 'Les drops comptent même en défaite' },
+      { key: 'supportAssistDrops', label: 'En support, les assists tentent aussi le drop' },
     ],
   },
   {
@@ -53,7 +56,6 @@ const GROUPS: Group[] = [
       { key: 'teamSize', label: 'Places dans l’équipe', min: 1, max: 10 },
       { key: 'teamChangeEvery', label: 'Un changement d’équipe toutes les … games', hint: 'Victoires et défaites comptent.', min: 1, max: 50 },
       { key: 'maxLevel', label: 'Niveau maximum', hint: 'Il ouvre l’évolution.', min: 1, max: 10 },
-      { key: 'doubleXpChance', label: 'Chance qu’une game soit en double XP', hint: 'Sinon, la game porte un objectif payé en or.', min: 0, max: 100, suffix: '%' },
       { key: 'maxEggs', label: 'Œufs en couveuse', min: 1, max: 6 },
       { key: 'eggCooldown', label: 'Parents d’œuf : attente en games', hint: 'Avant qu’un parent puisse donner un autre œuf.', min: 0, max: 50 },
     ],
@@ -70,11 +72,11 @@ const GROUPS: Group[] = [
       { key: 'restGames', label: 'Games de repos', hint: 'Games qui comptent sans lui avant son retour. 0 désactive.', min: 0, max: 10 },
       { key: 'affinityStart', label: 'Affinité de départ', min: 0, max: 10 },
       { key: 'affinityShiny', label: 'Affinité d’un shiny', min: 0, max: 10 },
-      { key: 'neglectAfter', label: 'Triste après … games sans jouer', hint: '0 désactive.', min: 0, max: 50 },
-      { key: 'leaveAfter', label: 'Part après … games sans jouer', hint: 'Compté dès qu’il est triste (4/10…). 0 désactive.', min: 0, max: 50 },
-      { key: 'leaveChance', label: 'Chance qu’il parte', hint: '100 % : il part à coup sûr au bout du compte.', min: 0, max: 100, suffix: '%' },
+      { key: 'neglectAfter', label: 'Triste après … games à 0 d’affinité', hint: '0 désactive.', min: 0, max: 50 },
+      { key: 'leaveAfter', label: 'Part après … games à 0 d’affinité', hint: 'Compté dès qu’il est triste (6/10…). 0 désactive.', min: 0, max: 50 },
+      { key: 'leaveChance', label: 'Chance qu’il parte au bout du compte', hint: '100 % : il part à coup sûr.', min: 0, max: 100, suffix: '%' },
     ],
-    switches: [],
+    switches: [{ key: 'unownedHalfDecay', label: 'Un champion non possédé dans LoL perd son affinité deux fois moins vite' }],
   },
   {
     title: 'Boutique',
@@ -114,6 +116,14 @@ const setNumber = (field: NumberField, raw: string) => {
   set(field.key, Math.min(field.max, Math.max(field.min, value)))
 }
 
+/** "10, 20, 50" → [10, 20, 50]; empty → [] (no chance before the end of the count, unlike `null`: rules from before). */
+const leaveChancesText = computed(() => (rules.value.leaveChances ?? []).join(', '))
+const setLeaveChances = (raw: string) => {
+  const values = raw.split(/[\s,;]+/).filter(Boolean).map(Number)
+  if (values.some(v => !Number.isFinite(v))) return
+  set('leaveChances', values.slice(0, 10).map(v => Math.min(100, Math.max(0, Math.round(v)))))
+}
+
 const setPrice = (id: string, raw: string) => {
   const value = Number(raw)
   if (!Number.isFinite(value)) return
@@ -134,7 +144,7 @@ const setPrice = (id: string, raw: string) => {
               :min="field.min"
               :max="field.max"
               :step="field.step ?? 1"
-              :value="rules[field.key]"
+              :value="rules[field.key] ?? 0"
               class="nz-input h-9 w-full"
               :class="field.suffix ? 'pr-10' : ''"
               @change="setNumber(field, ($event.target as HTMLInputElement).value)"
@@ -143,12 +153,24 @@ const setPrice = (id: string, raw: string) => {
           </span>
           <span v-if="field.hint" class="text-[12px] text-nz-muted">{{ field.hint }}</span>
         </label>
+        <label v-if="group.title === 'Affinité'" class="flex flex-col gap-1">
+          <span class="text-[12.5px] font-medium text-nz-text-2">Chances de départ avant la fin du compte</span>
+          <input
+            type="text"
+            inputmode="numeric"
+            :value="leaveChancesText"
+            placeholder="10, 20, 50"
+            class="nz-input h-9 w-full"
+            @change="setLeaveChances(($event.target as HTMLInputElement).value)"
+          >
+          <span class="text-[12px] text-nz-muted">En %, une par game triste à partir de la suivante (la dernière vaut jusqu’au bout du compte). Vide : aucune.</span>
+        </label>
       </div>
       <div v-if="group.switches.length" class="flex flex-col gap-2.5">
         <UiSwitch
           v-for="toggle in group.switches"
           :key="toggle.key"
-          :model-value="rules[toggle.key]"
+          :model-value="rules[toggle.key] ?? false"
           :label="toggle.label"
           :disabled="disabled"
           @update:model-value="set(toggle.key, $event)"

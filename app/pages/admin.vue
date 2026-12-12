@@ -40,9 +40,12 @@ const sections = computed(() => [
   { to: '/admin/players', label: 'Joueurs', count: admin.loadStatus === 'success' ? admin.counts.crew : null },
   { to: '/admin/games', label: 'Parties', count: null },
   { to: '/admin/coach', label: 'rAImmus', count: null },
+  { to: '/admin/nuzlol', label: 'NuzLoL', count: null },
 ])
 
 const currentPath = computed(() => route.path.toLowerCase().replace(/\/+$/, '') || '/')
+/** A section stays lit on its sub-pages (a run of /admin/nuzlol); the overview only on itself. */
+const isCurrent = (to: string) => currentPath.value === to || (to !== '/admin' && currentPath.value.startsWith(`${to}/`))
 
 const signedInAs = computed(() => playerStore.currentPlayer?.nickname || authStore.displayName || '—')
 </script>
@@ -57,7 +60,7 @@ const signedInAs = computed(() => playerStore.currentPlayer?.nickname || authSto
             :key="section.to"
             :to="section.to"
             class="flex h-10 shrink-0 items-center justify-between gap-3 whitespace-nowrap rounded-2 pl-3 pr-2 text-sm no-underline transition-[background-color,color,box-shadow] duration-120 ease-out"
-            :class="currentPath === section.to
+            :class="isCurrent(section.to)
               ? 'bg-surface font-[640] text-ink shadow-[0_0_0_1px_var(--line-strong),var(--shadow-hair-value)]'
               : 'font-medium text-ink-2 hover:bg-neutral-soft hover:text-ink'"
           >
@@ -65,7 +68,7 @@ const signedInAs = computed(() => playerStore.currentPlayer?.nickname || authSto
             <span
               v-if="section.count !== null"
               class="inline-flex h-5 min-w-6 items-center justify-center rounded-full bg-neutral-soft px-1.5 font-mono text-[11px] font-medium tabular-nums"
-              :class="currentPath === section.to ? 'text-ink' : 'text-ink-2'"
+              :class="isCurrent(section.to) ? 'text-ink' : 'text-ink-2'"
             >{{ section.count }}</span>
           </NuxtLink>
         </nav>

@@ -62,7 +62,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     fn skins(puuid: &str) -> OutboxPayload {
-        OutboxPayload::Skins { puuid: puuid.into(), riot_id: None, skins: BTreeMap::new() }
+        OutboxPayload::Skins { puuid: puuid.into(), riot_id: None, skins: BTreeMap::new(), champions: None }
     }
 
     #[test]

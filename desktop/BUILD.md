@@ -212,7 +212,15 @@ télécharge WebView2 s'il manque.
    dessus jusqu'à ce qu'il s'ouvre, puis clic gauche : il passe en déplacement (cadre doré), on le fait glisser et on le
    redimensionne par son coin ; sortir la souris (ou un clic droit) le relâche, garde sa place et rend
    le focus à League.
-7. Fermer la fenêtre principale : l'application doit quitter (les overlays ne la gardent pas ouverte).
+7. Depuis 1.3.0 : un overlay ouvert par la souris porte une croix à son coin haut droit. Un clic dessus le
+   ferme sans le déplacer, et le clic suivant au même endroit atteint League. `/desktop` affiche
+   « Fermé pour cette game » avec « Réafficher » ; à la game suivante, il revient tout seul.
+8. En support, une assist sur un champion qui n'est pas dans la run peut le faire dropper pendant la game
+   (bandeau et overlay « Drop sur kill »).
+9. Depuis 1.4.0 : `/desktop`, journal des relais, affiche « N skins et M champions enregistrés ». Dans
+   NuzLoL, l'équipe, le PC et la roue disent « Possédé » ou « Non possédé » pour chaque champion ; un
+   champion acheté dans le client (pas un loué ni la rotation gratuite) apparaît au relevé suivant (10 min au plus, ou au redémarrage).
+10. Fermer la fenêtre principale : l'application doit quitter (les overlays ne la gardent pas ouverte).
 
 ---
 

@@ -14,6 +14,10 @@
 //! (`desktop_overlay_hit`), or none when it shows nothing, so an empty overlay — or the empty part of a window — is
 //! never in the way.
 //!
+//! An opened card has a small close button (from 1.3.0): a click on it hides that overlay until the next game
+//! (`dismissed` in the state), without turning it off. The windows still let that click through, so the page
+//! reports where the button sits with its open area, and the click is told apart here like a move.
+//!
 //! The windows are opened at the first game that shows something (or the first placement), never before: a
 //! player who does not play NuzLoL never gets one. They then stay open, transparent when there is nothing to
 //! show, so that nothing is ever shown or hidden during a game: showing a window can take the focus from it.
@@ -22,7 +26,7 @@ use crate::model::{OverlayState, OVERLAY_KINDS};
 use crate::Shared;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -97,6 +101,8 @@ struct Pointer {
     right_was_down: bool,
     /// The overlay under the cursor when the left button went down: a click is a press and a release on it.
     pressed_on: Option<&'static str>,
+    /// The left button went down on an opened card's close button.
+    pressed_close: bool,
     /// The overlay under the cursor at the last tick, and for how many ticks in a row.
     last_over: Option<&'static str>,
     over_ticks: u8,
@@ -104,11 +110,12 @@ struct Pointer {
     foreground: isize,
 }
 
-/// What an overlay's page draws, as it last reported it: at rest, and opened up.
+/// What an overlay's page draws, as it last reported it: at rest, and opened up with its close button.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Drawn {
     rest: Option<Hit>,
     open: Option<Hit>,
+    close: Option<Hit>,
 }
 
 /// How an overlay stands at one tick of the tracker.
@@ -136,6 +143,9 @@ struct Inner {
     saved: Saved,
     pointer: Pointer,
     drawn: BTreeMap<&'static str, Drawn>,
+    /// The overlays closed by the player for the game in progress (`dismissed_in`), back at the next one.
+    dismissed: BTreeSet<&'static str>,
+    dismissed_in: Option<String>,
 }
 
 pub struct Overlays {
@@ -166,6 +176,7 @@ impl Overlays {
             hovered: inner.pointer.hovered.map(str::to_string),
             moving: inner.pointer.moving.map(str::to_string),
             idle_opacity: idle_opacity(&inner.saved),
+            dismissed: inner.dismissed.iter().map(|kind| kind.to_string()).collect(),
         }
     }
 
@@ -214,6 +225,7 @@ fn emit(shared: &Shared) {
 /// Hands the overlays the game in progress as the API judged it, or `None` once it is over. A placement left
 /// open ends when a game starts (the game needs its clicks); one started during the game stays until « Terminer »,
 /// whatever the pushes that follow (one at least every 15 s). An overlay being moved when the game ends lets go.
+/// The overlays closed during a game show again at the next one.
 pub fn push(shared: &Shared, payload: Option<Value>) -> Result<(), String> {
     if let Some(value) = &payload {
         if value.to_string().len() > MAX_PAYLOAD_BYTES {
@@ -224,6 +236,9 @@ pub fn push(shared: &Shared, payload: Option<Value>) -> Result<(), String> {
     let (stop_arranging, stop_moving) = {
         let mut inner = shared.overlays.inner.lock().expect("overlay lock");
         let starts = shows && game_id(inner.payload.as_ref()) != game_id(payload.as_ref());
+        if shows {
+            forget_dismissed(&mut inner, payload.as_ref());
+        }
         inner.payload = payload;
         let stop = starts && inner.arranging;
         if stop {
@@ -244,19 +259,29 @@ pub fn push(shared: &Shared, payload: Option<Value>) -> Result<(), String> {
     Ok(())
 }
 
+/// The overlays closed during another game than the one pushed show again.
+fn forget_dismissed(inner: &mut Inner, payload: Option<&Value>) {
+    if inner.dismissed_in.as_deref() != game_id(payload) {
+        inner.dismissed.clear();
+        inner.dismissed_in = None;
+    }
+}
+
 /// The game a push is about (`gameId`, set by the page), to tell a game starting from one going on.
 fn game_id(payload: Option<&Value>) -> Option<&str> {
     payload?.get("gameId")?.as_str()
 }
 
 /// Starts or ends the placement mode. Ending it keeps where the player left the overlays. Called with `false`
-/// while one overlay is being moved (its own « Terminer »), it ends that move.
+/// while one overlay is being moved (its own « Terminer »), it ends that move. Placing them shows the closed ones
+/// again: all three are placed.
 pub fn arrange(shared: &Shared, arranging: bool) -> Result<(), String> {
     let (was, moving) = {
         let mut inner = shared.overlays.inner.lock().expect("overlay lock");
         let was = std::mem::replace(&mut inner.arranging, arranging);
         let moving = inner.pointer.moving.is_some();
         if arranging {
+            inner.dismissed.clear();
             // The placement takes the mouse for all three; a move in progress becomes part of it.
             let pointer = inner.pointer;
             inner.pointer = Pointer { left_was_down: pointer.left_was_down, right_was_down: pointer.right_was_down, ..Pointer::default() };
@@ -312,9 +337,26 @@ pub fn set_idle_opacity(shared: &Shared, opacity: f64) -> Result<(), String> {
     Ok(())
 }
 
-/// What an overlay's page draws, at rest or `opened` up, from that overlay's own window: `None` when it shows
-/// nothing at all.
-pub fn set_hit(shared: &Shared, window_label: &str, hit: Option<Hit>, opened: bool) -> Result<(), String> {
+/// Closes an overlay until the next game (`dismissed`), or shows it again: from the close button of its opened
+/// card (the tracker), or from `/desktop`.
+pub fn dismiss(shared: &Shared, kind: &str, dismissed: bool) -> Result<(), String> {
+    let kind = OVERLAY_KINDS.iter().copied().find(|known| *known == kind).ok_or("Unknown overlay")?;
+    {
+        let mut inner = shared.overlays.inner.lock().expect("overlay lock");
+        if dismissed {
+            inner.dismissed_in = game_id(inner.payload.as_ref()).map(str::to_string);
+            inner.dismissed.insert(kind);
+        } else {
+            inner.dismissed.remove(kind);
+        }
+    }
+    emit(shared);
+    Ok(())
+}
+
+/// What an overlay's page draws, at rest or `opened` up (with its close button, `close`, from 1.3.0), from that
+/// overlay's own window: `None` when it shows nothing at all.
+pub fn set_hit(shared: &Shared, window_label: &str, hit: Option<Hit>, opened: bool, close: Option<Hit>) -> Result<(), String> {
     let kind = kind_of(window_label).ok_or("Not an overlay")?;
     let mut inner = shared.overlays.inner.lock().expect("overlay lock");
     let hit = hit.filter(Hit::valid);
@@ -325,6 +367,7 @@ pub fn set_hit(shared: &Shared, window_label: &str, hit: Option<Hit>, opened: bo
             let drawn = inner.drawn.entry(kind).or_default();
             if opened {
                 drawn.open = Some(hit);
+                drawn.close = close.filter(Hit::valid);
             } else {
                 drawn.rest = Some(hit);
             }
@@ -442,13 +485,15 @@ enum Step {
     Hover,
     /// A left click on this overlay: it takes the mouse, to be moved and resized.
     StartMove(&'static str),
+    /// A left click on the close button of this opened overlay: hidden until the next game.
+    Dismiss(&'static str),
     /// The cursor left the overlay being moved, or a right click asked for the game.
     EndMove,
 }
 
 /// The tracker's logic, apart from the windows: `over` is the overlay under the cursor (among those showing
-/// something).
-fn step(pointer: &mut Pointer, over: Option<&'static str>, buttons: Buttons) -> Vec<Step> {
+/// something), `on_close` whether the cursor is on its close button (drawn on an opened card only).
+fn step(pointer: &mut Pointer, over: Option<&'static str>, on_close: bool, buttons: Buttons) -> Vec<Step> {
     let pressed = buttons.left && !pointer.left_was_down;
     let released = !buttons.left && pointer.left_was_down;
     let right_pressed = buttons.right && !pointer.right_was_down;
@@ -470,9 +515,20 @@ fn step(pointer: &mut Pointer, over: Option<&'static str>, buttons: Buttons) -> 
         // Only an overlay the cursor already opened (it rested on it, `HOVER_TICKS`) can be picked up: a click
         // through a compact card, meant for the game in a fight, must never turn it into a window that takes the
         // mouse and the focus.
-        pointer.pressed_on = over.filter(|kind| pointer.hovered == Some(*kind));
+        let on = over.filter(|kind| pointer.hovered == Some(*kind));
+        // The close button of an opened card: its click closes it, it never moves it.
+        pointer.pressed_close = on.is_some() && on_close;
+        pointer.pressed_on = on.filter(|_| !pointer.pressed_close);
     } else if released {
-        if let Some(kind) = pointer.pressed_on.take().filter(|kind| over == Some(*kind)) {
+        if std::mem::take(&mut pointer.pressed_close) {
+            if let Some(kind) = over.filter(|kind| on_close && pointer.hovered == Some(*kind)) {
+                pointer.hovered = None;
+                pointer.last_over = None;
+                pointer.over_ticks = 0;
+                steps.push(Step::Dismiss(kind));
+                return steps;
+            }
+        } else if let Some(kind) = pointer.pressed_on.take().filter(|kind| over == Some(*kind)) {
             pointer.moving = Some(kind);
             steps.push(Step::StartMove(kind));
         }
@@ -567,7 +623,7 @@ fn track(shared: &Shared, tracker: &mut Tracker) -> Duration {
         let targets: Vec<(&'static str, Zone, Drawn)> = OVERLAY_KINDS
             .iter()
             .copied()
-            .filter(|kind| !inner.saved.hidden.iter().any(|hidden| hidden == kind))
+            .filter(|kind| !inner.saved.hidden.iter().any(|hidden| hidden == kind) && !inner.dismissed.contains(kind))
             .map(|kind| {
                 let zone = if pointer.moving == Some(kind) {
                     Zone::Moving
@@ -605,20 +661,20 @@ fn track(shared: &Shared, tracker: &mut Tracker) -> Duration {
     let Some((x, y)) = platform::cursor().or_else(|| shared.app.cursor_position().ok().map(|at| (at.x, at.y))) else {
         return TRACK_EVERY;
     };
-    let over = targets
-        .iter()
-        .find(|(kind, zone, drawn)| {
-            tracker
-                .windows
-                .iter()
-                .find(|(window, _, _)| window == kind)
-                .and_then(|(_, rect, scale)| hover_zone(*rect, *scale, *zone, drawn))
-                .is_some_and(|area| area.contains(x, y))
-        })
-        .map(|(kind, _, _)| *kind);
+    let window_of = |kind: &str| tracker.windows.iter().find(|(window, _, _)| *window == kind).map(|(_, rect, scale)| (*rect, *scale));
+    let under = targets.iter().find(|(kind, zone, drawn)| {
+        window_of(kind)
+            .and_then(|(rect, scale)| hover_zone(rect, scale, *zone, drawn))
+            .is_some_and(|area| area.contains(x, y))
+    });
+    let over = under.map(|(kind, _, _)| *kind);
+    let on_close = under.is_some_and(|(kind, zone, drawn)| {
+        *zone == Zone::Open
+            && drawn.close.zip(window_of(kind)).is_some_and(|(close, (rect, scale))| rect.part(&close, scale).contains(x, y))
+    });
     let buttons = platform::buttons();
 
-    let steps = step(&mut shared.overlays.inner.lock().expect("overlay lock").pointer, over, buttons);
+    let steps = step(&mut shared.overlays.inner.lock().expect("overlay lock").pointer, over, on_close, buttons);
     for step in &steps {
         match step {
             Step::StartMove(kind) => {
@@ -631,6 +687,9 @@ fn track(shared: &Shared, tracker: &mut Tracker) -> Duration {
             Step::EndMove => {
                 end_move(shared);
                 tracker.read_at = None;
+            }
+            Step::Dismiss(kind) => {
+                let _ = dismiss(shared, kind, true);
             }
             Step::Hover => {}
         }
@@ -863,7 +922,7 @@ mod tests {
     fn only_what_the_page_draws_can_be_hovered() {
         let window = Rect { x: 1000.0, y: 500.0, width: 600.0, height: 380.0 };
         let rest = Hit { x: 6.0, y: 6.0, width: 150.0, height: 30.0 };
-        let drawn = Drawn { rest: Some(rest), open: None };
+        let drawn = Drawn { rest: Some(rest), ..Drawn::default() };
         // At 200 % the page's logical pixels are twice as many physical ones.
         let at_rest = hover_zone(window, 2.0, Zone::Rest, &drawn).unwrap();
         assert_eq!(at_rest, Rect { x: 1012.0, y: 512.0, width: 300.0, height: 60.0 });
@@ -881,6 +940,7 @@ mod tests {
         let drawn = Drawn {
             rest: Some(Hit { x: 6.0, y: 6.0, width: 200.0, height: 34.0 }),
             open: Some(Hit { x: 6.0, y: 6.0, width: 150.0, height: 120.0 }),
+            close: None,
         };
         let open = hover_zone(window, 1.0, Zone::Open, &drawn).unwrap();
         assert_eq!(open, Rect { x: 6.0, y: 6.0, width: 200.0, height: 120.0 });
@@ -891,7 +951,7 @@ mod tests {
     /// The cursor resting on an overlay until it opens.
     fn rest(pointer: &mut Pointer, over: &'static str) {
         for _ in 0..HOVER_TICKS {
-            step(pointer, Some(over), UP);
+            step(pointer, Some(over), false, UP);
         }
         assert_eq!(pointer.hovered, Some(over));
     }
@@ -899,21 +959,21 @@ mod tests {
     #[test]
     fn hovering_opens_an_overlay_and_leaving_closes_it() {
         let mut pointer = Pointer::default();
-        assert!(step(&mut pointer, Some("build"), UP).is_empty());
-        assert!(step(&mut pointer, Some("build"), UP).is_empty());
-        assert_eq!(step(&mut pointer, Some("build"), UP), vec![Step::Hover]);
+        assert!(step(&mut pointer, Some("build"), false, UP).is_empty());
+        assert!(step(&mut pointer, Some("build"), false, UP).is_empty());
+        assert_eq!(step(&mut pointer, Some("build"), false, UP), vec![Step::Hover]);
         assert_eq!(pointer.hovered, Some("build"));
-        assert!(step(&mut pointer, Some("build"), UP).is_empty());
-        assert_eq!(step(&mut pointer, None, UP), vec![Step::Hover]);
+        assert!(step(&mut pointer, Some("build"), false, UP).is_empty());
+        assert_eq!(step(&mut pointer, None, false, UP), vec![Step::Hover]);
         assert_eq!(pointer.hovered, None);
     }
 
     #[test]
     fn a_mouse_swept_across_an_overlay_does_not_open_it() {
         let mut pointer = Pointer::default();
-        assert!(step(&mut pointer, Some("drop"), UP).is_empty());
-        assert!(step(&mut pointer, Some("build"), UP).is_empty());
-        assert!(step(&mut pointer, None, UP).is_empty());
+        assert!(step(&mut pointer, Some("drop"), false, UP).is_empty());
+        assert!(step(&mut pointer, Some("build"), false, UP).is_empty());
+        assert!(step(&mut pointer, None, false, UP).is_empty());
         assert_eq!(pointer.hovered, None);
     }
 
@@ -921,15 +981,15 @@ mod tests {
     fn a_left_click_on_an_overlay_makes_it_movable_until_the_cursor_leaves() {
         let mut pointer = Pointer::default();
         rest(&mut pointer, "item");
-        assert!(step(&mut pointer, Some("item"), LEFT).is_empty());
-        assert_eq!(step(&mut pointer, Some("item"), UP), vec![Step::StartMove("item")]);
+        assert!(step(&mut pointer, Some("item"), false, LEFT).is_empty());
+        assert_eq!(step(&mut pointer, Some("item"), false, UP), vec![Step::StartMove("item")]);
         assert_eq!(pointer.moving, Some("item"));
         // Dragged, then resized past its edge with the button down: still moving.
-        assert!(step(&mut pointer, Some("item"), LEFT).is_empty());
-        assert!(step(&mut pointer, None, LEFT).is_empty());
+        assert!(step(&mut pointer, Some("item"), false, LEFT).is_empty());
+        assert!(step(&mut pointer, None, false, LEFT).is_empty());
         assert_eq!(pointer.hovered, Some("item"));
         // Released off it: the move ends and nothing is hovered any more.
-        assert_eq!(step(&mut pointer, None, UP), vec![Step::EndMove, Step::Hover]);
+        assert_eq!(step(&mut pointer, None, false, UP), vec![Step::EndMove, Step::Hover]);
         assert_eq!((pointer.moving, pointer.hovered), (None, None));
     }
 
@@ -937,13 +997,13 @@ mod tests {
     fn a_right_click_never_moves_an_overlay_and_ends_a_move() {
         let mut pointer = Pointer::default();
         rest(&mut pointer, "build");
-        step(&mut pointer, Some("build"), RIGHT);
-        assert!(step(&mut pointer, Some("build"), UP).is_empty());
+        step(&mut pointer, Some("build"), false, RIGHT);
+        assert!(step(&mut pointer, Some("build"), false, UP).is_empty());
         assert_eq!(pointer.moving, None);
-        step(&mut pointer, Some("build"), LEFT);
-        assert_eq!(step(&mut pointer, Some("build"), UP), vec![Step::StartMove("build")]);
+        step(&mut pointer, Some("build"), false, LEFT);
+        assert_eq!(step(&mut pointer, Some("build"), false, UP), vec![Step::StartMove("build")]);
         // Still over it, but the player right-clicks: the game needs that click, the overlay lets go.
-        assert_eq!(step(&mut pointer, Some("build"), RIGHT), vec![Step::EndMove]);
+        assert_eq!(step(&mut pointer, Some("build"), false, RIGHT), vec![Step::EndMove]);
         assert_eq!((pointer.moving, pointer.hovered), (None, Some("build")));
     }
 
@@ -951,16 +1011,16 @@ mod tests {
     fn a_click_through_an_overlay_not_opened_yet_is_for_the_game() {
         let mut pointer = Pointer::default();
         // The cursor lands on the compact card and clicks at once, as in a fight: the click went to League.
-        assert!(step(&mut pointer, Some("item"), LEFT).is_empty());
-        assert!(step(&mut pointer, Some("item"), UP).is_empty());
+        assert!(step(&mut pointer, Some("item"), false, LEFT).is_empty());
+        assert!(step(&mut pointer, Some("item"), false, UP).is_empty());
         assert_eq!(pointer.moving, None);
         // It opened while the button was held: the press came before, so nothing moves either.
         let mut pointer = Pointer::default();
-        step(&mut pointer, Some("build"), LEFT);
-        step(&mut pointer, Some("build"), LEFT);
-        step(&mut pointer, Some("build"), LEFT);
+        step(&mut pointer, Some("build"), false, LEFT);
+        step(&mut pointer, Some("build"), false, LEFT);
+        step(&mut pointer, Some("build"), false, LEFT);
         assert_eq!(pointer.hovered, Some("build"));
-        assert_eq!(step(&mut pointer, Some("build"), UP), vec![]);
+        assert_eq!(step(&mut pointer, Some("build"), false, UP), vec![]);
         assert_eq!(pointer.moving, None);
     }
 
@@ -968,12 +1028,58 @@ mod tests {
     fn a_click_that_starts_or_ends_elsewhere_moves_nothing() {
         let mut pointer = Pointer::default();
         rest(&mut pointer, "build");
-        step(&mut pointer, Some("build"), LEFT);
-        assert_eq!(step(&mut pointer, None, UP), vec![Step::Hover]);
+        step(&mut pointer, Some("build"), false, LEFT);
+        assert_eq!(step(&mut pointer, None, false, UP), vec![Step::Hover]);
         assert_eq!(pointer.moving, None);
-        step(&mut pointer, None, LEFT);
-        assert!(step(&mut pointer, Some("build"), UP).is_empty());
+        step(&mut pointer, None, false, LEFT);
+        assert!(step(&mut pointer, Some("build"), false, UP).is_empty());
         assert_eq!(pointer.moving, None);
+    }
+
+    #[test]
+    fn a_click_on_the_close_button_of_an_opened_card_closes_it() {
+        let mut pointer = Pointer::default();
+        rest(&mut pointer, "drop");
+        assert!(step(&mut pointer, Some("drop"), true, LEFT).is_empty());
+        assert_eq!(step(&mut pointer, Some("drop"), true, UP), vec![Step::Dismiss("drop")]);
+        assert_eq!((pointer.moving, pointer.hovered), (None, None));
+    }
+
+    #[test]
+    fn a_click_that_leaves_the_close_button_does_nothing() {
+        let mut pointer = Pointer::default();
+        rest(&mut pointer, "build");
+        step(&mut pointer, Some("build"), true, LEFT);
+        // Released on the card but off the button: neither closed nor picked up.
+        assert!(step(&mut pointer, Some("build"), false, UP).is_empty());
+        assert_eq!((pointer.moving, pointer.hovered), (None, Some("build")));
+        // Pressed on the card, released on the button: a move, as before.
+        step(&mut pointer, Some("build"), false, LEFT);
+        assert_eq!(step(&mut pointer, Some("build"), true, UP), vec![Step::StartMove("build")]);
+    }
+
+    #[test]
+    fn the_close_button_of_a_card_not_opened_is_not_there() {
+        let mut pointer = Pointer::default();
+        step(&mut pointer, Some("item"), true, LEFT);
+        assert!(step(&mut pointer, Some("item"), true, UP).is_empty());
+        assert_eq!(pointer.moving, None);
+    }
+
+    #[test]
+    fn a_closed_overlay_shows_again_at_the_next_game() {
+        let overlays = Overlays::load(None);
+        let first = json!({ "gameId": "EUW1_1", "live": {} });
+        let next = json!({ "gameId": "EUW1_2", "live": {} });
+        {
+            let mut inner = overlays.inner.lock().unwrap();
+            inner.dismissed.insert("build");
+            inner.dismissed_in = Some("EUW1_1".into());
+            forget_dismissed(&mut inner, Some(&first));
+        }
+        assert_eq!(overlays.state().dismissed, vec!["build".to_string()]);
+        forget_dismissed(&mut overlays.inner.lock().unwrap(), Some(&next));
+        assert!(overlays.state().dismissed.is_empty());
     }
 
     #[test]
@@ -986,5 +1092,6 @@ mod tests {
         assert!(state.payload.is_none());
         assert_eq!((state.hovered, state.moving), (None, None));
         assert_eq!(state.idle_opacity, DEFAULT_IDLE_OPACITY);
+        assert!(state.dismissed.is_empty());
     }
 }

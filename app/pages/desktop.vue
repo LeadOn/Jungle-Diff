@@ -16,7 +16,7 @@ const config = useRuntimeConfig()
 /** What the app adds to the site, for the download view. */
 const BENEFITS = [
   { icon: 'lucide:shirt', title: 'Tes skins', text: 'Dans NuzLoL, les drops et la roue portent les skins que tu possèdes.' },
-  { icon: 'lucide:radio', title: 'En direct', text: 'Pendant ta game, ce qu\'elle vaut pour ta run : capture, drops, objectif.' },
+  { icon: 'lucide:radio', title: 'En direct', text: 'Pendant ta game, ce qu\'elle vaut pour ta run : capture, drops, build à suivre.' },
   { icon: 'lucide:zap', title: 'Tout de suite', text: 'La partie est importée dès sa fin, et ta run avance sans attendre.' },
   { icon: 'lucide:trending-up', title: 'Tes LP exacts', text: 'Lus dans le client avant et après chaque classée, jamais devinés.' },
   { icon: 'lucide:swords', title: 'Les parties perso', text: 'Importées depuis le client : Riot ne les publie nulle part ailleurs.' },

@@ -53,6 +53,18 @@ export interface LoLGameParticipantDto {
   baronKills?: number;
   bountyLevel?: number;
   consumablesPurchased?: number;
+  /** Summoner spells by Riot id; 0 on games stored before the API kept them (2026-12-09). */
+  summoner1Id?: number;
+  summoner2Id?: number;
+  /** Keystone rune; null on games stored before the API kept runes (2026-12-07) and on custom games. */
+  perkKeystone?: number | null;
+  /** Primary and secondary rune trees. */
+  perkPrimaryStyle?: number | null;
+  perkSubStyle?: number | null;
+  /** Every rune picked, primary tree first, comma-separated ("8010,9111,9104,8299,8345,8347"). */
+  perkIds?: string | null;
+  /** Stat shards (offense, flex, defense), comma-separated. */
+  statPerkIds?: string | null;
   stats: LoLGameParticipantStats | null;
   rankChange: LoLGameParticipantRankChange | null;
   challenges?: LoLGameParticipantChallenges | null;

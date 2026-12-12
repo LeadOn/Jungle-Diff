@@ -170,7 +170,7 @@ mod tests {
     fn only_exact_lp_hold_back_a_restart() {
         use crate::model::{RankReading, RankReport};
         let item = |payload| OutboxItem { id: 1, not_before: 0, created_at: 0, payload };
-        let skins = item(OutboxPayload::Skins { puuid: "p".into(), riot_id: None, skins: Default::default() });
+        let skins = item(OutboxPayload::Skins { puuid: "p".into(), riot_id: None, skins: Default::default(), champions: None });
         let game = item(OutboxPayload::GameEnded { match_id: "EUW1_1".into(), queue_id: Some(420), puuid: "p".into() });
         let reading = RankReading { tier: "GOLD".into(), division: "I".into(), league_points: 50, wins: 10, losses: 9 };
         let lp = item(OutboxPayload::RankReport {

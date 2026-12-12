@@ -98,6 +98,8 @@ export interface LoLNuzlolChampion {
   level: number
   status: LoLNuzlolChampionStatus
   affinity: number
+  /** Half an affinity point already lost: a champion not owned in League loses its point every other game. */
+  halfDecay?: boolean
   idle: number
   /** Counted games spent on the PC since it was last played; no longer counted since 2026-12-10 (the PC is never left). */
   pcIdle: number
@@ -373,6 +375,18 @@ export interface LoLNuzlolRules {
   /** `lost` or `retry`: what a lost capture game costs. */
   captureLoss: string
   killDropChance: number
+  /**
+   * Percent each further takedown on the same champion adds to `killDropChance` in a game. Null on rules saved
+   * before 2026-12-12 (nothing added); absent from an older API.
+   */
+  killDropStep?: number | null
+  /** In a game played support, assists roll for a drop like kills. Null on rules saved before 2026-12-12. */
+  supportAssistDrops?: boolean | null
+  /**
+   * A champion the account does not own in League (team or PC) loses one affinity point every other game it is not
+   * played, once its desktop app has told the owned champions. Null on rules saved before 2026-12-12 (one point a game).
+   */
+  unownedHalfDecay?: boolean | null
   dropOnDefeat: boolean
   shinyOdds: number
   teamSize: number
@@ -388,6 +402,11 @@ export interface LoLNuzlolRules {
   /** Games at 0 affinity after which it leaves (for sure at `leaveChance` 100): sad from `neglectAfter`. */
   leaveAfter: number
   leaveChance: number
+  /**
+   * Chances, in percent, that a sad champion leaves at its next games before `leaveAfter` (the first at
+   * `neglectAfter` + 1, the last held). Null or empty on rules saved before 2026-12-12: nothing before `leaveAfter`.
+   */
+  leaveChances?: number[] | null
   /** Ignored since 2026-12-10: a champion never leaves the PC, its affinity only drops to 0 there. */
   pcLeaveAfter: number
   checkBuild: boolean
@@ -403,7 +422,7 @@ export interface LoLNuzlolRules {
   /** Valid games an egg's parents wait before parenting another. */
   eggCooldown: number
   mvpGold: number
-  /** Percent chance that a game is a double XP game. */
+  /** Percent chance that a game is a double XP game. Unused since 2026-12-12: no game draws one any more. */
   doubleXpChance: number
   prices: Record<string, number>
 }
@@ -508,6 +527,12 @@ export interface LoLNuzlolRunSummaryDto {
   shinies: number
   bestStreak: number
   maxLevel: number
+  /** Leaderboard score: games survived × `queueFactor` × `eloFactor`. Absent from an API before 2026-12-12. */
+  score?: number
+  /** Normal games 1, Flex 1.5, Solo/Duo 2. */
+  queueFactor?: number
+  /** Iron 1, then 0.5 more per tier (Challenger 5.5); 1 in normal games. */
+  eloFactor?: number
 }
 
 /** A champion of another run's team, as shown in a shared game. */
@@ -541,6 +566,27 @@ export interface LoLNuzlolMateDto {
   team: LoLNuzlolMateChampionDto[]
 }
 
+/**
+ * A crew game as one run recorded it (`GET /lol/nuzlol/games`): the API finds the runs of the accounts that played it,
+ * open at the time. Absent on API builds before 2026-12-12.
+ */
+export interface LoLNuzlolGameLinkDto {
+  matchId: string
+  /** The LoL account that played it: the run's own, a smurf included. */
+  playerId: number
+  /** That account's team (100 or 200), null when the game is not stored. */
+  teamId: number | null
+  runId: number
+  number: number
+  mode: LoLNuzlolMode
+  /** The run's status today. */
+  status: LoLNuzlolRunStatus
+  player: LoLNuzlolPlayerRefDto
+  /** The run champion's nickname, empty when it has none. */
+  nickname: string
+  game: LoLNuzlolGameRecord
+}
+
 export interface LoLNuzlolRunDto {
   run: LoLNuzlolRunState
   player: LoLNuzlolPlayerRefDto
@@ -557,11 +603,17 @@ export interface LoLNuzlolRunDto {
   /** Other crew runs that played the same games, by match id. Absent on API builds before multiplayer. */
   mates?: Record<string, LoLNuzlolMateDto[]>
   /**
-   * What the next ten games that count are worth, the next one first, as the API's draw already knows it
-   * (empty unless the run is in progress). A round opened by LP turns the game it falls on into a capture
-   * game. Absent on API builds before 2026-12-10.
+   * Keys of the champions the run's account owns in League, as its desktop app last read them; null while unknown
+   * (no app 1.4.0 has sent them, or the run is over). Absent on API builds before 2026-12-12.
    */
-  upcoming?: LoLNuzlolGameEvent[]
+  ownedChampions?: string[] | null
+  /**
+   * What the next ten games that count are worth, the next one first (empty unless the run is in progress): a
+   * capture game, or `null` for a game without an event (every other one since 2026-12-12; an API before drew a
+   * double XP or an objective there). A round opened by LP turns the game it falls on into a capture game. Absent
+   * on API builds before 2026-12-10.
+   */
+  upcoming?: (LoLNuzlolGameEvent | null)[]
   syncMessage: string | null
   lastSyncOn: string | null
 }
@@ -641,6 +693,8 @@ export interface LoLNuzlolMetaRuneTreeDto {
   keystones: LoLNuzlolMetaRuneDto[]
   /** The tree's other runes, slot by slot; absent before API 2026-12-09. */
   runes?: LoLNuzlolMetaRuneDto[]
+  /** The ids of `runes`, row by row (three rows); absent before API 8.7.0. */
+  rows?: number[][]
 }
 
 export interface LoLNuzlolShopItem {
@@ -665,11 +719,15 @@ export interface LoLNuzlolMetaDto {
   shopItems: LoLNuzlolShopItem[]
   levelPerks: Record<string, string>
   archetypes: string[]
+  /** The stat shards a page may take, row by row (offence, flex, defence); absent before API 8.7.0. */
+  shardRows?: number[][]
 }
 
 export interface LoLNuzlolLiveEnemyDto {
   championId: string
   killsByMe: number
+  /** Its deaths the player assisted; they roll for a drop in a support game. Absent from an app before 1.3.0. */
+  assistsByMe?: number
   /** The skin it wears: a kill drop takes it when the player owns it. */
   skinNum?: number
 }
@@ -683,6 +741,8 @@ export interface LoLNuzlolLiveRequestDto {
   enemies: LoLNuzlolLiveEnemyDto[]
   /** The items held now; absent from a desktop app before 1.1.0. */
   items?: number[]
+  /** The position held (`UTILITY` for support), when the live client tells it; absent before app 1.3.0. */
+  position?: string | null
 }
 
 export interface LoLNuzlolLiveItemWarning {
@@ -752,6 +812,8 @@ export interface LoLNuzlolActionRequest {
   slot?: number
   itemId?: number
   keystone?: number
+  /** `keystone` from rules version 2: the whole new page (API 8.7.0); the keystone alone is refused there. */
+  page?: LoLNuzlolRunePage
   perk?: 'build' | 'second'
   out?: string
   in?: string
@@ -766,9 +828,41 @@ export interface LoLNuzlolActionRequest {
   spellId?: number
 }
 
+/** A run in the admin list (`GET lol/nuzlol/admin/runs`, `gameon_admin`, API 8.6.0), any status. */
+export interface LoLNuzlolAdminRunDto {
+  id: number
+  player: LoLNuzlolPlayerRefDto
+  number: number
+  mode: LoLNuzlolMode
+  status: LoLNuzlolRunStatus
+  survived: number
+  createdOn: string
+  /** When the run was last written: a sync rewrites an active run every few minutes, game or not. */
+  updatedOn: string
+  /** Whether the last game can still be undone; an edit drops the undo point. */
+  hasUndo: boolean
+}
+
+/** A run and its whole document, as the admin editor reads and writes it. */
+export interface LoLNuzlolAdminRunDocumentDto extends LoLNuzlolAdminRunDto {
+  /** A fingerprint of the stored document, sent back with an edit: refused (409) when the document changed since. */
+  revision: string
+  state: LoLNuzlolRunState
+}
+
+/** `PUT lol/nuzlol/admin/runs/{id}`: the whole document, replaced at once. */
+export interface LoLNuzlolAdminRunEditRequest {
+  state: LoLNuzlolRunState
+  revision: string
+  /** Written in the run's journal, 200 characters at most. */
+  reason: string | null
+}
+
 export interface LoLNuzlolOwnedSkinsRequest {
   puuid: string | null
   /** "Name#TAG": what the API identifies the account by (the client's PUUID is not the form it stores). */
   riotId?: string | null
   skins: Record<string, number[]>
+  /** Keys of the champions the account owns (desktop app 1.4.0); absent from an older app, and the API keeps the last list. */
+  champions?: string[] | null
 }

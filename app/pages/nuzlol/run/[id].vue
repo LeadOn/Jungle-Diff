@@ -90,7 +90,11 @@ const load = async (quiet = false) => {
 }
 
 const apply = (result: LoLNuzlolActionResultDto, quietToasts = false) => {
-  dto.value = result.run
+  const before = dto.value
+  // An answer built without the owner's context (an undo) says nothing of their collection: keep what was known.
+  dto.value = result.run.ownedChampions === null && before?.ownedChampions
+    ? { ...result.run, ownedChampions: before.ownedChampions, ownedSkins: Object.keys(result.run.ownedSkins ?? {}).length ? result.run.ownedSkins : before.ownedSkins }
+    : result.run
   if (result.toasts.length && !quietToasts) store.push(result.toasts)
 }
 
@@ -223,6 +227,16 @@ watch(tab, (value) => {
   if (value !== 'journal') focusGame.value = null
 })
 
+// `?game=N` (the match page's « Voir la run »): the journal, opened on that game, once the run is read.
+const askedGame = Number(route.query.game)
+if (Number.isInteger(askedGame) && askedGame > 0) {
+  const stop = watch(run, (value) => {
+    if (!value) return
+    stop()
+    if (value.status !== 'starter' && value.games.some(g => g.no === askedGame)) showGame(askedGame)
+  })
+}
+
 // The rules tab edits a copy; the run's own rules only change once the API accepts them.
 const draftRules = ref<LoLNuzlolRules | null>(null)
 watch(() => run.value?.rules, (rules) => {
@@ -296,7 +310,7 @@ useSeoMeta({
                 <span
                   v-if="dto.outdated"
                   class="rounded-[3px] border border-nz-line-2 px-1.5 py-px text-[10px] text-nz-muted max-2xl:hidden"
-                  title="Créée avant les règles du 9 décembre 2026 : elle continue avec les siennes."
+                  title="Créée sous des règles plus anciennes : elle continue avec les siennes."
                 >Ancienne version</span>
                 <Icon name="lucide:chevron-down" class="size-3.5 text-nz-muted transition-transform duration-150" :class="menuOpen ? 'rotate-180' : ''" aria-hidden="true" />
               </button>
@@ -310,7 +324,7 @@ useSeoMeta({
                   {{ NUZLOL_STATUS_LABELS[run.status] }} · {{ dto.summary.survived }} game{{ dto.summary.survived > 1 ? 's' : '' }} survécue{{ dto.summary.survived > 1 ? 's' : '' }}
                 </p>
                 <p v-if="dto.outdated" class="m-0 px-2.5 pb-1.5 text-[11.5px] text-nz-muted">
-                  Ancienne version : créée avant les règles du 9 décembre 2026, elle garde les siennes.
+                  Ancienne version : créée sous des règles plus anciennes, elle garde les siennes.
                 </p>
                 <NuxtLink to="/nuzlol" role="menuitem" class="nz-menu-item">
                   <Icon name="lucide:arrow-left" class="size-3.5" aria-hidden="true" />Toutes les runs
@@ -461,6 +475,8 @@ useSeoMeta({
               :wheel="wheel"
               :owned-keys="ownedKeys"
               :skins="dto.ownedSkins ?? {}"
+              :league-owned="dto.ownedChampions"
+              :owner="dto.canEdit ? null : dto.player.nickname"
               :can-edit="dto.canEdit && live"
               :rerolls="rerolls"
               :busy="busy"

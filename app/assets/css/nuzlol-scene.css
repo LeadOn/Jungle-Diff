@@ -62,6 +62,9 @@
 .nz-scene .sc-ico { fill: none; stroke: #c8aa6e; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nz-scene .sc-ico.xp, .nz-scene .sc-ico.capture { stroke: #f0d58c; }
 .nz-scene .sc-ico .dot { fill: #c8aa6e; stroke: none; }
+/* A game without an event: a plain step. The one the next round should fall on: a dashed wheel. */
+.nz-scene .sc-pip { fill: #c8aa6e; opacity: 0.7; }
+.nz-scene .sc-ico.maybe { opacity: 0.75; stroke-dasharray: 2.5 2; }
 .nz-scene .sc-tag rect { fill: rgb(1 10 19 / 0.9); stroke: #785a28; }
 .nz-scene .sc-tag.xp rect, .nz-scene .sc-tag.capture rect { fill: rgb(30 22 8 / 0.94); stroke: #c8aa6e; }
 .nz-scene .sc-tag text { fill: #f0e6d2; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-anchor: middle; }
@@ -108,6 +111,14 @@
 .nz-scene .sc-km rect { fill: rgb(1 10 19 / 0.8); stroke: rgb(200 170 110 / 0.45); }
 .nz-scene .sc-km-dot { fill: #c8aa6e; stroke: #010a13; stroke-width: 1.2; }
 .nz-scene .sc-km text { fill: rgb(240 230 210 / 0.8); font-size: 8.5px; font-weight: 700; letter-spacing: 0.1em; text-anchor: middle; }
+.nz-scene .sc-past rect { fill: rgb(1 10 19 / 0.85); stroke: rgb(200 170 110 / 0.7); }
+.nz-scene .sc-past text { fill: #f0e6d2; font-size: 9px; font-weight: 700; letter-spacing: 0.1em; text-anchor: middle; }
+.nz-scene .sc-past image { filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.6)); }
+.nz-scene .sc-past-tier rect { fill: rgb(30 22 6 / 0.9); stroke: #c8aa6e; }
+.nz-scene .sc-past-tier text { fill: #f0d78c; }
+.nz-scene .sc-past-down rect { stroke: rgb(232 64 87 / 0.75); }
+.nz-scene .sc-past-down image { opacity: 0.7; }
+.nz-scene .sc-past-start rect { stroke: rgb(240 230 210 / 0.35); }
 
 /* Small loops: glows and fireflies. */
 .nz-scene .glow-pulse { animation: nzs-glow 2.4s ease-in-out infinite; }

@@ -283,8 +283,12 @@ const create = async () => {
       <section class="flex flex-col gap-3" aria-labelledby="nz-ladder-title">
         <div class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
           <h2 id="nz-ladder-title" class="nz-title m-0 text-[36px]">Classement du crew</h2>
-          <span class="nz-label text-nz-muted">Meilleure run de chacun : games survécues, puis elo moyen</span>
+          <span class="nz-label text-nz-muted">Meilleure run de chacun, au score</span>
         </div>
+        <p class="m-0 text-[13px] text-nz-muted">
+          1 point par game survécue, × 1 en Normale, × 1,5 en Flex, × 2 en Solo/Duo, puis × l’elo moyen : 1 en Fer,
+          0,5 de plus par palier (5,5 en Challenger ; 1 en Normale, sans elo lisible).
+        </p>
         <UiErrorState
           v-if="leaderboardStatus === 'error'"
           title="Classement indisponible"
