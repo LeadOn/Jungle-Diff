@@ -41,11 +41,32 @@ const naming = computed(() => {
   return !!uid && props.editable && !!props.run?.champions.some(c => c.uid === uid && c.renameOpen)
 })
 
+// A card asking for a nickname takes the focus (its field, as it appears: the cards trade places through a transition),
+// and gives it back where it was once the queue is done.
+const card = ref<HTMLElement | null>(null)
+let returnFocus: HTMLElement | null = null
+// A function ref runs again on every render of the field: focus each field once only.
+const focused = new WeakSet<HTMLInputElement>()
+const focusName = (el: unknown) => {
+  if (!(el instanceof HTMLInputElement) || focused.has(el)) return
+  focused.add(el)
+  if (!card.value?.contains(document.activeElement)) {
+    returnFocus ??= document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }
+  el.focus()
+}
+
 const close = () => {
   const entry = current.value
   if (!entry) return
   if (naming.value && entry.uid) emit('name', entry.uid, nickname.value.trim() || null)
+  const hadFocus = !!card.value?.contains(document.activeElement)
   store.dismissUnlock(entry.id)
+  // The next card in the queue asks again; otherwise the focus goes back.
+  if (hadFocus && !current.value) {
+    returnFocus?.focus()
+    returnFocus = null
+  }
 }
 
 watch(() => current.value?.id, (id) => {
@@ -75,9 +96,11 @@ onBeforeUnmount(() => {
     <Transition name="nz-unlock" mode="out-in">
       <div
         v-if="current"
+        ref="card"
         :key="current.id"
         class="pointer-events-auto relative flex w-[min(330px,100%)] flex-col items-center gap-1.5 rounded-[8px] border bg-nz-panel px-[18px] pt-4 pb-[18px] text-center nz-shadow-lg"
         :class="shiny ? 'nz-shiny-frame' : 'border-nz-gold nz-glow-gold'"
+        @keydown.esc="close"
       >
         <span class="nz-kicker inline-flex items-center gap-1.5" :class="shiny ? 'text-nz-shiny' : 'text-nz-gold'">
           <Icon :name="shiny ? 'lucide:sparkles' : 'lucide:lock-open'" class="size-3.5" aria-hidden="true" />
@@ -97,6 +120,7 @@ onBeforeUnmount(() => {
           <label class="sr-only" :for="`nz-unlock-name-${current.id}`">Surnom</label>
           <input
             :id="`nz-unlock-name-${current.id}`"
+            :ref="focusName"
             v-model="nickname"
             maxlength="24"
             autocomplete="off"
@@ -112,7 +136,7 @@ onBeforeUnmount(() => {
           class="absolute top-2 right-2 inline-flex size-[30px] cursor-pointer items-center justify-center rounded-1 border border-nz-line-2 bg-transparent text-nz-muted hover:border-nz-text hover:text-nz-text"
           @click="close"
         >
-          <Icon name="lucide:x" class="size-4" />
+          <Icon name="lucide:x" class="size-4" aria-hidden="true" />
         </button>
       </div>
     </Transition>

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useNuzlolVoice } from '~/composables/useNuzlolVoice'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { getChampionIconUrl } from '~/utils/ddragon'
-import { nuzlolSplashArt } from '~/utils/lol-nuzlol'
+import { nuzlolOwnsInLeague, nuzlolSplashArt } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolSkinDto, LoLNuzlolWheel, LoLNuzlolWheelCandidate } from '~/lib/types'
 import NuzlolCaseStrip from './NuzlolCaseStrip.vue'
 import type { NuzlolStripTile } from './NuzlolCaseStrip.vue'
@@ -60,12 +60,8 @@ const winnerTile = computed<NuzlolStripTile | null>(() => {
   return { key: w.key, id: w.id, name: w.name, skinNum: r && !r.skinPending ? r.skinNum : 0, skinName: r?.skinName }
 })
 
-const league = computed(() => (props.leagueOwned ? new Set(props.leagueOwned) : null))
-const ownsInLeague = (key: string): boolean | null | undefined => {
-  if (props.leagueOwned === undefined) return undefined
-  return league.value ? league.value.has(key) : null
-}
-const ownedCount = computed(() => (league.value ? eligible.value.filter(c => league.value!.has(c.key)).length : null))
+const ownsInLeague = (key: string) => nuzlolOwnsInLeague(props.leagueOwned, key)
+const ownedCount = computed(() => (props.leagueOwned ? eligible.value.filter(c => ownsInLeague(c.key)).length : null))
 
 const iconOf = (c: LoLNuzlolWheelCandidate) => (version.value ? getChampionIconUrl(c.id, version.value) : '')
 
@@ -121,7 +117,7 @@ const confirm = () => emit('confirm', nickname.value.trim())
           : 'Game de capture gagnée : un champion jamais affronté et pas encore dans la run t’attend.' }}
       </p>
       <button v-if="canEdit" type="button" class="nz-btn nz-btn-lg" :disabled="busy || !eligible.length" :aria-busy="busy || undefined" @click="emit('spin', false)">
-        <Icon name="lucide:rotate-cw" class="size-4" />
+        <Icon name="lucide:rotate-cw" class="size-4" aria-hidden="true" />
         Tourner la roue
       </button>
     </div>
@@ -142,7 +138,7 @@ const confirm = () => emit('confirm', nickname.value.trim())
       <div class="relative flex max-w-[520px] flex-col gap-3 p-5 md:p-7">
         <div class="flex flex-wrap items-center gap-2">
           <span class="nz-kicker text-nz-gold">Capturé</span>
-          <span v-if="result.shiny" class="nz-shiny-tag"><Icon name="lucide:sparkles" class="size-3" /> Shiny</span>
+          <span v-if="result.shiny" class="nz-shiny-tag"><Icon name="lucide:sparkles" class="size-3" aria-hidden="true" /> Shiny</span>
           <NuzlolOwnedTag :owned="ownsInLeague(winner.key)" :owner="owner" class="bg-nz-deep/80" />
         </div>
         <button type="button" class="w-fit cursor-pointer border-0 bg-transparent p-0 text-left" title="Réécouter" @click="voice.play(winner.key)">

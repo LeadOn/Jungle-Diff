@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { getChampionIconUrl } from '~/utils/ddragon'
-import { nuzlolAbsLp, nuzlolLoadingArt, nuzlolShortName } from '~/utils/lol-nuzlol'
+import { nuzlolAbsLp, nuzlolLoadingArt, nuzlolLpUnit, nuzlolOnArtError, nuzlolShortName } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolChampionRef, LoLNuzlolRunDto } from '~/lib/types'
 
 /**
@@ -22,6 +22,7 @@ const emit = defineEmits<{
 
 const store = useNuzlolStore()
 const run = computed(() => props.dto.run)
+const unit = computed(() => nuzlolLpUnit(run.value))
 const version = computed(() => store.meta?.version ?? '')
 
 const time = (iso: string | null) => (iso ? new Date(iso).getTime() : 0)
@@ -103,12 +104,6 @@ const canRevive = computed(() => props.dto.canEdit
   && revives.value > 0
   && selected.value?.status === 'dead')
 
-const onArtError = (event: Event, c: LoLNuzlolChampion) => {
-  const img = event.target as HTMLImageElement
-  const base = nuzlolLoadingArt(c.championId, 0)
-  if (img.src !== base) img.src = base
-  else img.classList.add('invisible')
-}
 </script>
 
 <template>
@@ -123,7 +118,7 @@ const onArtError = (event: Event, c: LoLNuzlolChampion) => {
         <dd class="nz-num m-0 text-[30px] text-nz-text">{{ valid.length }}</dd>
       </div>
       <div class="mr-6 flex flex-col gap-1 border-r border-nz-line py-3 pr-6">
-        <dt class="nz-label text-[10.5px] tracking-[0.14em] text-nz-muted">LP gagnés</dt>
+        <dt class="nz-label text-[10.5px] tracking-[0.14em] text-nz-muted">{{ unit }} gagnés</dt>
         <dd class="nz-num m-0 text-[30px]" :class="lpNet >= 0 ? 'text-nz-green' : 'text-nz-red-ink'">{{ signed(lpNet) }}</dd>
       </div>
       <div class="mr-6 flex flex-col gap-1 border-r border-nz-line py-3 pr-6">
@@ -160,7 +155,7 @@ const onArtError = (event: Event, c: LoLNuzlolChampion) => {
             :src="nuzlolLoadingArt(selected.championId, selected.skinNum)"
             :alt="selected.name"
             class="absolute inset-0 size-full object-cover object-[50%_12%] contrast-105 grayscale brightness-[0.85]"
-            @error="onArtError($event, selected)"
+            @error="nuzlolOnArtError($event, selected.championId)"
           >
           <div class="absolute inset-x-3 bottom-3 flex flex-col gap-1 rounded-1 border border-nz-stone bg-nz-deep/93 px-3.5 py-3 text-nz-text">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -176,7 +171,7 @@ const onArtError = (event: Event, c: LoLNuzlolChampion) => {
                 <b class="nz-num text-[18px]">{{ selected.stats.games }}</b>
               </div>
               <div class="flex flex-col">
-                <span class="nz-label text-[9.5px] text-nz-muted">LP gagnés</span>
+                <span class="nz-label text-[9.5px] text-nz-muted">{{ unit }} gagnés</span>
                 <b class="nz-num text-[18px]" :class="selected.stats.lp >= 0 ? 'text-nz-green' : 'text-nz-red-ink'">{{ signed(selected.stats.lp) }}</b>
               </div>
               <div class="flex flex-col">
@@ -233,7 +228,7 @@ const onArtError = (event: Event, c: LoLNuzlolChampion) => {
                 :alt="c.name"
                 loading="lazy"
                 class="absolute inset-0 size-full object-cover object-[50%_12%] grayscale brightness-80"
-                @error="onArtError($event, c)"
+                @error="nuzlolOnArtError($event, c.championId)"
               >
               <span class="absolute inset-x-[3px] bottom-[3px] flex flex-col gap-0.5 rounded-[2px] bg-nz-deep/90 px-0.5 py-1 text-nz-text">
                 <b class="nz-cond truncate text-[12px] uppercase">{{ c.name }}</b>

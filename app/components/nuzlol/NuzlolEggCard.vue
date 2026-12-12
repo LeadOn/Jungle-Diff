@@ -89,7 +89,8 @@ const done = computed(() => props.egg.goals.filter(g => g.done).length)
         <li v-for="(goal, i) in egg.goals" :key="i" class="flex flex-col gap-1">
           <span class="flex items-center justify-between gap-2 text-[13px]">
             <span class="flex min-w-0 items-center gap-1.5" :class="goal.done ? 'text-nz-green' : 'text-nz-text-2'">
-              <Icon :name="goal.done ? 'lucide:check' : 'lucide:circle'" class="size-3.5 shrink-0" :class="goal.done ? 'text-nz-green' : 'text-nz-faint'" />
+              <Icon :name="goal.done ? 'lucide:check' : 'lucide:circle'" class="size-3.5 shrink-0" :class="goal.done ? 'text-nz-green' : 'text-nz-faint'" aria-hidden="true" />
+              <span class="sr-only">{{ goal.done ? 'Atteint : ' : 'À faire : ' }}</span>
               <img v-if="goal.item && version" :src="getItemIconUrl(goal.item, version)" alt="" class="size-5 rounded-1">
               <span>{{ goal.label }}</span>
             </span>

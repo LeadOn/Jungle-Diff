@@ -7,7 +7,7 @@
  * anything (see `useDesktopClient`).
  */
 import type { LoLCustomGameImportPayload } from './admin'
-import type { LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto } from './nuzlol'
+import type { LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto } from './nuzlol-api'
 
 export const DESKTOP_PROTOCOL = 1
 

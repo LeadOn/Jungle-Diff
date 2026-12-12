@@ -110,7 +110,7 @@ const hatchedNames = computed(() => hatched.value.map(e => hatchedName(e.resultU
           :class="item.egg === 'rare' ? 'hue-rotate-180' : item.egg === 'legend' ? 'hue-rotate-[260deg] saturate-200' : ''"
           aria-hidden="true"
         >
-          <Icon :name="iconOf(item)" class="size-6" />
+          <Icon :name="iconOf(item)" class="size-6" aria-hidden="true" />
         </span>
         <div class="flex min-w-0 flex-col gap-1">
           <b class="nz-cond text-[20px] tracking-[0.02em]">{{ item.name }}</b>

@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { getChampionIconUrl } from '~/utils/ddragon'
 import { formatClock, formatDayMonth } from '~/utils/date'
-import { NUZLOL_MODE_LABELS, nuzlolEventTone, nuzlolPlainText } from '~/utils/lol-nuzlol'
+import { NUZLOL_MODE_LABELS, nuzlolEventTone, nuzlolLpUnit, nuzlolPlainText } from '~/utils/lol-nuzlol'
 import { nuzlolGameNotes } from '~/utils/lol-nuzlol-games'
 import { formatSigned } from '~/utils/number'
 import { formatQueueShort } from '~/lib/utils/lol'
@@ -49,6 +49,7 @@ watch(filter, () => { journalShown.value = PAGE })
 
 const version = computed(() => store.meta?.version ?? '')
 const gameCount = computed(() => props.dto.run.games.length)
+const unit = computed(() => nuzlolLpUnit(props.dto.run))
 const games = computed(() => {
   const all = props.dto.run.games
   return all.slice(Math.max(0, all.length - gamesShown.value)).reverse().map(g => ({
@@ -142,7 +143,7 @@ const resultLabel = (g: LoLNuzlolGameRecord) => {
               v-if="g.lpDelta != null"
               class="nz-chip text-[12px]"
               :class="g.lpDelta > 0 ? 'border-nz-green/45 text-nz-green' : g.lpDelta < 0 ? 'border-nz-red/50 text-nz-red-ink' : 'border-nz-line-2 text-nz-text-2'"
-            >{{ formatSigned(g.lpDelta) }} LP</span>
+            >{{ formatSigned(g.lpDelta) }} {{ unit }}</span>
             <NuxtLink v-if="g.matchId" :to="`/game/${g.matchId}/${dto.player.id}`" class="nz-link nz-label text-[11px]">Partie</NuxtLink>
           </span>
           <ul v-if="mates.length" class="col-span-3 m-0 flex list-none flex-col gap-1.5 border-t border-nz-line p-0 pt-2" :aria-label="`Joué avec ${mates.length} autre${mates.length > 1 ? 's' : ''} run${mates.length > 1 ? 's' : ''}`">
@@ -155,7 +156,7 @@ const resultLabel = (g: LoLNuzlolGameRecord) => {
                 </span>
                 <span class="nz-label text-[10.5px] text-nz-muted">Run #{{ m.number }} · {{ NUZLOL_MODE_LABELS[m.mode] ?? m.mode }} · {{ mateRank(m) }}</span>
               </span>
-              <span class="ml-auto flex items-center gap-1" :aria-label="`Équipe de ${m.player.nickname} aujourd’hui`">
+              <span class="ml-auto flex items-center gap-1" role="group" :aria-label="`Équipe de ${m.player.nickname} aujourd’hui`">
                 <template v-for="c in m.team" :key="c.championId + c.nickname">
                   <img
                     v-if="version"

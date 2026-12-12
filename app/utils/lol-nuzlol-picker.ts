@@ -135,16 +135,6 @@ function initials(name: string): string {
   return norm(name).split(/[^a-z0-9]+/).filter(Boolean).map(word => word[0]).join('')
 }
 
-/**
- * How well an option answers a query, lower is better, `null` when it does not: a name (French or English)
- * starting with it, its initials, a name containing it, then its stats, passives or description. Every
- * word of the query must be found somewhere. Under three letters only names count, from a word's start:
- * « ie » finds Infinity Edge, not every name with "ie" inside.
- */
-export function nuzlolPickerScore(o: NuzlolPickerOption, query: string): number | null {
-  return scoreNeedle(searchIndex(o), norm(query))
-}
-
 /** What a search reads of an option, normalised once: the pickers search on every keystroke. */
 interface SearchIndex {
   names: string[]
@@ -170,6 +160,12 @@ function searchIndex(o: NuzlolPickerOption): SearchIndex {
   return index
 }
 
+/**
+ * How well an option answers a query (normalised), lower is better, `null` when it does not: a name (French or
+ * English) starting with it, its initials, a name containing it, then its stats, passives or description. Every
+ * word of the query must be found somewhere. Under three letters only names count, from a word's start:
+ * « ie » finds Infinity Edge, not every name with "ie" inside.
+ */
 function scoreNeedle(index: SearchIndex, needle: string): number | null {
   if (!needle) return 0
   if (index.names.some(name => name.startsWith(needle))) return 0

@@ -6,7 +6,14 @@ import type { NuzlolShardOption } from '~/utils/lol-nuzlol-runes'
 import { nuzlolExtraSlots, nuzlolSpellSlots } from '~/utils/lol-nuzlol'
 import { NUZLOL_ITEM_FILTERS } from '~/utils/lol-nuzlol-picker'
 import type { NuzlolPickerOption } from '~/utils/lol-nuzlol-picker'
-import { NUZLOL_CHAMPION_STATUS_LABELS, NUZLOL_PLACE_LABELS } from '~/utils/lol-nuzlol-admin'
+import {
+  ADMIN_NUZLOL_FIELD as FIELD,
+  ADMIN_NUZLOL_HINT as HINT,
+  ADMIN_NUZLOL_LABEL as LABEL,
+  NUZLOL_CHAMPION_STATUS_LABELS,
+  NUZLOL_PLACE_LABELS,
+  adminNumber as num,
+} from '~/utils/lol-nuzlol-admin'
 import type { NuzlolPlace } from '~/utils/lol-nuzlol-admin'
 import AdminPickerField from './AdminPickerField.vue'
 import AdminRunePageField from './AdminRunePageField.vue'
@@ -34,16 +41,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{ remove: [] }>()
 
-const FIELD = 'h-9 min-w-0 rounded-2 border border-line-strong bg-surface px-2.5 text-sm text-ink hover:border-ink-3'
-const LABEL = 'flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink'
-const HINT = 'text-[12px] font-normal leading-snug text-ink-2'
 
 const maxLevel = computed(() => props.rules.maxLevel)
 /** The sadness rule in words, from the run's own rules (an older run keeps older values). */
 const sadRule = computed(() => {
   const { neglectAfter, leaveAfter, leaveChances } = props.rules
   const chances = leaveChances?.length ? `il peut partir à chaque game (${leaveChances.join(', ')} %) et ` : 'il '
-  return `Resté à 0 d’affinité ${neglectAfter} games de suite, ${chances}part à coup sûr après ${leaveAfter}. Décocher le console (le compteur « games sans être joué » compte aussi).`
+  return `Resté à 0 d’affinité ${neglectAfter} games de suite, ${chances}part à coup sûr après ${leaveAfter}. Le compteur « Games sans être joué » en décide aussi.`
 })
 
 const icon = computed(() => (props.version ? getChampionIconUrl(champion.value.championId, props.version) : ''))
@@ -55,10 +59,6 @@ const itemSlots = computed(() => nuzlolExtraSlots(champion.value.level))
 const spellSlots = computed(() => nuzlolSpellSlots(champion.value.level))
 
 /** A number field: an empty one reads as 0, never NaN. */
-const num = (event: Event) => {
-  const value = Number((event.target as HTMLInputElement).value)
-  return Number.isFinite(value) ? Math.trunc(value) : 0
-}
 
 const statusTone: Record<LoLNuzlolChampionStatus, string> = {
   alive: 'bg-neutral-soft text-ink',
@@ -116,7 +116,7 @@ const statusTone: Record<LoLNuzlolChampionStatus, string> = {
         </label>
         <label :class="LABEL">Games au PC
           <input :value="champion.pcIdle" type="number" min="0" :class="[FIELD, 'fig']" @change="champion.pcIdle = num($event)">
-          <span :class="HINT">Depuis combien de games il attend au PC.</span>
+          <span :class="HINT">Games passées au PC depuis sa dernière game. Plus compté depuis le 10 décembre : un champion ne quitte plus le PC, son affinité y descend seulement à 0.</span>
         </label>
         <label :class="LABEL">Skin
           <span class="grid grid-cols-[88px_minmax(0,1fr)] gap-2">

@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
-import { getChampionIconUrl, getItemIconUrl, getSummonerSpellIconUrl } from '~/utils/ddragon'
+import { getChampionIconUrl, getItemIconUrl } from '~/utils/ddragon'
 import {
-  NUZLOL_SPELLS,
   nuzlolChampion,
-  nuzlolPlainText,
+  nuzlolItemName,
   nuzlolRestLabel,
   nuzlolRestLeft,
   nuzlolRuneIcon,
-  nuzlolRunePage,
+  nuzlolSpellIcon,
   nuzlolSpellName,
+  nuzlolWholeKit,
 } from '~/utils/lol-nuzlol'
-import type { NuzlolRunePageView } from '~/utils/lol-nuzlol'
+import { nuzlolRunePage } from '~/utils/lol-nuzlol-runes'
+import type { NuzlolRunePageView } from '~/utils/lol-nuzlol-runes'
 import type { LoLNuzlolChampion, LoLNuzlolKit, LoLNuzlolRunDto } from '~/lib/types'
 
 /**
@@ -36,7 +37,7 @@ const emit = defineEmits<{ open: [uid: string] }>()
 const store = useNuzlolStore()
 const version = computed(() => store.meta?.version ?? '')
 const run = computed(() => props.dto.run)
-const whole = computed(() => (run.value.version ?? 0) >= 2)
+const whole = computed(() => nuzlolWholeKit(run.value))
 
 const team = computed(() => run.value.team
   .map(uid => nuzlolChampion(run.value, uid))
@@ -52,9 +53,9 @@ const champion = computed(() => {
 })
 
 const known = (ids: number[] | undefined) => (ids ?? []).filter(id => id > 0)
-const itemName = (id: number) => nuzlolPlainText(store.meta?.items.find(item => item.id === id)?.name ?? `Objet ${id}`)
+const itemName = (id: number) => nuzlolItemName(store.meta, id)
 const itemIcon = (id: number) => (version.value ? getItemIconUrl(id, version.value) : '')
-const spellIcon = (id: number) => (version.value && NUZLOL_SPELLS[id] ? getSummonerSpellIconUrl(NUZLOL_SPELLS[id].key, version.value) : '')
+const spellIcon = (id: number) => nuzlolSpellIcon(id, version.value)
 const championIcon = (c: LoLNuzlolChampion) => (version.value ? getChampionIconUrl(c.championId, version.value) : '')
 
 interface ItemGroup { key: string, label: string, items: number[], extra: boolean }

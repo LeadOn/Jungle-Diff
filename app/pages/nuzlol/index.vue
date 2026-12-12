@@ -250,7 +250,7 @@ const create = async () => {
             <p v-if="createError" role="alert" class="m-0 text-[13px] text-nz-red-ink">{{ createError }}</p>
             <div class="flex flex-wrap items-center gap-3">
               <button type="button" class="nz-btn nz-btn-lg" :disabled="!rules || creating" :aria-busy="creating || undefined" @click="create">
-                <Icon name="lucide:mountain" class="size-4" />
+                <Icon name="lucide:mountain" class="size-4" aria-hidden="true" />
                 Tirer mes starters
               </button>
               <span v-if="me.ownedSkins != null" class="text-[12.5px] text-nz-muted">{{ me.ownedSkins }} skins lus depuis ton client LoL</span>

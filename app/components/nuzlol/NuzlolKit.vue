@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
-import { getItemIconUrl, getSummonerSpellIconUrl } from '~/utils/ddragon'
-import { NUZLOL_SPELLS, nuzlolKitSource, nuzlolPlainText, nuzlolRuneIcon, nuzlolRunePage, nuzlolSpellName } from '~/utils/lol-nuzlol'
+import { getItemIconUrl } from '~/utils/ddragon'
+import { nuzlolItemName, nuzlolKitSource, nuzlolRuneIcon, nuzlolSpellIcon, nuzlolSpellName } from '~/utils/lol-nuzlol'
+import { nuzlolRunePage } from '~/utils/lol-nuzlol-runes'
 import type { LoLNuzlolKit } from '~/lib/types'
 
 /**
@@ -24,7 +25,7 @@ const store = useNuzlolStore()
 
 const version = computed(() => store.meta?.version ?? '')
 const items = computed(() => (props.kit?.items ?? []).filter(id => id > 0))
-const itemName = (id: number) => nuzlolPlainText(store.meta?.items.find(i => i.id === id)?.name ?? `Objet ${id}`)
+const itemName = (id: number) => nuzlolItemName(store.meta, id)
 // The whole page by name, from the meta (shared with the in-game build overlay).
 const runes = computed(() => nuzlolRunePage(store.meta, props.kit))
 const keystone = computed(() => runes.value.keystone)
@@ -34,7 +35,7 @@ const secondaryRunes = computed(() => runes.value.secondary)
 const secondaryTree = computed(() => runes.value.secondaryTree)
 const shards = computed(() => runes.value.shards)
 const spells = computed(() => (props.kit?.spells ?? []).filter(id => id > 0))
-const spellIcon = (id: number) => (version.value && NUZLOL_SPELLS[id] ? getSummonerSpellIconUrl(NUZLOL_SPELLS[id].key, version.value) : '')
+const spellIcon = (id: number) => nuzlolSpellIcon(id, version.value)
 const source = computed(() => nuzlolKitSource(props.kit))
 const night = computed(() => props.tone === 'night')
 </script>
@@ -47,14 +48,15 @@ const night = computed(() => props.tone === 'night')
         class="nz-tag mr-0.5 h-[30px] px-2 text-[12px]"
         :class="night ? 'text-nz-text' : 'border-nz-line-2 bg-nz-bg-2 text-nz-text'"
       >{{ archetype }}</span>
-      <img
-        v-for="id in spells"
-        :key="`spell-${id}`"
-        :src="spellIcon(id)"
+      <template v-for="id in spells" :key="`spell-${id}`">
+        <img
+          v-if="spellIcon(id)"
+          :src="spellIcon(id)"
         :alt="nuzlolSpellName(id)"
-        :title="`Sort imposé : ${nuzlolSpellName(id)}`"
-        class="size-[30px] rounded-1 border border-nz-gold/40 bg-nz-deep"
-      >
+          :title="`Sort imposé : ${nuzlolSpellName(id)}`"
+          class="size-[30px] rounded-1 border border-nz-gold/40 bg-nz-deep"
+        >
+      </template>
       <img
         v-if="keystone"
         :src="nuzlolRuneIcon(keystone.icon)"
@@ -62,14 +64,16 @@ const night = computed(() => props.tone === 'night')
         :title="keystone.name"
         class="size-[30px] rounded-full border border-nz-gold/60 bg-nz-deep p-0.5"
       >
-      <img
-        v-for="id in items"
-        :key="id"
-        :src="version ? getItemIconUrl(id, version) : ''"
+      <template v-if="version">
+        <img
+          v-for="id in items"
+          :key="id"
+          :src="getItemIconUrl(id, version)"
         :alt="itemName(id)"
-        :title="itemName(id)"
-        class="size-[30px] rounded-1 border border-nz-line-2 bg-nz-bg-2"
-      >
+          :title="itemName(id)"
+          class="size-[30px] rounded-1 border border-nz-line-2 bg-nz-bg-2"
+        >
+      </template>
       <span
         v-if="!items.length"
         class="nz-label text-[11px]"
@@ -79,6 +83,7 @@ const night = computed(() => props.tone === 'night')
     <div
       v-if="!compact && page && (primaryRunes.length || secondaryRunes.length || shards.length)"
       class="flex flex-wrap items-center gap-1"
+      role="group"
       :aria-label="`Page de runes imposée : ${[keystone?.name, ...primaryRunes.map(r => r.name), ...secondaryRunes.map(r => r.name), ...shards].filter(Boolean).join(', ')}`"
     >
       <img

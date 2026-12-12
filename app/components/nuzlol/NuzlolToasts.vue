@@ -40,7 +40,7 @@ const iconUrl = (icon: string | null) => (icon && store.meta?.version ? getChamp
           class="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-1 border-0 bg-transparent text-nz-text-2 hover:bg-nz-white/10 hover:text-nz-text"
           @click="store.dismiss(toast.id)"
         >
-          <Icon name="lucide:x" class="size-3.5" />
+          <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
         </button>
       </div>
     </TransitionGroup>

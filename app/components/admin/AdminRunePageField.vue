@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import type { LoLNuzlolMetaRuneTreeDto, LoLNuzlolRunePage } from '~/lib/types'
+import { useNuzlolRuneDraft } from '~/composables/useNuzlolRuneDraft'
 import { nuzlolRuneIcon } from '~/utils/lol-nuzlol'
 import {
   NUZLOL_SHARD_ROW_LABELS,
-  nuzlolTreeRows,
-  runeDraftMissing,
-  runeDraftOf,
-  runeDraftPage,
   sameRunePage,
   setDraftPrimary,
   setDraftPrimaryRune,
@@ -34,20 +31,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{ keystone: [id: number | null] }>()
 
-const draft = ref<NuzlolRuneDraft>(runeDraftOf(page.value, props.trees))
-
-const known = computed(() => props.trees.length > 0 && props.trees.every(t => (t.rows?.length ?? 0) >= 3))
-const primary = computed(() => props.trees.find(t => t.id === draft.value.primary) ?? null)
-const sub = computed(() => props.trees.find(t => t.id === draft.value.sub) ?? null)
-const primaryRows = computed(() => nuzlolTreeRows(primary.value) ?? [])
-const subRows = computed(() => nuzlolTreeRows(sub.value) ?? [])
-const missing = computed(() => runeDraftMissing(draft.value))
-const draftPage = computed(() => (missing.value ? null : runeDraftPage(draft.value, props.trees)))
+const { draft, known, primary, sub, primaryRows, subRows, missing, page: draftPage, reset, nameOf } = useNuzlolRuneDraft(() => props.trees, page.value)
 // A page changed from outside (the JSON tab, « Annuler ») resets the draft.
 watch(page, (next) => {
-  if (!sameRunePage(next, draftPage.value)) draft.value = runeDraftOf(next, props.trees)
+  if (!sameRunePage(next, draftPage.value)) reset(next)
 })
-watch(() => props.trees.length, () => { draft.value = runeDraftOf(page.value, props.trees) })
+watch(() => props.trees.length, () => reset(page.value))
 const stale = computed(() => !!(page.value?.keystone && props.keystone && page.value.keystone !== props.keystone))
 
 const update = (next: NuzlolRuneDraft) => {
@@ -60,14 +49,13 @@ const update = (next: NuzlolRuneDraft) => {
 }
 
 const clear = () => {
-  draft.value = runeDraftOf(null, props.trees)
+  reset(null)
   page.value = null
 }
 
 const runeButton = 'grid shrink-0 cursor-pointer place-items-center rounded-full border-2 bg-sunken p-0.5 transition-[border-color,opacity,filter] duration-120 ease-out'
 const runeState = (on: boolean, anyOn: boolean) => (on ? 'border-ink' : anyOn ? 'border-line opacity-40 grayscale hover:opacity-90 hover:grayscale-0' : 'border-line hover:border-ink-3')
 const chip = (on: boolean) => (on ? 'border-ink bg-ink text-paper' : 'border-line-strong bg-surface text-ink-2 hover:text-ink')
-const nameOf = (tree: LoLNuzlolMetaRuneTreeDto | null, id: number | null | undefined) => (tree && id != null ? [...tree.keystones, ...(tree.runes ?? [])].find(r => r.id === id)?.name ?? '' : '')
 </script>
 
 <template>

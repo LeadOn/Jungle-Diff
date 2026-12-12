@@ -33,13 +33,15 @@ type BooleanKey = {
 interface NumberField { key: NumberKey, label: string, hint?: string, min: number, max: number, step?: number, suffix?: string }
 interface Group { title: string, numbers: NumberField[], switches: { key: BooleanKey, label: string }[] }
 
-const GROUPS: Group[] = [
+// A Normale run counts points of a virtual MMR rank, not LP.
+const unit = computed(() => (props.normal ? 'pts' : 'LP'))
+const GROUPS = computed<Group[]>(() => [
   {
     title: 'Captures',
     numbers: [
-      { key: 'placementGames', label: 'Games de placement', hint: 'Chacune est une game de capture ; ensuite, un round aux LP.', min: 0, max: 30 },
+      { key: 'placementGames', label: 'Games de placement', hint: `Chacune est une game de capture ; ensuite, un round aux ${unit.value}.`, min: 0, max: 30 },
       { key: 'roundEveryWins', label: 'Round toutes les … victoires', hint: 'Pendant le placement : le round de la dernière passe à la game suivante.', min: 1, max: 10 },
-      { key: 'roundEveryLP', label: 'Round tous les … LP', min: 10, max: 1000, step: 10, suffix: 'LP' },
+      { key: 'roundEveryLP', label: `Round tous les … ${unit.value}`, min: 10, max: 1000, step: 10, suffix: unit.value },
       { key: 'killDropChance', label: 'Chance de drop par kill', hint: 'Au 1er kill sur un champion dans la game.', min: 0, max: 100, step: 0.5, suffix: '%' },
       { key: 'killDropStep', label: 'Bonus par kill de plus sur lui', hint: 'Ajouté à chaque kill suivant sur le même champion (2 %, 3 %, 4 %…). 0 désactive.', min: 0, max: 100, step: 0.5, suffix: '%' },
       { key: 'shinyOdds', label: 'Shiny : 1 chance sur', hint: '0 désactive les shiny.', min: 0, max: 100000 },
@@ -88,7 +90,7 @@ const GROUPS: Group[] = [
     ],
     switches: [{ key: 'shopEnabled', label: 'Boutique activée' }],
   },
-]
+])
 
 const CAPTURE_LOSS = [
   { value: 'lost', label: 'La capture est perdue' },
@@ -183,13 +185,13 @@ const setPrice = (id: string, raw: string) => {
       <div class="flex flex-col gap-2.5">
         <label class="flex flex-col gap-1">
           <span class="text-[12.5px] font-medium text-nz-text-2">Game de capture perdue</span>
-          <select :value="rules.captureLoss" class="nz-input h-9 cursor-pointer text-[13px]" @change="set('captureLoss', ($event.target as HTMLSelectElement).value)">
+          <select :value="rules.captureLoss" class="nz-input h-9 cursor-pointer text-[13px]" @change="set('captureLoss', ($event.target as HTMLSelectElement).value as LoLNuzlolRules['captureLoss'])">
             <option v-for="o in CAPTURE_LOSS" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </label>
         <label class="flex flex-col gap-1">
           <span class="text-[12.5px] font-medium text-nz-text-2">Build non respecté</span>
-          <select :value="rules.buildPenalty" class="nz-input h-9 cursor-pointer text-[13px]" @change="set('buildPenalty', ($event.target as HTMLSelectElement).value)">
+          <select :value="rules.buildPenalty" class="nz-input h-9 cursor-pointer text-[13px]" @change="set('buildPenalty', ($event.target as HTMLSelectElement).value as LoLNuzlolRules['buildPenalty'])">
             <option v-for="o in BUILD_PENALTY" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </label>

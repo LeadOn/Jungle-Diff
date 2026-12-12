@@ -89,7 +89,7 @@ const factors = computed(() => {
       <span v-if="run.summary.shinies" class="nz-chip border-nz-shiny/60 text-nz-shiny">{{ run.summary.shinies }} shiny</span>
     </div>
 
-    <div v-if="champions.length" class="flex gap-1.5 overflow-hidden" :aria-label="live ? 'Équipe' : 'Champions les plus joués'">
+    <div v-if="champions.length" class="flex gap-1.5 overflow-hidden" role="group" :aria-label="live ? 'Équipe' : 'Champions les plus joués'">
       <NuzlolPortrait
         v-for="c in champions"
         :key="c.uid"

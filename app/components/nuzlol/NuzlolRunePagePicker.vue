@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, useId } from 'vue'
 import type { LoLNuzlolMetaRuneTreeDto, LoLNuzlolRunePage } from '~/lib/types'
+import { useNuzlolRuneDraft } from '~/composables/useNuzlolRuneDraft'
 import { nuzlolRuneIcon } from '~/utils/lol-nuzlol'
 import {
   NUZLOL_SHARD_ROW_LABELS,
-  nuzlolTreeRows,
-  runeDraftMissing,
-  runeDraftOf,
-  runeDraftPage,
   sameRunePage,
   setDraftPrimary,
   setDraftPrimaryRune,
@@ -15,7 +12,7 @@ import {
   setDraftSub,
   toggleDraftSubRune,
 } from '~/utils/lol-nuzlol-runes'
-import type { NuzlolRuneDraft, NuzlolShardOption } from '~/utils/lol-nuzlol-runes'
+import type { NuzlolShardOption } from '~/utils/lol-nuzlol-runes'
 
 /**
  * A whole rune page, picked the way the League client builds one: the primary tree, its keystone and one rune per
@@ -41,25 +38,11 @@ const emit = defineEmits<{
 }>()
 
 const ids = useId()
-const draft = ref<NuzlolRuneDraft>(runeDraftOf(props.initial, props.trees))
-
-const known = computed(() => props.trees.length > 0 && props.trees.every(t => (t.rows?.length ?? 0) >= 3))
-const primary = computed(() => props.trees.find(t => t.id === draft.value.primary) ?? null)
-const sub = computed(() => props.trees.find(t => t.id === draft.value.sub) ?? null)
-const primaryRows = computed(() => nuzlolTreeRows(primary.value) ?? [])
-const subRows = computed(() => nuzlolTreeRows(sub.value) ?? [])
-
-const missing = computed(() => runeDraftMissing(draft.value))
-const page = computed(() => (missing.value ? null : runeDraftPage(draft.value, props.trees)))
+const { draft, known, primary, sub, primaryRows, subRows, missing, page, nameOf } = useNuzlolRuneDraft(() => props.trees, props.initial)
 const unchanged = computed(() => !!page.value && sameRunePage(page.value, props.initial))
 
 const confirm = () => {
   if (page.value && !unchanged.value) emit('pick', page.value)
-}
-
-const nameOf = (tree: LoLNuzlolMetaRuneTreeDto | null, id: number | null) => {
-  if (!tree || id == null) return ''
-  return [...tree.keystones, ...(tree.runes ?? [])].find(r => r.id === id)?.name ?? ''
 }
 
 const runeButton = 'grid shrink-0 cursor-pointer place-items-center rounded-full border-2 bg-nz-deep p-0.5 transition-[border-color,opacity,filter] duration-150 ease-out disabled:cursor-not-allowed'

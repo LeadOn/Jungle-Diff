@@ -1,5 +1,5 @@
 import type { LoLNuzlolGameEvent, LoLNuzlolGameRecord, LoLNuzlolRank, LoLNuzlolRunState } from '~/lib/types'
-import { NUZLOL_TIERS, nuzlolAbsLp, nuzlolChampion, nuzlolNextIsCapture, nuzlolPlainText, nuzlolShortName } from '~/utils/lol-nuzlol'
+import { NUZLOL_DIVISIONS, NUZLOL_TIERS, nuzlolAbsLp, nuzlolChampion, nuzlolLpUnit, nuzlolNextIsCapture, nuzlolPlainText, nuzlolShortName } from '~/utils/lol-nuzlol'
 import { NUZLOL_EGG_DEFS, type NuzlolEggKind, nuzlolEgg } from '~/utils/lol-nuzlol-scene-monsters'
 import { tierEmblemUrl } from '~/utils/lol-tier'
 
@@ -68,7 +68,7 @@ const BIOMES: Record<BiomeKey, Biome> = {
 }
 
 /** The zip's tier names (French) and their medallion colours. */
-export const NUZLOL_TIER_FR: Record<Tier, string> = {
+const NUZLOL_TIER_FR: Record<Tier, string> = {
   IRON: 'Fer', BRONZE: 'Bronze', SILVER: 'Argent', GOLD: 'Or', PLATINUM: 'Platine',
   EMERALD: 'Émeraude', DIAMOND: 'Diamant', MASTER: 'Master', GRANDMASTER: 'Grandmaster', CHALLENGER: 'Challenger',
 }
@@ -77,11 +77,10 @@ export const NUZLOL_TIER_COLOR: Record<Tier, string> = {
   EMERALD: '#2fc274', DIAMOND: '#6b8cff', MASTER: '#b35cf0', GRANDMASTER: '#e5484d', CHALLENGER: '#f4d06f',
 }
 
-export const NUZLOL_WEATHER_FR: Record<Weather, string> = {
+const NUZLOL_WEATHER_FR: Record<Weather, string> = {
   clear: 'Clair', sunny: 'Grand soleil', rain: 'Pluie', storm: 'Orage', snow: 'Neige', fog: 'Brouillard', blizzard: 'Blizzard',
 }
 
-const DIVS = ['IV', 'III', 'II', 'I']
 
 // ───────── rank helpers ─────────
 export function nuzlolTier(tier: string | null | undefined): Tier | null {
@@ -92,7 +91,7 @@ export function nuzlolTier(tier: string | null | undefined): Tier | null {
 function fromAbs(abs: number): LoLNuzlolRank {
   const a = Math.max(0, Math.round(abs))
   if (a >= 2800) return { tier: 'MASTER', division: 'I', lp: a - 2800 }
-  return { tier: NUZLOL_TIERS[Math.floor(a / 400)] ?? 'IRON', division: DIVS[Math.floor((a % 400) / 100)] ?? 'IV', lp: a % 100 }
+  return { tier: NUZLOL_TIERS[Math.floor(a / 400)] ?? 'IRON', division: NUZLOL_DIVISIONS[Math.floor((a % 400) / 100)] ?? 'IV', lp: a % 100 }
 }
 
 /** Master and up: one division, and tiers the absolute LP cannot tell apart (the ladder's cut-offs move). */
@@ -144,9 +143,9 @@ export function nuzlolRankLabel(rank: LoLNuzlolRank | null | undefined, opts: { 
 }
 
 /** The altitude shown on the mountain: 2 m per LP. */
-export const nuzlolAltitude = (abs: number | null | undefined): number => (abs == null ? 0 : Math.round(abs * 2))
+const nuzlolAltitude = (abs: number | null | undefined): number => (abs == null ? 0 : Math.round(abs * 2))
 
-export const nuzlolLpUnit = (run: LoLNuzlolRunState): string => (run.mode === 'normal' ? 'pts' : 'LP')
+
 
 // ───────── small utilities ─────────
 function rng(seed: number): () => number {
@@ -289,7 +288,7 @@ function computeTrail(run: LoLNuzlolRunState) {
 }
 
 /** The weather follows the results: fog when paused or someone is sad, storms after deaths, sun on a streak. */
-export function nuzlolWeather(run: LoLNuzlolRunState): Weather {
+function nuzlolWeather(run: LoLNuzlolRunState): Weather {
   const valid = run.games.filter(g => g.valid)
   const deaths = valid.slice(-3).filter(g => g.died).length
   const lastG = valid[valid.length - 1]
@@ -319,7 +318,7 @@ export function nuzlolWinsToRound(run: LoLNuzlolRunState): number | null {
 }
 
 /** When the next capture round opens, in words, with the wins it takes at the recent pace. */
-export function nuzlolNextRoundText(run: LoLNuzlolRunState): string {
+function nuzlolNextRoundText(run: LoLNuzlolRunState): string {
   // Every placement game is a capture game.
   if (nuzlolNextIsCapture(run)) return 'prochaine game'
   const r = run.rules
@@ -644,7 +643,7 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
     const name = ch ? nuzlolShortName(ch) : g.championName
     const kind: NodeKind = !g.valid ? 'invalid' : g.died ? 'dead' : g.win ? 'win' : 'loss'
     const result = g.valid ? (g.win ? 'Victoire' : 'Défaite') : 'Hors run'
-    let n = `<g class="sc-node sc-${kind}" transform="translate(${r1(p.x)},${r1(p.y)})" data-no="${g.no}" role="button" tabindex="0" aria-label="${esc(`Game ${g.no} · ${name} · ${result} ${g.kills}/${g.deaths}/${g.assists}`)}"><title>${esc(`#${g.no} · ${name} · ${result} ${g.kills}/${g.deaths}/${g.assists}`)}</title>`
+    let n = `<g class="sc-node sc-${kind}" transform="translate(${r1(p.x)},${r1(p.y)})" data-no="${g.no}" role="button" tabindex="-1" aria-label="${esc(`Game ${g.no} · ${name} · ${result} ${g.kills}/${g.deaths}/${g.assists}`)}"><title>${esc(`#${g.no} · ${name} · ${result} ${g.kills}/${g.deaths}/${g.assists}`)}</title>`
     if (isLast) n += '<circle r="40" class="sc-halo"/>'
     n += medallion(id ? opts.icon(id) : '', name, kind, `g${g.no}`, isLast)
     const plate = g.died ? `#${g.no} · MORT` : !g.valid ? `#${g.no} · HORS RUN` : `#${g.no}`
@@ -653,14 +652,14 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
     const w = wheelsByGame.get(g.no)
     const lift = (g.no % 2) * 26
     let stack = 0
-    if (w?.status === 'done' && w.resultUid && w.kind !== 'sanction') {
+    if (w?.status === 'done' && w.resultUid) {
       const cap = nuzlolChampion(run, w.resultUid)
       if (cap) {
         n += `<g transform="translate(22,-22)"><circle r="13" fill="#0c0d12" stroke="#e0a84a" stroke-width="2.5"/>${portrait(opts.icon(cap.championId), cap.name, 11, `cap${g.no}`)}</g>`
         labels.push(callout(p.x, p.y - 52 - lift, `CAPTURE · ${cap.name.toUpperCase()}`, 'gold'))
         stack++
       }
-    } else if (w && w.kind !== 'sanction' && (w.status === 'ready' || w.status === 'spun')) {
+    } else if (w && (w.status === 'ready' || w.status === 'spun')) {
       labels.push(callout(p.x, p.y - 52 - lift, 'ROUE PRÊTE', 'gold', '', true))
       stack++
     } else if (g.captureResult === 'lost' || g.captureResult === 'none') {

@@ -9,10 +9,10 @@ import type {
   LoLNuzlolLeaveRisk,
   LoLNuzlolMetaChampionDto,
   LoLNuzlolMetaDto,
-  LoLNuzlolMetaRuneDto,
   LoLNuzlolRole,
 } from '~/lib/types'
-import { STAT_SHARDS } from '~/utils/lol-loadout'
+import { getSummonerSpellIconUrl } from '~/utils/ddragon'
+import { TIER_ORDER } from '~/utils/lol-tier'
 
 /**
  * NuzLoL helpers. The rules live on the API; what is here only labels and draws what it answers.
@@ -30,7 +30,7 @@ export const NUZLOL_STATUS_LABELS: Record<LoLNuzlolRunStatus, string> = {
   paused: 'En pause',
   parked: 'Mise de côté',
   over: 'Terminée',
-  abandoned: 'Archivée',
+  abandoned: 'Abandonnée',
 }
 
 export const NUZLOL_HOW_LABELS: Record<LoLNuzlolChampion['obtainedHow'], string> = {
@@ -40,11 +40,17 @@ export const NUZLOL_HOW_LABELS: Record<LoLNuzlolChampion['obtainedHow'], string>
   egg: 'Œuf',
 }
 
-/** The tiers, lowest first, as the API spells them. */
-export const NUZLOL_TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'] as const
+/** The tiers, lowest first, as the API spells them: the site's own order. */
+export const NUZLOL_TIERS = TIER_ORDER
 
-const DIVISIONS = ['IV', 'III', 'II', 'I']
+/** A tier's divisions, lowest first. */
+export const NUZLOL_DIVISIONS = ['IV', 'III', 'II', 'I'] as const
 const APEX_FROM = 7
+
+/** The unit of a run's points: LP in ranked, « pts » for the virtual MMR rank of a Normale run. */
+export function nuzlolLpUnit(run: Pick<LoLNuzlolRunState, 'mode'>): string {
+  return run.mode === 'normal' ? 'pts' : 'LP'
+}
 
 /** Same scale as the engine (`NuzlolRanks.AbsLp`): Iron IV 0 LP is 0, a division is 100, Master 0 LP is 2800. */
 export function nuzlolAbsLp(rank: LoLNuzlolRank | null | undefined): number | null {
@@ -52,15 +58,11 @@ export function nuzlolAbsLp(rank: LoLNuzlolRank | null | undefined): number | nu
   const tier = NUZLOL_TIERS.indexOf(rank.tier?.toUpperCase() as typeof NUZLOL_TIERS[number])
   if (tier < 0) return null
   if (tier >= APEX_FROM) return 2800 + rank.lp
-  const division = Math.max(0, DIVISIONS.indexOf((rank.division || 'IV').toUpperCase()))
+  const division = Math.max(0, (NUZLOL_DIVISIONS as readonly string[]).indexOf((rank.division || 'IV').toUpperCase()))
   return tier * 400 + division * 100 + rank.lp
 }
 
 /** The champion's displayed name: its nickname when it has one. */
-export function nuzlolDisplayName(champion: Pick<LoLNuzlolChampion, 'name' | 'nickname'>): string {
-  return champion.nickname ? `${champion.nickname} (${champion.name})` : champion.name
-}
-
 export function nuzlolShortName(champion: Pick<LoLNuzlolChampion, 'name' | 'nickname'>): string {
   return champion.nickname || champion.name
 }
@@ -69,6 +71,44 @@ export function nuzlolShortName(champion: Pick<LoLNuzlolChampion, 'name' | 'nick
 export function nuzlolLoadingArt(championId: string, skinNum = 0): string {
   if (!championId) return ''
   return `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${championId}_${skinNum}.jpg`
+}
+
+/**
+ * A loading-screen art that failed to load (a skin Data Dragon lacks): the champion's base art instead, then
+ * nothing rather than a broken image.
+ */
+export function nuzlolOnArtError(event: Event, championId: string): void {
+  const img = event.target as HTMLImageElement
+  const base = nuzlolLoadingArt(championId, 0)
+  if (img.src !== base) img.src = base
+  else img.classList.add('invisible')
+}
+
+const itemNames = new WeakMap<LoLNuzlolMetaDto, Map<number, string>>()
+
+/** An item's French name from the patch data, « Objet {id} » when the patch does not know it. */
+export function nuzlolItemName(meta: LoLNuzlolMetaDto | null | undefined, id: number): string {
+  if (!meta) return `Objet ${id}`
+  let names = itemNames.get(meta)
+  if (!names) {
+    names = new Map(meta.items.map(item => [item.id, nuzlolPlainText(item.name)]))
+    itemNames.set(meta, names)
+  }
+  return names.get(id) ?? `Objet ${id}`
+}
+
+/** A summoner spell's icon on a patch, `''` when the spell or the patch is unknown. */
+export function nuzlolSpellIcon(id: number, version: string | null | undefined): string {
+  const spell = NUZLOL_SPELLS[id]
+  return version && spell ? getSummonerSpellIconUrl(spell.key, version) : ''
+}
+
+/**
+ * Whether a run imposes the whole kit (rules version 2 and later): the whole rune page and the summoner spells.
+ * A version-1 run imposes the keystone alone and no spell.
+ */
+export function nuzlolWholeKit(run: Pick<LoLNuzlolRunState, 'version'>): boolean {
+  return (run.version ?? 0) >= 2
 }
 
 /** Data Dragon's splash art for a skin: only the run's hero and the reveals draw it. */
@@ -112,13 +152,6 @@ export function nuzlolPc(run: LoLNuzlolRunState): LoLNuzlolChampion[] {
   return run.pc.map(uid => nuzlolChampion(run, uid)).filter((c): c is LoLNuzlolChampion => !!c)
 }
 
-/** The champion the run last played with, for the hero's backdrop: the starter before any game. */
-export function nuzlolHeroChampion(dto: LoLNuzlolRunDto): LoLNuzlolChampion | undefined {
-  const run = dto.run
-  const last = [...run.games].reverse().find(g => g.uid)
-  return nuzlolChampion(run, last?.uid) ?? run.champions.find(c => c.obtainedHow === 'starter') ?? run.champions[0]
-}
-
 /**
  * The dot colour of a journal line, as the standalone app draws it: red for a loss of a champion,
  * amber for a warning, green for an arrival, gold for a capture or a reward, light for progress.
@@ -159,25 +192,33 @@ export const NUZLOL_SPELLS: Record<number, { name: string, key: string }> = {
   1: { name: 'Purge', key: 'SummonerBoost' },
 }
 
-/** A run still being played: its starter to pick, or games counting (paused included); not one set aside. */
+const ownedSets = new WeakMap<readonly string[], Set<string>>()
+
 /**
- * Whether the run's account owns a champion in League (read by its desktop app): `null` while unknown, and
- * `undefined` from an API that does not tell (nothing to show then, not even « inconnu »).
+ * Whether the run's account owns a champion in League (read by its desktop app), from `dto.ownedChampions`: `null`
+ * while unknown, and `undefined` from an API that does not tell (nothing to show then, not even « inconnu »).
  */
-export function nuzlolOwnsInLeague(dto: Pick<LoLNuzlolRunDto, 'ownedChampions'>, key: string): boolean | null | undefined {
-  if (dto.ownedChampions === undefined) return undefined
-  return dto.ownedChampions === null ? null : dto.ownedChampions.includes(key)
+export function nuzlolOwnsInLeague(owned: LoLNuzlolRunDto['ownedChampions'], key: string): boolean | null | undefined {
+  if (owned === undefined) return undefined
+  if (owned === null) return null
+  let set = ownedSets.get(owned)
+  if (!set) {
+    set = new Set(owned)
+    ownedSets.set(owned, set)
+  }
+  return set.has(key)
 }
 
+/** The NuzLoL dialogs open, the last on top: only that one answers Escape and Tab (`NuzlolModal`). */
+export const openNuzlolModals: symbol[] = []
+
+/** A run still being played: its starter to pick, or games counting (paused included); not one set aside. */
 export function nuzlolRunInProgress(run: { status: LoLNuzlolRunStatus }): boolean {
   return run.status === 'starter' || run.status === 'active' || run.status === 'paused'
 }
 
 /** The levels that each unlock one extra summoner spell, as the API's `SpellSlotsAt`. */
-export const NUZLOL_SPELL_LEVELS = [3, 5, 8] as const
-
-/** The rune page's stat shards, by perk id (the match pages' table). */
-export const NUZLOL_SHARDS = STAT_SHARDS
+const NUZLOL_SPELL_LEVELS = [3, 5, 8] as const
 
 /** Extra summoner spell slots unlocked at a level. */
 export function nuzlolSpellSlots(level: number): number {
@@ -187,51 +228,6 @@ export function nuzlolSpellSlots(level: number): number {
 /** A summoner spell's French name, or its id when unknown. */
 export function nuzlolSpellName(id: number): string {
   return NUZLOL_SPELLS[id]?.name ?? `Sort ${id}`
-}
-
-/** A kit's rune page as the meta names it. */
-export interface NuzlolRunePageView {
-  keystone: LoLNuzlolMetaRuneDto | null
-  /** The keystone's tree, when the page names it. */
-  primaryTree: LoLNuzlolMetaRuneDto | null
-  /** The primary tree's three runes under the keystone. */
-  primary: LoLNuzlolMetaRuneDto[]
-  secondaryTree: LoLNuzlolMetaRuneDto | null
-  /** The secondary tree's two runes. */
-  secondary: LoLNuzlolMetaRuneDto[]
-  /** The stat shards' French names. */
-  shards: string[]
-  /**
-   * The page no longer goes with the kit's keystone (a keystone changed alone, before API 8.7.0): only the keystone
-   * is shown, never runes from another tree under it.
-   */
-  stale: boolean
-}
-
-/** Resolves a kit's keystone and rune page against the meta; a rune it lacks keeps a placeholder name and no icon. */
-export function nuzlolRunePage(meta: LoLNuzlolMetaDto | null, kit: LoLNuzlolKit | null): NuzlolRunePageView {
-  const index = new Map<number, LoLNuzlolMetaRuneDto>()
-  const keystones = new Map<number, LoLNuzlolMetaRuneDto>()
-  for (const tree of meta?.runes ?? []) {
-    index.set(tree.id, { id: tree.id, name: tree.name, icon: tree.icon })
-    for (const rune of tree.keystones) keystones.set(rune.id, rune)
-    for (const rune of [...tree.keystones, ...(tree.runes ?? [])]) index.set(rune.id, rune)
-  }
-  const rune = (id: number): LoLNuzlolMetaRuneDto => index.get(id) ?? { id, name: `Rune ${id}`, icon: '' }
-  const stale = !!(kit?.keystone && kit.page?.keystone && kit.page.keystone !== kit.keystone)
-  const page = stale ? null : kit?.page
-  const perks = page?.perks ?? []
-  const main = page?.primary
-  const sub = page?.sub
-  return {
-    stale,
-    keystone: kit?.keystone ? keystones.get(kit.keystone) ?? null : null,
-    primaryTree: main ? index.get(main) ?? null : null,
-    primary: perks.slice(1, 4).map(id => rune(id)),
-    secondaryTree: sub ? index.get(sub) ?? null : null,
-    secondary: perks.slice(4, 6).map(id => rune(id)),
-    shards: (page?.shards ?? []).map(id => NUZLOL_SHARDS[id] ?? `Stat ${id}`),
-  }
 }
 
 /** Games a champion at its affinity limit still sits out; 0 when it can be played. */
@@ -261,13 +257,14 @@ export function nuzlolSadCount(run: LoLNuzlolRunState, c: LoLNuzlolChampion): st
 }
 
 /** Where a build comes from, as a caption. An OP.GG build (`opgg`, `snapshot`) is simply the build: no caption. */
-export const NUZLOL_KIT_SOURCES: Record<string, string> = {
+const NUZLOL_KIT_SOURCES: Record<string, string> = {
   'first-game': 'Fixé par la 1re game qui respecte l’archétype',
   game: 'Fixé par une game',
   opgg: '',
   snapshot: '',
   archetype: 'Archétype imposé, objets complétés en jouant',
   kill: 'Build exact du joueur tué',
+  admin: 'Fixé par un admin',
 }
 
 const NUZLOL_DEATH_CAUSES: Record<string, string> = {
@@ -299,7 +296,7 @@ export function nuzlolToastTone(kind: string): 'win' | 'loss' | 'neutral' {
   return 'neutral'
 }
 
-export const NUZLOL_ROLE_LABELS: Record<LoLNuzlolRole, string> = {
+const NUZLOL_ROLE_LABELS: Record<LoLNuzlolRole, string> = {
   TOP: 'Top',
   JUNGLE: 'Jungle',
   MID: 'Mid',

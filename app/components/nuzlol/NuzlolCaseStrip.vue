@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { nuzlolLoadingArt } from '~/utils/lol-nuzlol'
+import { nuzlolLoadingArt, nuzlolOnArtError } from '~/utils/lol-nuzlol'
 
 export interface NuzlolStripTile {
   key: string
@@ -44,12 +44,6 @@ let fallback: ReturnType<typeof setTimeout> | null = null
 const artOf = (tile: NuzlolStripTile) => nuzlolLoadingArt(tile.id, tile.skinNum ?? 0)
 
 // Data Dragon lacks the loading art of some recent skins: fall back to the base skin, then to nothing.
-const onArtError = (event: Event, tile: NuzlolStripTile) => {
-  const img = event.target as HTMLImageElement
-  const base = nuzlolLoadingArt(tile.id, 0)
-  if (img.src !== base) img.src = base
-  else img.classList.add('invisible')
-}
 
 const buildSequence = (land: NuzlolStripTile | null) => {
   const pool = props.candidates.length ? props.candidates : land ? [land] : []
@@ -107,7 +101,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     ref="strip"
-    class="relative h-[236px] overflow-hidden rounded-2 border border-nz-line-2 bg-nz-bg-2 bg-[radial-gradient(600px_200px_at_50%_50%,color-mix(in_oklch,var(--nz-gold)_10%,transparent),transparent)] [mask-image:linear-gradient(90deg,transparent,black_10%,black_90%,transparent)]"
+    class="relative h-[236px] overflow-hidden rounded-2 border border-nz-line-2 bg-nz-bg-2 bg-[radial-gradient(600px_200px_at_50%_50%,color-mix(in_oklch,var(--nz-gold)_10%,transparent),transparent)] nz-fade-edges"
   >
     <div
       class="absolute top-3.5 left-0 flex"
@@ -117,7 +111,7 @@ onBeforeUnmount(() => {
     >
       <div v-for="(tile, i) in sequence" :key="i" class="w-[116px] shrink-0 px-1.5">
         <div class="relative h-[206px] overflow-hidden rounded-2 border border-nz-line-2 bg-nz-deep" data-photo>
-          <img v-if="artOf(tile)" :src="artOf(tile)" alt="" decoding="async" class="absolute inset-0 size-full object-cover object-[50%_12%]" @error="onArtError($event, tile)">
+          <img v-if="artOf(tile)" :src="artOf(tile)" alt="" decoding="async" class="absolute inset-0 size-full object-cover object-[50%_12%]" @error="nuzlolOnArtError($event, tile.id)">
           <div class="nz-art-fade absolute inset-0" />
           <span class="absolute inset-x-2 bottom-2 flex flex-col gap-0.5">
             <span class="nz-cond truncate text-[15px] text-nz-text">{{ tile.name }}</span>

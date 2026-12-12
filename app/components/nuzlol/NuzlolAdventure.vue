@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { timeAgo } from '~/utils/date'
-import { nuzlolEventTone, nuzlolLoadingArt, nuzlolNextIsCapture, nuzlolNotableEvent, nuzlolPc, nuzlolPlainText, nuzlolRestLabel, nuzlolRestLeft, nuzlolRiskRed, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
-import { nuzlolLpUnit, nuzlolWinGain, nuzlolWinsToRound } from '~/utils/lol-nuzlol-scene'
+import { nuzlolEventTone, nuzlolLoadingArt, nuzlolLpUnit, nuzlolNextIsCapture, nuzlolNotableEvent, nuzlolPc, nuzlolPlainText, nuzlolRestLabel, nuzlolRestLeft, nuzlolRiskRed, nuzlolShortName, nuzlolTeam, nuzlolWholeKit } from '~/utils/lol-nuzlol'
+import { nuzlolWinGain, nuzlolWinsToRound } from '~/utils/lol-nuzlol-scene'
 import type { LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolScene from './NuzlolScene.vue'
 
@@ -30,7 +30,7 @@ const unit = computed(() => nuzlolLpUnit(run.value))
 const live = computed(() => run.value.status === 'active' || run.value.status === 'paused')
 const limit = computed(() => Math.max(0, run.value.rules.obedienceLimit))
 
-const pendingWheels = computed(() => run.value.wheels.filter(w => w.kind !== 'sanction' && (w.status === 'ready' || w.status === 'spun')))
+const pendingWheels = computed(() => run.value.wheels.filter(w => w.status === 'ready' || w.status === 'spun'))
 
 /** Champions that may leave: why, and what to do about it. */
 const risks = computed(() => (live.value
@@ -124,7 +124,7 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
     </div>
     <div v-else-if="run.status === 'over'" class="nz-panel-red flex flex-wrap items-center gap-3.5 px-4 py-3">
       <b class="nz-cond text-[15px] tracking-[0.08em] uppercase">Run terminée</b>
-      <span class="flex-1 text-[13.5px] text-nz-muted">{{ (run.version ?? 0) >= 2 ? 'Toute l’équipe est tombée' : 'Plus aucun champion en vie' }} : tu as tenu {{ run.validGames }} games. Le mémorial garde leur histoire.</span>
+      <span class="flex-1 text-[13.5px] text-nz-muted">{{ nuzlolWholeKit(run) ? 'Toute l’équipe est tombée' : 'Plus aucun champion en vie' }} : tu as tenu {{ run.validGames }} games. Le mémorial garde leur histoire.</span>
       <button type="button" class="nz-label cursor-pointer border-0 bg-transparent p-0 text-[13px] text-nz-gold" @click="emit('tab', 'memorial')">Voir le mémorial →</button>
     </div>
 
@@ -162,7 +162,7 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
               >⚠ {{ cardRisk(c)?.short }}</span>
               <span class="absolute inset-x-1.5 bottom-1.5 z-[2] grid gap-px">
                 <strong class="nz-cond truncate text-[14px] leading-[1.05] text-nz-text">{{ nuzlolShortName(c) }}</strong>
-                <span v-if="limit" class="flex gap-px" :aria-label="`Affinité ${c.affinity} sur ${limit}`">
+                <span v-if="limit" class="flex gap-px" role="img" :aria-label="`Affinité ${c.affinity} sur ${limit}`">
                   <Icon v-for="(on, i) in hearts(c)" :key="i" name="lucide:heart" class="size-2.5" :class="on ? 'fill-nz-heart text-nz-heart' : 'text-nz-white/25'" aria-hidden="true" />
                 </span>
                 <small class="nz-label truncate text-[9.5px] text-nz-gold-2">{{ c.shiny ? 'Tous les builds' : c.build ?? '' }}</small>

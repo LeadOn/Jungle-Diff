@@ -231,7 +231,7 @@ const finish = async () => {
             title="Fermer jusqu’à la prochaine game"
             aria-hidden="true"
           >
-            <Icon name="lucide:x" class="size-3.5" />
+            <Icon name="lucide:x" class="size-3.5" aria-hidden="true" />
           </span>
         </div>
 

@@ -384,7 +384,7 @@ export class GameOnClient extends BaseApiService {
     return this.post<LoLNuzlolLiveStatusDto>('/lol/nuzlol/me/live', request, GameOnClient.opts(signal))
   }
 
-  /** Each crew member's longest run, the longest first. Anonymous. */
+  /** Each crew member's best run by the API's `summary.score`, the best first. Anonymous. */
   public getNuzlolLeaderboard(signal?: AbortSignal) {
     return this.get<LoLNuzlolLeaderboardEntryDto[]>('/lol/nuzlol/leaderboard', GameOnClient.opts(signal))
   }
@@ -430,7 +430,7 @@ export class GameOnClient extends BaseApiService {
     return this.put<LoLNuzlolAdminRunDocumentDto>(`/lol/nuzlol/admin/runs/${segment(runId)}`, request, GameOnClient.opts(signal))
   }
 
-  /** Starts a new run; the run being played is archived by the API. */
+  /** Starts a new run; the API sets aside (`parked`) the one played in the same queue. */
   public createNuzlolRun(request: LoLNuzlolCreateRunRequest, signal?: AbortSignal) {
     return this.post<LoLNuzlolRunDto>('/lol/nuzlol/runs', request, GameOnClient.opts(signal))
   }

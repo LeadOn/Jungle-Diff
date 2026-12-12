@@ -7,7 +7,7 @@ import { useNow } from '~/composables/useNow'
 import { timeAgo } from '~/utils/date'
 import { parseApiDate } from '~/utils/lol-match'
 import { adminErrorMessage } from '~/utils/lol-admin'
-import { NUZLOL_MODE_LABELS, NUZLOL_RUN_STATUS_LABELS } from '~/utils/lol-nuzlol-admin'
+import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS } from '~/utils/lol-nuzlol'
 import AdminSectionHeader from '~/components/admin/AdminSectionHeader.vue'
 import AdminButton from '~/components/admin/AdminButton.vue'
 import AdminRoute from '~/components/admin/AdminRoute.vue'
@@ -115,7 +115,7 @@ const updated = (run: LoLNuzlolAdminRunDto) => (now.value ? timeAgo(parseApiDate
               <b class="block truncate text-sm font-semibold">{{ run.player.nickname }} · Run #{{ run.number }}</b>
               <span class="block truncate font-mono text-[11px] text-ink-2">{{ run.player.riotId ?? 'sans Riot ID' }} · id {{ run.id }}</span>
             </span>
-            <span class="inline-flex h-6 w-fit items-center rounded-1 px-2 text-xs font-semibold" :class="STATUS_TONES[run.status]">{{ NUZLOL_RUN_STATUS_LABELS[run.status] }}</span>
+            <span class="inline-flex h-6 w-fit items-center rounded-1 px-2 text-xs font-semibold" :class="STATUS_TONES[run.status]">{{ NUZLOL_STATUS_LABELS[run.status] }}</span>
             <span class="hidden text-sm text-ink-2 sm:block">{{ NUZLOL_MODE_LABELS[run.mode] }} · <span class="fig">{{ run.survived }}</span> game{{ run.survived > 1 ? 's' : '' }}</span>
             <span class="col-span-2 flex items-center gap-2 text-xs text-ink-2 sm:col-span-1 sm:justify-end">
               <span v-if="run.hasUndo" class="rounded-1 border border-line-strong px-1.5 py-0.5">Undo possible</span>

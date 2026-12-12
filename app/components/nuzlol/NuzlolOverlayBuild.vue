@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { getChampionIconUrl, getItemIconUrl } from '~/utils/ddragon'
-import { nuzlolPlainText } from '~/utils/lol-nuzlol'
+import { nuzlolItemName } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolLiveBuild } from '~/lib/types'
 import { useNuzlolStore } from '~/stores/nuzlol'
 
@@ -50,7 +50,7 @@ const moreItems = computed(() => groups.value.filter(group => group.key !== 'kit
 
 const championIcon = computed(() => (props.build && props.version ? getChampionIconUrl(props.build.championId, props.version) : ''))
 const itemIcon = (id: number) => (props.version ? getItemIconUrl(id, props.version) : '')
-const itemName = (id: number) => nuzlolPlainText(store.meta?.items.find(item => item.id === id)?.name ?? `Objet ${id}`)
+const itemName = (id: number) => nuzlolItemName(store.meta, id)
 </script>
 
 <template>

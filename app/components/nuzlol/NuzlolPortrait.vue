@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { nuzlolLoadingArt } from '~/utils/lol-nuzlol'
+import { nuzlolLoadingArt, nuzlolOnArtError } from '~/utils/lol-nuzlol'
 
 /**
  * A champion's loading-screen portrait, the card every NuzLoL list is made of. A fallen champion is
@@ -35,12 +35,7 @@ const props = withDefaults(defineProps<{
 const art = computed(() => nuzlolLoadingArt(props.championId, props.skinNum))
 
 // Data Dragon lacks the loading art of some recent skins: fall back to the base skin, then to the initials.
-const onArtError = (event: Event) => {
-  const img = event.target as HTMLImageElement
-  const base = nuzlolLoadingArt(props.championId, 0)
-  if (img.src !== base) img.src = base
-  else img.classList.add('invisible')
-}
+const onArtError = (event: Event) => nuzlolOnArtError(event, props.championId)
 const fallen = computed(() => props.status !== 'alive')
 const resting = computed(() => !fallen.value && props.rest > 0)
 const initials = computed(() => props.name.slice(0, 2).toUpperCase())
@@ -65,7 +60,7 @@ const WIDTHS = { sm: 'w-[84px]', md: 'w-[120px]', lg: 'w-[176px]' } as const
         v-if="art"
         :key="art"
         :src="art"
-        :alt="name"
+        alt=""
         loading="lazy"
         class="absolute inset-0 size-full object-cover object-[50%_12%] transition-[filter] duration-200 ease-out"
         :class="fallen ? 'opacity-60 grayscale brightness-75' : resting ? 'grayscale brightness-50' : ''"

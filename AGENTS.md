@@ -242,10 +242,11 @@ game-like look, which the players asked for.
   (`NuzlolModal`) carries `nz-skin` itself.
 - Utilities: type `nz-huge` / `nz-title` / `nz-cond` / `nz-kicker` / `nz-label` / `nz-num` (Barlow
   Condensed, capitals; running text Inter); surfaces `nz-panel`, `nz-panel-gold`, `nz-panel-red`;
-  actions `nz-btn` (red), `nz-btn-ghost`, `nz-btn-light`, sized by `nz-btn-sm` / `nz-btn-lg`;
+  actions `nz-btn` (red), `nz-btn-ghost`, sized by `nz-btn-sm` / `nz-btn-lg`;
   `nz-input`, `nz-chip`, `nz-tag`, `nz-art-fade`, `nz-card-back`, `nz-coin`, `nz-ping`, `nz-holo`,
   `nz-shiny-frame`, `nz-shiny-tag`, `nz-glow-gold` / `nz-glow-red`, `nz-shadow`, `nz-stone-frame`,
-  `nz-bar-btn`, `nz-menu-item`. NuzLoL components use native `<button class="nz-btn">`, not `UiButton`.
+  `nz-bar-btn`, `nz-menu-item`, `nz-fade-edges` (a strip fading out at both ends). NuzLoL components use native
+  `<button class="nz-btn">`, not `UiButton`. The shiny's sheen and tag are `--nz-holo-*` tokens too.
 - Colour roles: **red** is action and danger; **gold** is NuzLoL's accent (wins, levels, shop gold,
   links, captures) — Canopée's gold restrictions do not apply here; **violet-pink** marks a shiny
   and nothing else; green a gain, amber a risk, teal a shared game.
@@ -261,7 +262,9 @@ game-like look, which the players asked for.
   without an event —, question marks without `upcoming`; past games may still carry double XP or an
   objective). The « PROCHAIN ROUND » callout stands over the game the round should fall on at the recent
   pace (`nuzlolWinsToRound`: LP left ÷ the average gain of the last ten wins, then the next game), never
-  simply the next one. The component scales it, pans it by drag and wheel, emits `game` on a step. It
+  simply the next one. The component scales it, pans it by drag and wheel, emits `game` on a step. The steps are
+  one tab stop (a roving tabindex: the arrows walk the trail), and the scene's SVG ids (`nzs-…`) get the instance's
+  `useId()` prefix when the markup is built. It
   rebuilds the markup only when `sceneKey` (the run fields the scene reads, `upcoming`, the patch) changes, so a
   minute's re-read of the same run replaces nothing: **a field `nuzlolScene` starts reading must join
   `sceneKey`**. `trailY` finds its segment by binary search. It
@@ -362,9 +365,13 @@ game-like look, which the players asked for.
 A League Nuzlocke on the crew's real games, ported from the standalone NuzLoL app. Every crew member
 runs their own; anyone can read them. The run is a JSON document from the API (`lol/nuzlol/...`, see
 the GameOn API's own instructions); every action is `POST runs/{id}/actions/{action}` and answers the
-run plus toasts. Types in `app/lib/types/nuzlol.ts`, helpers in `app/utils/lol-nuzlol.ts` (scene,
-picker and monsters in their own `lol-nuzlol-*.ts`), components in `app/components/nuzlol/`, shared
-state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and mobile bar with a
+run plus toasts. Types in `app/lib/types/nuzlol.ts` (the run document) and `nuzlol-api.ts` (what the routes answer
+and receive), helpers in `app/utils/lol-nuzlol.ts` (scene, picker, runes, admin and monsters in their own
+`lol-nuzlol-*.ts`), components in `app/components/nuzlol/`, shared state (meta, catalogue, toasts) in
+`useNuzlolStore`. A helper two components need lives there, never copied: an item's name (`nuzlolItemName`), a
+spell's icon (`nuzlolSpellIcon`), whether the whole kit is imposed (`nuzlolWholeKit`), the art fallback
+(`nuzlolOnArtError`), ownership in League (`nuzlolOwnsInLeague`), the points' unit (`nuzlolLpUnit`: « pts » on a
+Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlolRuneDraft`). Linked from the header and mobile bar with a
 « Bêta » chip.
 
 **Pages**
@@ -379,8 +386,8 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
   tabs: Aventure (banners, `NuzlolScene`, team, next round card, journal, eggs), **En game**
   (`NuzlolInGame`, owner of an active or paused run: what a champion may take — spells, rune pages,
   items — the live champion picked on its own, matched on uid *and* champion since uids are
-  run-local), Équipe, Roue (`NuzlolWheel`), Mémorial (`NuzlolMemorial`), Boutique, Journal, Règles
-  (admins only). The run is a `shallowRef`, always replaced whole, never changed in place. Only Aventure and
+  run-local), Équipe, Roue (`NuzlolWheelTab`), Mémorial (`NuzlolMemorial`), Boutique, Journal, Règles (`NuzlolRulesTab`,
+  admins only). The run is a `shallowRef`, always replaced whole, never changed in place. Only Aventure and
   Équipe ship with the page; the other tabs, the champion sheet and the starter reveal are async components. The
   journal draws 30 games or entries at a time (« Voir N de plus »), and grows down to a game the mountain asks for.
 - Final choices (extra item, keystone, extra spell) go through `NuzlolPicker`: search in French or
@@ -658,6 +665,10 @@ Each of these is easy to reintroduce and hard to diagnose.
 - `useNuzlolStore().fetchMeta` shares one request: it never carries a caller's signal (a page leaving would cancel
   it for the page arriving); a caller's signal only stops that caller's wait.
 - Toasts and the unlock card sit above `NuzlolModal` (z 95–96 over 90–91): a refusal inside a dialog must show.
+- `NuzlolModal` keeps Tab inside and answers Escape only when it is the dialog on top (`openNuzlolModals`), so a
+  dialog opened from another closes alone; it puts back the body's overflow as it found it.
+- The run page's tabs are a `tablist` (one tab stop, arrows, Home, End) over one `tabpanel`; its run menu is a
+  disclosure (links and buttons reached by Tab), not an ARIA `menu`, which would promise arrow keys.
 - Texts that describe a penalty must not assume one: `rules.buildPenalty` may be a mere warning.
 
 **Desktop**

@@ -8,12 +8,14 @@ import { useAdminStore } from '~/stores/admin'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { adminErrorMessage } from '~/utils/lol-admin'
 import { TIER_ORDER } from '~/utils/lol-tier'
+import { NUZLOL_DIVISIONS, NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS } from '~/utils/lol-nuzlol'
 import { nuzlolItemOptions, nuzlolKeystoneOptions, nuzlolSpellOptions } from '~/utils/lol-nuzlol-picker'
 import { nuzlolShardRows } from '~/utils/lol-nuzlol-runes'
 import {
-  NUZLOL_MODE_LABELS,
-  NUZLOL_RUN_STATUS_LABELS,
+  ADMIN_NUZLOL_FIELD as FIELD,
+  ADMIN_NUZLOL_LABEL as LABEL,
   adminChampion,
+  adminNumber as num,
   cloneRunState,
   nuzlolPlaceOf,
   nuzlolRunChanges,
@@ -97,14 +99,8 @@ const shardRows = computed(() => nuzlolShardRows(meta.value))
 const spellOptions = computed(() => nuzlolSpellOptions(meta.value?.version ?? '', nuzlol.catalog, NONE))
 
 // --- Run fields ---
-const FIELD = 'h-9 min-w-0 rounded-2 border border-line-strong bg-surface px-2.5 text-sm text-ink hover:border-ink-3'
-const LABEL = 'flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink'
-const DIVISIONS = ['I', 'II', 'III', 'IV']
+const DIVISIONS = [...NUZLOL_DIVISIONS].reverse()
 
-const num = (event: Event) => {
-  const value = Number((event.target as HTMLInputElement).value)
-  return Number.isFinite(value) ? Math.trunc(value) : 0
-}
 
 type Counter = 'gold' | 'teamChanges' | 'slotsBought' | 'winsTotal' | 'validGames' | 'streak' | 'bestStreak'
 const COUNTERS: { key: Counter, label: string }[] = [
@@ -278,7 +274,7 @@ const title = computed(() => (doc.value ? `${doc.value.player.nickname} · Run #
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             <label :class="LABEL">Statut
               <select v-model="draft.status" :class="[FIELD, 'cursor-pointer']">
-                <option v-for="(label, value) in NUZLOL_RUN_STATUS_LABELS" :key="value" :value="value">{{ label }}</option>
+                <option v-for="(label, value) in NUZLOL_STATUS_LABELS" :key="value" :value="value">{{ label }}</option>
               </select>
             </label>
             <label v-for="counter in COUNTERS" :key="counter.key" :class="LABEL">{{ counter.label }}

@@ -55,7 +55,7 @@ const confirmSwap = () => {
   swapping.value = false
 }
 
-const ownsInLeague = (c: LoLNuzlolChampion) => nuzlolOwnsInLeague(props.dto, c.key)
+const ownsInLeague = (c: LoLNuzlolChampion) => nuzlolOwnsInLeague(props.dto.ownedChampions, c.key)
 /** Named in the tooltip when someone else reads the run. */
 const ownerName = computed(() => (props.dto.canEdit ? null : props.dto.player.nickname))
 
@@ -80,7 +80,7 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
             <button type="button" class="nz-btn-ghost nz-btn-sm" @click="swapping = false">Annuler</button>
           </template>
           <button v-else-if="canSwap" type="button" class="nz-btn-ghost nz-btn-sm" @click="startSwap">
-            <Icon name="lucide:arrow-left-right" class="size-3.5" />
+            <Icon name="lucide:arrow-left-right" class="size-3.5" aria-hidden="true" />
             Changer l’équipe
           </button>
         </div>

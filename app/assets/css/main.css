@@ -135,6 +135,16 @@
   --nz-heart: oklch(0.7 0.19 10);
   --nz-shiny: oklch(0.91 0.06 315);
   --nz-shiny-deep: oklch(0.3 0.08 310);
+  --nz-shiny-glow: oklch(0.68 0.16 310);
+  /* The holographic sheen of a shiny: pink, sky, sun, mint (the sheen at reduced alpha, the tag solid). */
+  --nz-holo-pink: oklch(0.75 0.17 340);
+  --nz-holo-sky: oklch(0.85 0.1 220);
+  --nz-holo-sun: oklch(0.93 0.12 100);
+  --nz-holo-mint: oklch(0.9 0.13 150);
+  --nz-holo-tag-pink: oklch(0.88 0.08 340);
+  --nz-holo-tag-sky: oklch(0.9 0.07 220);
+  --nz-holo-tag-sun: oklch(0.93 0.1 100);
+  --nz-on-holo: oklch(0.2 0.04 310);
   --nz-stone: oklch(0.38 0.012 265); /* the memorial's headstones */
   --nz-stone-deep: oklch(0.23 0.008 265);
   --nz-white: oklch(1 0 0);
@@ -476,24 +486,12 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: var(--nz-btn-h, 2.25rem); padding: 0 var(--nz-btn-px, 14px); border-radius: 4px;
   border: 1px solid var(--nz-line-2);
-  background: oklch(1 0 0 / 0.02);
+  background: color-mix(in oklch, var(--nz-white) 2%, transparent);
   color: var(--nz-text);
   font-family: var(--nz-font-cond); font-stretch: 62%; font-weight: 700; font-size: var(--nz-btn-fs, 0.875rem); line-height: 1; letter-spacing: 0.08em; text-transform: uppercase;
   white-space: nowrap; text-decoration: none; cursor: pointer;
   transition: border-color 150ms ease-out, background-color 150ms ease-out, color 150ms ease-out;
   &:hover:not(:disabled) { border-color: var(--nz-gold); background: color-mix(in oklch, var(--nz-gold) 7%, transparent); }
-  &:disabled { cursor: not-allowed; opacity: 0.45; }
-}
-@utility nz-btn-light {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: var(--nz-btn-h, 2.5rem); padding: 0 var(--nz-btn-px, 18px); border-radius: 4px;
-  border: 1px solid var(--nz-text);
-  background: var(--nz-text);
-  color: var(--nz-deep);
-  font-family: var(--nz-font-cond); font-stretch: 62%; font-weight: 700; font-size: var(--nz-btn-fs, 0.9375rem); line-height: 1; letter-spacing: 0.1em; text-transform: uppercase;
-  white-space: nowrap; text-decoration: none; cursor: pointer;
-  transition: filter 150ms ease-out;
-  &:hover:not(:disabled) { filter: brightness(0.92); }
   &:disabled { cursor: not-allowed; opacity: 0.45; }
 }
 /* Sizes go through variables, so they never depend on the order Tailwind emits utilities in. */
@@ -538,24 +536,27 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
   display: inline-flex; align-items: center; gap: 3px;
   padding: 3px 6px; border-radius: 3px;
   background: color-mix(in oklch, var(--nz-deep) 78%, transparent);
-  border: 1px solid oklch(1 0 0 / 0.14);
+  border: 1px solid color-mix(in oklch, var(--nz-white) 14%, transparent);
   font-family: var(--nz-font-cond); font-stretch: 62%; font-weight: 700; font-size: 0.6875rem; line-height: 1.1; letter-spacing: 0.08em; text-transform: uppercase;
   white-space: nowrap;
 }
 
+/* Fades a horizontal strip out at both ends (a mask reads alpha only). */
+@utility nz-fade-edges { mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent); }
+
 /* Shiny: the zip's holographic sheen, violet-pink like a rare knife, never gold. */
 @utility nz-holo {
-  background-image: linear-gradient(115deg, transparent 20%, oklch(0.75 0.17 340 / 0.35) 32%, oklch(0.85 0.1 220 / 0.4) 42%, oklch(0.93 0.12 100 / 0.38) 52%, oklch(0.9 0.13 150 / 0.3) 62%, transparent 75%);
+  background-image: linear-gradient(115deg, transparent 20%, color-mix(in oklch, var(--nz-holo-pink) 35%, transparent) 32%, color-mix(in oklch, var(--nz-holo-sky) 40%, transparent) 42%, color-mix(in oklch, var(--nz-holo-sun) 38%, transparent) 52%, color-mix(in oklch, var(--nz-holo-mint) 30%, transparent) 62%, transparent 75%);
   background-size: 250% 250%;
   mix-blend-mode: color-dodge;
   animation: nz-holo 4.5s linear infinite;
 }
-@utility nz-shiny-frame { border-color: var(--nz-shiny); box-shadow: 0 0 0 1px color-mix(in oklch, var(--nz-shiny) 40%, transparent), 0 0 26px oklch(0.68 0.16 310 / 0.35); }
+@utility nz-shiny-frame { border-color: var(--nz-shiny); box-shadow: 0 0 0 1px color-mix(in oklch, var(--nz-shiny) 40%, transparent), 0 0 26px color-mix(in oklch, var(--nz-shiny-glow) 35%, transparent); }
 @utility nz-shiny-tag {
   display: inline-flex; align-items: center; gap: 3px;
   padding: 3px 6px; border-radius: 3px;
-  background: linear-gradient(90deg, oklch(0.88 0.08 340), oklch(0.9 0.07 220), oklch(0.93 0.1 100));
-  color: oklch(0.2 0.04 310);
+  background: linear-gradient(90deg, var(--nz-holo-tag-pink), var(--nz-holo-tag-sky), var(--nz-holo-tag-sun));
+  color: var(--nz-on-holo);
   font-family: var(--nz-font-cond); font-stretch: 62%; font-weight: 800; font-size: 0.6875rem; line-height: 1.1; letter-spacing: 0.12em; text-transform: uppercase;
 }
 
@@ -584,7 +585,7 @@ input::placeholder { color: var(--ink-3); opacity: 1; }
 @utility nz-card-back {
   background:
     radial-gradient(circle at 50% 42%, color-mix(in oklch, var(--nz-red) 22%, transparent), transparent 55%),
-    repeating-linear-gradient(45deg, oklch(1 0 0 / 0.025) 0 10px, transparent 10px 20px),
+    repeating-linear-gradient(45deg, color-mix(in oklch, var(--nz-white) 2.5%, transparent) 0 10px, transparent 10px 20px),
     linear-gradient(160deg, var(--nz-panel-2), var(--nz-deep));
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--nz-gold) 55%, transparent), inset 0 0 0 7px var(--nz-deep), inset 0 0 0 8px color-mix(in oklch, var(--nz-gold) 25%, transparent);
 }

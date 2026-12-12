@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { getChampionIconUrl } from '~/utils/ddragon'
 import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS } from '~/utils/lol-nuzlol'
@@ -41,10 +41,16 @@ const sceneKey = computed(() => {
     r.team, r.champions, r.games, r.wheels, r.badges, props.upcoming ?? null, store.meta?.version ?? null,
   ])
 })
+// SVG ids are document-wide: the scene's own (`nzs-…`, clip paths and gradients) get this instance's prefix.
+const idPrefix = useId()
+const scoped = (html: string) => html.replace(/(id="|url\(#|href="#)nzs-/g, `$1${idPrefix}-nzs-`)
 let built: { key: string, model: NuzlolSceneModel } | null = null
 const model = computed(() => {
   const key = sceneKey.value
-  if (built?.key !== key) built = { key, model: nuzlolScene(props.run, { icon, upcoming: props.upcoming }) }
+  if (built?.key !== key) {
+    const drawn = nuzlolScene(props.run, { icon, upcoming: props.upcoming })
+    built = { key, model: { ...drawn, art: scoped(drawn.art), track: scoped(drawn.track), weatherHtml: scoped(drawn.weatherHtml) } }
+  }
   return built.model
 })
 const art = ref<NuzlolSceneArt>(model.value.artKey)
@@ -94,6 +100,7 @@ watch(model, async (next, prev) => {
   const keep = track.value?.scrollLeft ?? 0
   await nextTick()
   layout()
+  rove()
   if (prev && next.focusX > prev.focusX) focus(true)
   else if (track.value) {
     track.value.scrollLeft = keep
@@ -145,17 +152,41 @@ const onClick = (event: MouseEvent) => {
   const no = stepOf(event.target)
   if (no != null) emit('game', no)
 }
+/**
+ * The steps are one tab stop (a roving tabindex): the latest game, or the one last reached; the arrows move along the
+ * trail, Home and End to its ends, Enter or Space opens the game.
+ */
+let rovingNo: number | null = null
+const steps = () => [...(track.value?.querySelectorAll<SVGGElement>('.sc-node[data-no]') ?? [])]
+  .sort((a, b) => Number(a.dataset.no) - Number(b.dataset.no))
+const rove = () => {
+  const all = steps()
+  const current = all.find(n => Number(n.dataset.no) === rovingNo) ?? all[all.length - 1]
+  for (const n of all) n.setAttribute('tabindex', n === current ? '0' : '-1')
+}
 const onKey = (event: KeyboardEvent) => {
-  if (event.key !== 'Enter' && event.key !== ' ') return
   const no = stepOf(event.target)
   if (no == null) return
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    emit('game', no)
+    return
+  }
+  const all = steps()
+  const at = all.findIndex(n => Number(n.dataset.no) === no)
+  const next = { ArrowRight: at + 1, ArrowUp: at + 1, ArrowLeft: at - 1, ArrowDown: at - 1, Home: 0, End: all.length - 1 }[event.key]
+  const target = next === undefined ? undefined : all[Math.max(0, Math.min(all.length - 1, next))]
+  if (!target) return
   event.preventDefault()
-  emit('game', no)
+  rovingNo = Number(target.dataset.no)
+  rove()
+  target.focus()
 }
 
 let observer: ResizeObserver | null = null
 onMounted(() => {
   layout()
+  rove()
   focus(false)
   observer = new ResizeObserver(() => {
     layout()
@@ -224,7 +255,7 @@ const statusLabel = computed(() => NUZLOL_STATUS_LABELS[props.run.status].toUppe
 
     <div class="pointer-events-none absolute top-3.5 left-3.5 z-[4] min-w-[170px] rounded-2 border border-nz-white/10 bg-nz-deep/72 px-[15px] py-[11px] backdrop-blur-sm sm:left-[164px]">
       <p class="nz-label m-0 text-nz-muted">Run #{{ run.number }} · {{ NUZLOL_MODE_LABELS[run.mode] }} · {{ statusLabel }}</p>
-      <p class="nz-cond mt-1 mb-1 text-[28px] leading-[1.05] tracking-[0.02em]" :style="model.rankColor ? { color: model.rankColor } : undefined">{{ model.rankLabel }}</p>
+      <p class="nz-cond mt-1 mb-1 text-[28px] leading-[1.05] tracking-[0.02em] text-[var(--tier,var(--nz-text))]" :style="model.rankColor ? { '--tier': model.rankColor } : undefined">{{ model.rankLabel }}</p>
       <p class="nz-label m-0 text-[11px] leading-[1.45] text-nz-text/85">{{ model.sub }}</p>
       <p class="mt-1.5 mb-0 text-[13px] font-semibold italic leading-[1.2] text-nz-gold-2">{{ model.biomeLabel }}</p>
       <p v-if="model.mmr" class="nz-label mt-1.5 mb-0 text-nz-text-2">{{ model.mmr }}</p>

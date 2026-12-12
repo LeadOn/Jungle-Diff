@@ -172,15 +172,18 @@ onBeforeUnmount(() => {
             </h3>
             <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2.5 p-0">
               <li v-for="{ champion: c, wait, note } in rows" :key="c.uid" class="flex flex-col gap-1">
+                <!-- Nothing to choose: the portraits only show who is in the draw. -->
                 <button
+                  v-if="needed"
                   type="button"
                   class="block w-full cursor-pointer border-0 bg-transparent p-0 text-left disabled:cursor-not-allowed disabled:opacity-50"
-                  :disabled="!needed || wait > 0"
-                  :aria-pressed="needed ? chosen.includes(c.uid) : undefined"
+                  :disabled="wait > 0"
+                  :aria-pressed="chosen.includes(c.uid)"
                   @click="toggle(c.uid)"
                 >
                   <NuzlolPortrait :champion-id="c.championId" :skin-num="c.skinNum" :name="nuzlolShortName(c)" :shiny="c.shiny" :level="c.level" size="sm" :selected="chosen.includes(c.uid)" fluid />
                 </button>
+                <NuzlolPortrait v-else :champion-id="c.championId" :skin-num="c.skinNum" :name="nuzlolShortName(c)" :shiny="c.shiny" :level="c.level" size="sm" fluid />
                 <span class="nz-label truncate text-[10px] text-nz-muted">{{ note }}</span>
               </li>
             </ul>
@@ -203,7 +206,7 @@ onBeforeUnmount(() => {
 
           <div class="flex flex-wrap items-center gap-3">
             <button type="button" class="nz-btn" :disabled="!canLay || busy" :aria-busy="busy || undefined" @click="lay">
-              <Icon name="lucide:egg" class="size-4" />
+              <Icon name="lucide:egg" class="size-4" aria-hidden="true" />
               {{ needed === 0 ? 'Lancer le tirage' : 'Pondre l’œuf' }}
               · {{ coupons > 0 ? 'avec un bon' : `${price} or` }}
             </button>

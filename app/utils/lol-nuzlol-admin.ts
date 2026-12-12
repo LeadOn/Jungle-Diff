@@ -3,7 +3,6 @@ import type {
   LoLNuzlolChampionStatus,
   LoLNuzlolMetaChampionDto,
   LoLNuzlolRunState,
-  LoLNuzlolRunStatus,
 } from '~/lib/types'
 
 /**
@@ -12,22 +11,22 @@ import type {
  * statuses, places, limits) and journals the edit; these helpers only shape the copy.
  */
 
-export const NUZLOL_RUN_STATUS_LABELS: Record<LoLNuzlolRunStatus, string> = {
-  starter: 'Choix du starter',
-  active: 'En cours',
-  paused: 'En pause',
-  parked: 'Mise de côté',
-  over: 'Terminée',
-  abandoned: 'Abandonnée',
-}
-
 export const NUZLOL_CHAMPION_STATUS_LABELS: Record<LoLNuzlolChampionStatus, string> = {
   alive: 'En vie',
   dead: 'Tombé',
   gone: 'Parti',
 }
 
-export const NUZLOL_MODE_LABELS = { solo: 'Solo/Duo', flex: 'Flex', normal: 'Normale' } as const
+/** The editor's form classes, shared by the run page and the champion editor. */
+export const ADMIN_NUZLOL_FIELD = 'h-9 min-w-0 rounded-2 border border-line-strong bg-surface px-2.5 text-sm text-ink hover:border-ink-3'
+export const ADMIN_NUZLOL_LABEL = 'flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink'
+export const ADMIN_NUZLOL_HINT = 'text-[12px] font-normal leading-snug text-ink-2'
+
+/** A number field's value as a whole number, 0 when it is not one. */
+export function adminNumber(event: Event): number {
+  const value = Number((event.target as HTMLInputElement).value)
+  return Number.isFinite(value) ? Math.trunc(value) : 0
+}
 
 export type NuzlolPlace = 'team' | 'pc' | 'none'
 
@@ -51,13 +50,8 @@ export function setNuzlolPlace(run: LoLNuzlolRunState, uid: string, place: Nuzlo
   else if (place === 'pc') run.pc.push(uid)
 }
 
-/** "3006, 1001 6672" → [3006, 1001, 6672]: any run of digits counts, the rest separates. */
-export function parseIdList(text: string): number[] {
-  return (text.match(/\d+/g) ?? []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0)
-}
-
 /** The next free champion uid: champions, wheels and eggs share one counter (`seq`), which the API moves past it. */
-export function nextChampionUid(run: LoLNuzlolRunState): string {
+function nextChampionUid(run: LoLNuzlolRunState): string {
   const ids = [...run.champions.map(c => c.uid), ...(run.wheels ?? []).map(w => w.id), ...(run.eggs ?? []).map(e => e.id)]
   const highest = Math.max(run.seq ?? 0, ...ids.map(id => Number(/\d+/.exec(id)?.[0] ?? 0)))
   return `c${highest + 1}`

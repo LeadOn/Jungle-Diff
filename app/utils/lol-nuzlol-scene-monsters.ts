@@ -48,10 +48,6 @@ const EGGS: Record<NuzlolEggKind, Egg> = {
   scryersBloom: { title: 'Une fleur de clairvoyance', icon: 'sru_plant_vision/hud/sru_plant_vision_circle.png', size: 0.75 },
 }
 
-export const NUZLOL_EGG_TITLES = Object.fromEntries(
-  Object.entries(EGGS).map(([kind, egg]) => [kind, egg.title]),
-) as Record<NuzlolEggKind, string>
-
 /** The round cut of a portrait (the ward's icon is square), for the track's `<defs>`. */
 export const NUZLOL_EGG_DEFS = '<clipPath id="nzs-egg-round" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath>'
 
@@ -80,5 +76,3 @@ export function nuzlolEgg(kind: NuzlolEggKind, x: number, y: number, s: number, 
     + '</g></g></g>'
 }
 
-/** A camp's trodden clearing, under its monster. */
-export const nuzlolCampClearing = (x: number, y: number, s: number, ground: string) => `<ellipse cx="${r1(x)}" cy="${r1(y + 2 * s)}" rx="${r1(46 * s)}" ry="${r1(9 * s)}" fill="${ground}" opacity=".55"/>`

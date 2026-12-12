@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useNuzlolVoice } from '~/composables/useNuzlolVoice'
 import type { LoLNuzlolStarterOption } from '~/lib/types'
-import { nuzlolLoadingArt } from '~/utils/lol-nuzlol'
+import { nuzlolLoadingArt, nuzlolOnArtError, nuzlolOwnsInLeague } from '~/utils/lol-nuzlol'
 import NuzlolKit from './NuzlolKit.vue'
 import NuzlolOwnedNote from './NuzlolOwnedNote.vue'
 import NuzlolOwnedTag from './NuzlolOwnedTag.vue'
@@ -38,11 +38,7 @@ const nickname = ref('')
 
 const allRevealed = computed(() => revealed.value >= props.options.length)
 
-const league = computed(() => (props.leagueOwned ? new Set(props.leagueOwned) : null))
-const ownsInLeague = (key: string): boolean | null | undefined => {
-  if (props.leagueOwned === undefined) return undefined
-  return league.value ? league.value.has(key) : null
-}
+const ownsInLeague = (key: string) => nuzlolOwnsInLeague(props.leagueOwned, key)
 
 const revealNext = () => {
   const option = props.options[revealed.value]
@@ -58,12 +54,6 @@ const pick = (index: number) => {
 }
 
 // Data Dragon lacks the loading art of some recent skins: fall back to the base skin, then to nothing.
-const onArtError = (event: Event, championId: string) => {
-  const img = event.target as HTMLImageElement
-  const base = nuzlolLoadingArt(championId, 0)
-  if (img.src !== base) img.src = base
-  else img.classList.add('invisible')
-}
 
 const confirm = () => {
   if (picked.value == null) return
@@ -83,7 +73,7 @@ const confirm = () => {
         <NuzlolOwnedNote :owned-champions="leagueOwned" :can-edit="canEdit" class="mt-2" />
       </div>
       <button v-if="canEdit && !allRevealed" type="button" class="nz-btn" @click="revealNext">
-        <Icon name="lucide:eye" class="size-4" />
+        <Icon name="lucide:eye" class="size-4" aria-hidden="true" />
         Révéler le {{ revealed === 0 ? '1er' : `${revealed + 1}e` }}
       </button>
     </div>
@@ -116,7 +106,7 @@ const confirm = () => {
               :src="nuzlolLoadingArt(option.championId, option.skinNum)"
               :alt="option.name"
               class="absolute inset-0 size-full object-cover object-[50%_12%]"
-              @error="onArtError($event, option.championId)"
+              @error="nuzlolOnArtError($event, option.championId)"
             >
             <span v-if="option.shiny" class="nz-holo absolute inset-0" aria-hidden="true" />
             <span class="nz-art-fade-both absolute inset-0" aria-hidden="true" />
@@ -137,7 +127,7 @@ const confirm = () => {
               class="nz-tag pointer-events-auto w-fit cursor-pointer text-nz-gold-2 hover:border-nz-gold"
               @click="voice.play(option.key)"
             >
-              <Icon name="lucide:volume-2" class="size-3" />
+              <Icon name="lucide:volume-2" class="size-3" aria-hidden="true" />
               Réécouter
             </button>
           </div>
