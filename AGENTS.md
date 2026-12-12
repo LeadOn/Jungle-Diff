@@ -1,0 +1,621 @@
+# JungleDiff — instructions for coding agents
+
+JungleDiff is a League of Legends stats tracker for a closed group of players ("the crew"). It reads
+match data from the GameOn API (a separate repository), enriches it with Riot's Data Dragon CDN, and
+shows ladders, player profiles, per-match analysis, an AI coach and NuzLoL, a Nuzlocke played on the
+crew's real games. A Tauri desktop app (`desktop/`) wraps the site and reads the League client.
+The interface is French; there is no public sign-up — signing in lets a crew member edit their
+profile, play NuzLoL and, for admins, manage the crew.
+
+This file is the only instruction file. `CLAUDE.md` just imports it; Cursor, Windsurf, Copilot and
+Codex read `AGENTS.md` directly. Product documentation for humans lives in `README.md`, the desktop
+app's build and release procedure in `desktop/BUILD.md` (French), the design system in `docs/canopee/`.
+
+## Non-negotiables
+
+1. **Code and comments in English; everything the user reads in French** (UI labels, rendered error
+   messages, `useSeoMeta`).
+2. **No token ever reaches the browser.** Every data call goes through Nitro (`/api/gameon/...`).
+3. **The NuzLoL rule engine is the API's.** The front renders the run and sends actions; it never
+   decides a rule and never rolls a random draw.
+4. **No raw colour in a `.vue` file** — tokens only (see Design system).
+5. **Never present fabricated data as live.** A value without a backing API field gets
+   `app/components/ui/MockBadge.vue` (inside a `relative` parent).
+6. **Run the gate** (below) before calling a change done; there is no CI.
+7. **Keep this file and `README.md` current** with every feature or technical change.
+
+## Stack
+
+- Nuxt 4 (SSR, `app/` directory, Nitro routes under `server/`), Vue Composition API with
+  `<script setup>` only, TypeScript strict (`any` is a lint error), Pinia setup stores.
+- Tailwind CSS v4 over a CSS-variable design system (`app/assets/css/main.css`).
+- Keycloak OIDC implemented **server-side** in Nitro — no OIDC library ships to the browser.
+- `@nuxt/fonts` (self-hosted Archivo and Geist Mono; Barlow Condensed and Inter for NuzLoL only),
+  `@nuxt/icon` (lucide), `chart.js` + `vue-chartjs`.
+- Playwright (e2e), ESLint via `@nuxt/eslint`.
+- Desktop app: Tauri 2, Rust (`desktop/src-tauri/`), its own `package.json`.
+
+## Commands and the pre-deploy gate
+
+Delivery is manual and nothing runs these for you. All must pass:
+
+```bash
+npm run lint              # 0 errors, 0 warnings
+npx vue-tsc --noEmit
+npm audit --omit=dev --audit-level=high
+npm run build             # the e2e suite boots .output
+npm run test:e2e
+node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localhost:3000/stats \
+  http://localhost:3000/summoner/<id> http://localhost:3000/game/<matchId>/<playerId>
+# when desktop/src-tauri changed:
+(cd desktop/src-tauri && cargo test && cargo clippy --all-targets)
+```
+
+- Tests target the **production build**, not `nuxt dev` (CSP nonce, SWR rules and real 404s differ
+  under Vite). `reuseExistingServer` is on: a server already on the port — and its possibly stale
+  `.output` — is reused, so rebuild before a run that must be trusted.
+- `tests/smoke.spec.ts` needs **no upstream and no secrets**; keep it that way. Specs needing live
+  data skip themselves when `NUXT_PUBLIC_GAME_ON_API_URL` is unset (source `.env` to run them).
+- The contrast audit checks every visible text against WCAG AA at 1440 and 375 px, both themes,
+  through scrims and pills; it exits 1 on any failure.
+- Docker: `npm ci`, Node 24 LTS, `USER node`, a HEALTHCHECK on `/healthz`, only `.output` in the
+  runtime image. Nothing builds it automatically: verify it by hand when it changes. No
+  `NUXT_PUBLIC_*` is baked at build time — all are read at container start; do not reintroduce
+  build args for them.
+- Versions: the site's is `package.json` (and the changelog table in `README.md`); the desktop app's
+  is separate (see Desktop app). Deploy order when a change spans them: **API, then site, then app.**
+
+## Repository layout
+
+| Path | Holds |
+|---|---|
+| `app/pages/` | Pages: load data (`useAsyncData`) and own the layout |
+| `app/components/ui/` | Generic, domain-free primitives (used as `Ui*`) |
+| `app/components/home/`, `lol/`, `lol/game/` | Dashboard, LoL entities, match page |
+| `app/components/admin/`, `nuzlol/`, `desktop/` | Admin space (`Admin*`), NuzLoL (`Nuzlol*`), `/desktop` panels (`Desktop*`) |
+| `app/composables/` | Reusable logic, API client injection |
+| `app/stores/` | Pinia setup stores |
+| `app/lib/api/` | Typed HTTP clients on `BaseApiService` |
+| `app/lib/types/` | Domain interfaces, re-exported by `app/lib/types/index.ts` |
+| `app/utils/` | Pure helpers |
+| `shared/types/`, `shared/utils/` | Used by Nitro and the app (`#shared`, utils imported by explicit path) |
+| `server/api/`, `routes/`, `middleware/`, `plugins/`, `utils/` | Nitro |
+| `tests/` | Playwright specs |
+| `desktop/` | The Tauri app |
+| `docs/canopee/` | Design system spec, reference mock-ups, contrast audit |
+
+## Conventions
+
+**Naming**
+- Components: PascalCase files. Nuxt prefixes by directory (`ui/AppImage.vue` → `<UiAppImage>`).
+  `ui/` primitives are used through their prefixed auto-import; pages import domain components
+  explicitly and keep their short name. Follow whatever the surrounding file does.
+- Domain prefixes: `Lol*` for LoL entities, `LolGame*` under `lol/game/`, `*Aside` for the profile's
+  side panels, `Admin*`, `Nuzlol*`, `Desktop*`.
+- Stores: `app/stores/<domain>.ts` exporting `use<Domain>Store`. Composables: file named after the
+  function.
+- Utils: kebab-case, LoL helpers prefixed `lol-` (`lol-tier.ts`); generic ones not (`theme.ts`).
+  `app/utils/` is auto-imported but **always imported explicitly** — match that.
+- Types: LoL types prefixed `LoL` (`LoLGameDto`), API payloads end in `Dto`. `LeaguePlayer` and
+  `LeagueOfLegendsRank` predate the rule and keep their names.
+- Server routes `<name>.<method>.ts` (the suffix restricts the verb). Server utils kebab-case,
+  imported by **relative path**, not Nitro's auto-import.
+- Template props and events kebab-case, camelCase in script; `v-model` pairs use `update:<prop>`.
+
+**Code quality**
+- `import type` for type-only imports.
+- Tailwind utilities over inline styles; no heavy logic in templates (computed or composables).
+- Map failures to `AppError`; ignore deliberate cancellations with `isAbortError`.
+- Long-running or filterable views pass an `AbortSignal` so a late answer cannot overwrite newer
+  state; every `GameOnClient` method accepts one.
+- A `setInterval` poll is cleared in `onBeforeUnmount`, along with `abort()`.
+
+## Architecture
+
+### Data flow
+
+- Browser and SSR talk to Nitro only, never to an upstream directly:
+  - `server/api/gameon/[...path].ts` proxies the GameOn API with the session's bearer.
+    `ALLOWED_PREFIXES` bounds what the front may reach (widen it deliberately); `DELETE` is allowed
+    by exact path shape only (`DELETE_PATHS`, today `lol/summoner/smurfs/{id}`), anything else is a
+    `405`.
+  - `server/api/ddragon/versions.get.ts`: Riot's version list, cached 1 h with a 24 h stale window.
+  - `server/api/ddragon/catalog.get.ts?version=`: NuzLoL's picker catalogue (items, runes, summoner
+    spells in French and English, `DdragonCatalog` in `shared/types/`, built by
+    `server/utils/ddragon-catalog.ts`), cached a day, one week stale. Only one of the 20 latest
+    patches is accepted, else `404`: the route is anonymous, so nothing else may reach the CDN. Rift
+    items only — a six-digit id is another mode's copy of a Rift item and is left out.
+  - `server/api/desktop/update.get.ts`: the desktop app's update manifest (see Desktop app).
+- The only direct hits on the GameOn API are anonymous `<img src>` URLs built from
+  `config.public.gameOnApiUrl`.
+- `BaseApiService` (`app/lib/api/`): 120 s timeout, one retry on reads, none on writes, failures as
+  `AppError`, path segments through `encodePathSegment`. The proxy's `UPSTREAM_TIMEOUT_MS` is also
+  120 s and **the two move together** (the lower one wins). The ceiling is wide on purpose: the API's
+  aggregates are slow (`/lol/Stats/global` 65–73 s, `/lol/Home` 7–13 s).
+- **Authenticated reads run after mount.** Nuxt's `$fetch` does not forward the browser's cookies on
+  an SSR call to `/api/gameon`, so an SSR read reaches the API anonymously. Server-render only what
+  is anonymous upstream; `/settings`, the admin space and NuzLoL runs load in `onMounted`.
+- Caching: `/` and `/stats` are served through Nitro SWR (60 s); `/settings`, `/admin/**` and
+  `/api/auth/**` are `no-store`. Fresh data in the `lol` store (home stats, players, last matches)
+  sits behind a 60 s window, and its `useAsyncData` callers pass
+  `getCachedData: cacheOnlyDuringHydration` (`app/utils/async-data.ts`) — both halves are required:
+  the store window alone never re-runs, forcing the handler alone breaks hydration.
+- `usePatchStore` is a read-only view over `useLolStore().versions`: one version list per request.
+- A page of recent games is `RECENT_MATCHES_PAGE_SIZE` (6, `app/stores/lol.ts`), shared by the SSR
+  preload and the feed's pagination so offsets line up.
+
+### Authentication
+
+- Tokens live in `httpOnly` + `SameSite=Lax` cookies set by Nitro; the browser never reads one.
+  `app/stores/auth.ts` holds only `isAuthenticated`, the `SessionUser` and its roles — no
+  `getToken()`, ever.
+- `offline_access` is requested on purpose: a ~30-day session, safe **because** the refresh token
+  stays server-side.
+- `resolveAccessToken` (`server/utils/access-token.ts`) refreshes an expired access token. Requests
+  that arrive together with the same refresh token share **one** refresh (result kept 30 s): tabs,
+  and the desktop app's main window with its overlays loading at once, would otherwise present one
+  refresh token several times, which a realm revoking used refresh tokens refuses — clearing the
+  session everywhere. It is in-process, so it holds for a single instance.
+- Roles come from the session: `authStore.isAdmin` checks the `gameon_admin` realm role (`ADMIN_ROLE`,
+  `shared/utils/admin-access.ts`).
+- Pages are public by default. `definePageMeta({ auth: true })` requires a session, checked on the
+  client only. `admin: true` (implies `auth`) is **also checked during SSR**:
+  `server/middleware/admin-session.ts` resolves the session on admin paths (`isAdminPath`, which
+  normalises case and percent-encoding like vue-router) into `event.context.sessionUser`, and
+  `app/middleware/auth.global.ts` reads it — anonymous → `302` to `/api/auth/login`, signed in without
+  the role → a real `403` (`error.vue`, « Accès réservé »). It is Nitro middleware, not an SSR call
+  to `/api/auth/session`, because a refresh there rotates the refresh token and a sub-request would
+  drop the rotated cookie. The API checks the role on every admin route anyway.
+- CSP (`server/utils/csp.ts`): `connect-src` is our origin and the Riot CDNs, `media-src` adds
+  CommunityDragon (NuzLoL voices). Inline scripts need the nonce, issued in `server/plugins/csp.ts`
+  during the render (not in middleware) so it stays in step with SWR-cached HTML;
+  `type="application/json"` blocks need none. The desktop app needs no CSP entry (Tauri IPC, not
+  the network).
+
+## Design system
+
+### Canopée (every page but NuzLoL)
+
+Specified in `docs/canopee/` (`DESIGN-SYSTEM.md` in French, `reference/` mock-ups holding exact
+values).
+
+- **Tokens**: raw OKLCH values on `:root` and `:root.dark` in `main.css`, mapped in `@theme`
+  (`--color-paper`…). Write `bg-surface`, `text-ink-2`, `border-line`; never a hex, `rgb()`, `oklch()`,
+  `hsl()` or named colour in a component (`color-mix()` over tokens is fine). Shadows and scrims are
+  `@utility` classes (`shadow-card`, `shadow-float`, `shadow-hair`, `bg-overlay`, `bg-scrim-side`,
+  `bg-scrim-rise`, `bg-photo-scrim`).
+- **Colour roles**: neutrals `paper` (page), `surface` (cards), `sunken`, `raised`, `line` /
+  `line-strong`, text `ink` / `ink-2` / `ink-3` (`ink-3` is the lightest text allowed). Brand
+  `canopy` (links, selection, light-theme focus), `shell` (logo only). **Gold** only for the ladder's
+  #1, « Vous », the mobile search button and the dark-theme focus ring. **Result colours** (`win*`,
+  `loss*`) only on what is won or lost. `night` (`bg-night`, `text-on-night*`) is the band that stays
+  dark in both themes (footer, tooltips, mobile bar, heroes, pills over art); `ink` is body text and
+  flips — `bg-ink text-paper` is the inverted primary button.
+- **Data colours**: tier tints (`tierTint`, `TIER_TINTS` in `lol-tier.ts`) are OKLCH data handed to
+  CSS through `:style="{ '--tier': tierTint(tier) }"`, read as `var(--tier, var(--tier-none))`; only
+  `--on-tier` and `--tier-none` are tokens. The match page's are tokens: sides (`side-blue` /
+  `side-red` with `-ink`, `-soft` — a side is not a result), damage types (`dmg-physical`,
+  `dmg-magic`, `dmg-true`), ACE (`violet-ink`, `violet-soft`), `picked`. Ratings map to tones through
+  `ratingTone` / `ratingToneClass` (`lol-match.ts`).
+- **Type**: Archivo (width axis 62–125) and Geist Mono. Roles `type-d1/d2/d3`, `type-title`,
+  `type-body`, `type-small`, `type-label`, `fig` (every figure: condensed, tabular), `type-mono`
+  (times, durations, patches, Riot tags, ids).
+- **Radii**: `rounded-1` 4 px (badges, items), `-2` 6 px (buttons, fields), `-3` 10 px (palette,
+  tooltips, bands), `-4` 14 px, `-5` 18 px (cards). A child is never rounder than its parent.
+  `rounded-full` only for avatars, number chips, player filter chips and the live dot.
+- **Surfaces**: cards `rounded-5 bg-surface shadow-card` with a faint line (`UiPanel`);
+  `shadow-float` only for the palette, modals, menus, tooltips.
+- **Text over splash art has no halo**: it sits on a scrim or a night pill (`bg-night/80
+  text-on-night`), and the element holding the art carries `data-photo` for the contrast audit.
+  Splash art appears on the podium, the player of the week, the three heroes (profile, match, NuzLoL
+  run), NuzLoL's capture reveal and hub banner — nowhere else.
+- **Motion**: 120–200 ms `ease-out`, no spring, no hover lift, no decorative loop. The one
+  orchestrated moment is the ladder reordering (620 ms, `ease-glide`, FLIP); the live dot and
+  spinners are the only infinite animations. `prefers-reduced-motion` is honoured globally.
+- **Primitives** (`app/components/ui/`): `UiButton` (primary / secondary / quiet / gold / night,
+  sm / md / lg, `busy`), `UiSegmented`, `UiSwitch`, `UiPlayerChip`, `UiPanel` (`title`,
+  `heading-tag`, `title-id`, `meta`, `link-to`), `UiStatus`, `UiSkeleton`, `UiEmptyState`,
+  `UiErrorState` (`title`, `description`, `retry-label` or an `actions` slot), `UiStatusDot`. Domain
+  indicators: `LolLpBadge`, `LolFormPills` (oldest game left), `LolRankEmblem`. The admin space keeps
+  `AdminButton` / `AdminSwitch` (a `busy` `AdminButton` is also disabled).
+- **Theme**: light by default; `.dark` on `<html>` switches every raw value; `public/theme-init.js`
+  applies a stored choice before first paint (`error.vue` loads it too). Read and write the theme
+  through `app/utils/theme.ts`, never by testing the class. Only the `dark:` variant exists.
+- **Layout**: container queries (`@container` on the parent, `@min-[560px]:` on children) for
+  anything living in columns of varying width. The custom breakpoint `rail:` (1100 px, the
+  dashboard's side rail) is declared in rem (`68.75rem`): in px Tailwind sorts it before `md:`.
+
+### NuzLoL skin
+
+The NuzLoL pages (`/nuzlol`, `/nuzlol/run/[id]`, the overlays) wear the standalone NuzLoL app's
+game-like look, which the players asked for.
+
+- Raw values are the `--nz-*` tokens in `main.css`, identical in both themes (the space stays dark),
+  mapped as `nz-*` colours. A new NuzLoL colour is a `--nz-*` token first.
+- Each page's root is `nz-skin nz-stage`, full-bleed. `.nz-skin` re-points every Canopée name at the
+  NuzLoL palette, so `UiSwitch` or `text-ink` inside it draw dark. A teleported dialog
+  (`NuzlolModal`) carries `nz-skin` itself.
+- Utilities: type `nz-huge` / `nz-title` / `nz-cond` / `nz-kicker` / `nz-label` / `nz-num` (Barlow
+  Condensed, capitals; running text Inter); surfaces `nz-panel`, `nz-panel-gold`, `nz-panel-red`;
+  actions `nz-btn` (red), `nz-btn-ghost`, `nz-btn-light`, sized by `nz-btn-sm` / `nz-btn-lg`;
+  `nz-input`, `nz-chip`, `nz-tag`, `nz-art-fade`, `nz-card-back`, `nz-coin`, `nz-ping`, `nz-holo`,
+  `nz-shiny-frame`, `nz-shiny-tag`, `nz-glow-gold` / `nz-glow-red`, `nz-shadow`, `nz-stone-frame`,
+  `nz-bar-btn`, `nz-menu-item`. NuzLoL components use native `<button class="nz-btn">`, not `UiButton`.
+- Colour roles: **red** is action and danger; **gold** is NuzLoL's accent (wins, levels, shop gold,
+  links, captures) — Canopée's gold restrictions do not apply here; **violet-pink** marks a shiny
+  and nothing else; green a gain, amber a risk, teal a shared game.
+- Motion is the standalone app's, and only here: hover lifts, flipping starters, an overexposed
+  capture, a few loops — still stopped by `prefers-reduced-motion`.
+- Cards use loading-screen art (`NuzlolPortrait` over `nz-art-fade`), not splash art.
+- **The mountain (`NuzlolScene`)**: `nuzlolScene()` (`app/utils/lol-nuzlol-scene.ts`) builds the
+  trail as SVG on a 600 px frame — one medallion per game, the weather of recent results, tier
+  milestones, and ten steps ahead from `dto.upcoming` (capture, double XP or an objective; question
+  marks without it). The component scales it, pans it by drag and wheel, emits `game` on a step. It
+  is a full-bleed, frameless game screen. **Nothing in it is drawn by hand**: the landscape is the
+  League client's lobby paintings (`ART`, cross-faded by the stretch in view), tiers are the official
+  emblems (`tierEmblemUrl`), jungle camps and Baron are the game's HUD portraits
+  (`lol-nuzlol-scene-monsters.ts`); a hand-drawn landscape was rejected — do not bring trees, rocks or
+  flags back. Its colours (client navy, hextech gold, weather) live in
+  `app/assets/css/nuzlol-scene.css` and those two files, the one exception to the token rule. Every
+  API string injected into the SVG goes through `nuzlolPlainText` then `esc()`.
+
+## Pages and features
+
+- **`/` — crew dashboard** (reference `docs/canopee/reference/home/`): status line (last sync, the
+  7-day window, the patch); a headline written from the week's data (`headlineParts` in `index.vue`)
+  with the page-level « Inclure les smurfs » switch; the week ledger (`WeekBento`, one column per Paris
+  day); « En partie maintenant » (`LiveStrip`, `GET /lol/live`); `CrewLadder` (podium, `RankTrack`,
+  rows) beside `RecentGames` (feed grouped by Paris day, player filter chips); a rail sticky from
+  `rail:` (`PlayerOfTheWeek`, `MonthRecords`, `CrewChampions`). All live data. The reload chip calls
+  `useLolStore().invalidateDashboard()` then `refreshNuxtData` on `homeStats`, `players`,
+  `lastMatches` — it re-reads the API, it does not ask it to resync with Riot.
+- **Crew search** — `LolPlayerPalette`, mounted once by the layout, opened from the header, the
+  mobile bar, ⌘K / Ctrl K or "/". Resolves names locally (`filterPlayersByName`,
+  `app/utils/player-search.ts`), loading the crew list on first opening if needed.
+- **PeekDiff link** (the crew's Valorant twin, `runtimeConfig.public.peekDiffUrl`): a logo button
+  before the theme toggle from `sm:`, a « PeekDiff ↗ » link in the footer for phones; not in the admin
+  layout. Shared Keycloak realm, silent sign-in on the other side: no auth work needed.
+- **`/stats`** — crew records filtered by queue, period, ranked-only and smurfs; one card per award
+  in `app/utils/lol-awards.ts`.
+- **`/summoner/[id]`** — profile: night hero over the main champion's splash (`LolPlayerHeader`), Solo
+  and Flex rank cards, a period-filtered KPI panel, the match history (role and queue filters, days
+  with W/L and LP chips) beside a rail: `LpProgressionCard` (sparkline from `GET
+  /lol/summoner/{id}/rank`, per-game bars `LpChangesChart` from `.../rank/changes`, one Solo/Flex
+  switch), then `ChampionsAside`, `RolesAside`, `DuosAside`. Server-rendered; the crew list loads after
+  mount.
+- **`/game/[id]/[playerId]`** — match: night hero (`LolGameHeader`), `LolGameObjectives`, key moments,
+  then tabs in a sticky pill bar — Vue d'ensemble (scoreboards, Mentions spéciales), Film de la partie
+  (timeline scrubber driving minimap, gold race, kill feed, charts), Performance, rAImmus, Données
+  brutes. « Synchroniser » re-reads match and timeline; only the admin space calls `refreshGame`
+  (`POST /lol/match/{id}/update`). Participants are named by Riot ID (`playerRiotName`); the GameOn
+  nickname (`playerDisplayName`) only on a scoreboard row's crew chip.
+- **LP per game** — `LolRankChangeBadge` (« +18 LP », tooltip « Emerald II 27 LP → Emerald II 45 LP »,
+  a tier-tinted chevron on promotion) on every scoreboard row; `LolGameCard` draws the same from
+  `app/utils/lol-rank-change.ts` (on `lol-tier.ts`).
+- **rAImmus**, the AI coach (`LolGameCoachReport`): a UI persona over neutral routes
+  `GET`/`POST /lol/coach/{matchId}/player/{playerId}`; the text is the model's, never the front's.
+  Five states (not generated, queued, report, abandoned, error), `GET` polled every 5 s while queued;
+  the tab is offered only when the route has a usable `playerId`.
+- **`/settings`** (`auth: true`) — nickname, full name, Riot ID, avatar (`PATCH /player/me`, then
+  `POST /player/pp` only once saved); admins get a link to the admin space.
+- **`/admin`** (`admin: true`) — own layout (`app/layouts/admin.vue`, no crew search or mobile bar),
+  one store (`useAdminStore`) reading every account once per `archived` value with
+  `includeOutOfCrew=true` and re-reading after each write. Child routes: overview (counters,
+  maintenance `PATCH /lol/summoner/ranks` and `POST /lol/queue/sync`, stalest accounts, « Pas encore
+  possible »); `/admin/players` (filter in `?filter=`, `AdminAccountModal`, `AdminLinkSmurfModal`);
+  `/admin/games` (resync, custom game import from the client's JSON via `lol-custom-game.ts`, LP
+  recompute); `/admin/coach` (read, launch or `?force=true` regenerate, « Demandes de cette
+  session »). Every action prints the API route it calls under it.
+- **`/desktop`** — in the app: client status, outbox, relays, `DesktopOverlayPanel`,
+  `DesktopClientPanels`; in a browser: the download page.
+- **`/nuzlol`**, **`/nuzlol/run/[id]`**, **`/overlay/[kind]`** — see NuzLoL and Desktop app.
+
+## NuzLoL
+
+A League Nuzlocke on the crew's real games, ported from the standalone NuzLoL app. Every crew member
+runs their own; anyone can read them. The run is a JSON document from the API (`lol/nuzlol/...`, see
+the GameOn API's own instructions); every action is `POST runs/{id}/actions/{action}` and answers the
+run plus toasts. Types in `app/lib/types/nuzlol.ts`, helpers in `app/utils/lol-nuzlol.ts` (scene,
+picker and monsters in their own `lol-nuzlol-*.ts`), components in `app/components/nuzlol/`, shared
+state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and mobile bar with a
+« Bêta » chip.
+
+**Pages**
+- `/nuzlol`: the crew leaderboard (server-rendered, anonymous upstream), then after mount the
+  viewer's runs in progress, runs set aside (« Reprendre »), the start form (Solo/Duo, Flex, or
+  Normale with a virtual MMR rank) and the memorial (three latest ended runs, the rest on demand).
+- `/nuzlol/run/[id]`: read after mount (`canEdit` depends on the session), re-read every 60 s (the API
+  applies new games every 3 min). A sticky game bar under the site header (`top-[57px]`): logo, run
+  pill and menu (all runs, undo, set aside, abandon), tabs, pause, voice, sync, rank — compact up to
+  `2xl:` so an admin's eight tabs fit. While the run is in `starter`, the starter reveal; then the
+  tabs: Aventure (banners, `NuzlolScene`, team, next round card, journal, eggs), **En game**
+  (`NuzlolInGame`, owner of an active or paused run: what a champion may take — spells, rune pages,
+  items — the live champion picked on its own, matched on uid *and* champion since uids are
+  run-local), Équipe, Roue (`NuzlolWheel`), Mémorial (`NuzlolMemorial`), Boutique, Journal, Règles
+  (admins only).
+- Final choices (extra item, keystone, extra spell) go through `NuzlolPicker`: search in French or
+  English or by initials, Data Dragon categories, a detail panel. Options come from
+  `lol-nuzlol-picker.ts` over the meta, enriched by the catalogue (`fetchCatalog()`, on first use).
+
+**Model the front must respect** (the API decides; the front only shows)
+- Several runs per player, **one played per queue**; starting or resuming (`activate`) parks the
+  other (`parked`, after a confirmation). A resumed run ignores games played meanwhile
+  (`run.activeSince`).
+- **Rules are an admin setting**: only `gameon_admin` edits them (on `/nuzlol` and the Règles tab);
+  others never see them. The API enforces it.
+- **Engine versions**: runs keep the version they were created under (`run.version`); an older run is
+  badged « Ancienne version » (`dto.outdated`) and keeps its rule values. Version 2 adds the team wipe,
+  Challenger as a win (`run.won`, `run.simulatedLp` for a run started there), the whole rune page and
+  the summoner spells (`kit.spells`, `kit.page`, extra spells at levels 3, 5, 8). A version-1 run
+  imposes the keystone only and no spell — `NuzlolKit` and `NuzlolInGame` show it that way.
+- **What a game is worth**: `run.nextEvent` (capture, double XP, or an objective paid in shop gold),
+  each game keeping its `event`; every placement game is a capture game (`nuzlolNextIsCapture`);
+  `dto.upcoming` announces the next ten. A win is one level, +1 in double XP, +1 for the MVP (3 at
+  most).
+- **Rest and sadness**: at `rules.obedienceLimit` affinity a champion rests (`restLeft`, drawn
+  locked); at 0 affinity it gets sad and leaves for sure (`nuzlolRiskRed`, `nuzlolSadCount`). A PC
+  champion never leaves: its affinity drops to 0 (`pcLeaveAfter`, `pcIdle` are ignored).
+- **Builds**: always fixed before the first game (memorised OP.GG build or the archetype); level 5
+  changes the six items once; level 10 evolves (a second life, `preEvolution`). The build check is
+  lenient and the API's: never re-implement it. The front never shows the kit's role.
+- **Live**: `POST me/live` says whether the game counts, its event, drops so far, an item outside the
+  build (`itemWarning`, a warning only: the final items are judged), and the build to follow. A kill
+  drop wears the killed champion's skin when owned (only the desktop app knows skins).
+- **Eggs**: `NuzlolEggDialog` sends `buy` with `parents`, then rolls one `NuzlolCaseStrip` per parent;
+  nothing of the draw shows before the last strip lands, and the `buy` toast naming the parents is
+  dropped.
+- **Nicknames** are given at arrival only (starter and wheel in their reveal, drop and egg in
+  `NuzlolUnlock`; closing without a name sends `rename` with `nickname: null`); afterwards only an
+  evolved champion can be renamed.
+- **Mates**: `dto.mates` (by `matchId`, optional) lists other crew runs in the same game; the
+  journal shows them.
+- **Sound**: the champion's pick line from CommunityDragon on a starter, a capture and the sheet;
+  one synthesized unlock chime (`useNuzlolVoice().chime`, Web Audio) when a champion joins. The
+  toggle is stored in `localStorage` (`jd-nuzlol-voice`).
+
+## Desktop app
+
+`desktop/` — Tauri 2 for macOS and Windows: the live site in its own window plus a native side that
+reads the League client, which no page can (random port and password in the `lockfile`, a certificate
+signed by Riot's root, closed CORS). It never writes to the client and never calls the API itself.
+
+- **The window loads the live site** (`https://junglediff.fr`; a debug build `http://localhost:3000`,
+  steerable by `JUNGLEDIFF_URL`). Navigation stays on the site and Keycloak (`ALLOWED_HOSTS` in
+  `lib.rs`); other links, and every `target="_blank"`, open in the system browser **only if
+  `http(s)`**.
+- **The contract** is `app/lib/types/desktop.ts`, mirrored by `src-tauri/src/model.rs`, versioned by
+  `DESKTOP_PROTOCOL`; additions are announced by status fields (`status.update`, `status.overlays`).
+  Commands are granted per window by capabilities: `capabilities/junglediff-site.json` (main window,
+  junglediff.fr only) and `junglediff-overlay.json` (overlay windows: read state, report hit areas,
+  end a placement, move and resize themselves). The page reads Tauri as `window.__TAURI__`
+  (`withGlobalTauri`); `useDesktopClient().inApp` is known synchronously, `isDesktop` once the first
+  status arrived.
+- **The native side reads** (trusting Riot's root only: `certs/riotgames.pem`, `RiotRootVerifier` in
+  `lcu.rs`): account and platform, gameflow phase, the game in progress (Live Client Data, with held
+  items), owned skins, ranked readings, custom games with timelines. The client is found through
+  `RiotClientInstalls.json`, then usual folders, then the `LeagueClientUx` command line. Champion
+  keys from 1000 up (another mode) are dropped; `rawChampionName` is read in both its old and new
+  forms (`parse::champion_id`).
+- **The page relays**: `useDesktopClient` (started by `plugins/desktop.client.ts`, main window only)
+  drains the outbox while signed in — skins → `POST lol/nuzlol/me/skins`; a finished game →
+  `POST lol/match/{id}/import` 90 s after its end (retried: match-v5 lags), then a run sync; a ranked
+  reading → `POST lol/match/{id}/client-rank`; a custom game → `POST lol/match/custom/client`. An item
+  is acknowledged once relayed or refused with a final 4xx; an unknown kind throws so it waits for a
+  page that knows it. A drain asked during a drain runs once more after it. Missed games are caught up
+  from the client's history (first connection, every 10 min outside games, on demand), remembered in
+  `handed-off.json`.
+- **The API checks what the client says**: skins only for the player's accounts, a rank reading only
+  when it agrees with match-v5, a custom game only if a crew account played it.
+- **In-game overlays (app 1.2.0)**: three transparent windows (`overlay-build`, `-drop`, `-item`)
+  loading `/overlay/{kind}` (no layout, `html.jd-overlay`, `NuzlolOverlay` with
+  `NuzlolOverlayBuild` / `Drop` / `Item`). `useNuzlolLive` (main window only) polls `POST me/live` —
+  at once on a kill or an item bought (4 s apart at most), every 15 s, every 60 s when the game does
+  not count — feeds `NuzlolLiveBand`, and pushes the answer to the app while the game counts
+  (`desktop_overlay_push`, `null` after). `overlay.rs` keeps the last push, re-emits it
+  (`jd://overlay`), and remembers places, enabled kinds and the idle opacity (`overlays.json`).
+  - The windows are always click-through; the app follows the mouse itself (reading only:
+    `GetCursorPos` / `GetAsyncKeyState` on Windows, Core Graphics on macOS) against the areas each
+    page reports (`desktop_overlay_hit`). Resting on a card (`HOVER_TICKS`) opens it; **a left click
+    on an opened card** makes that window movable until the cursor leaves it or a right click, then
+    the focus goes back to the game. A click through a compact card is the game's alone.
+  - Windows open at the first game that shows something (or the first placement) and stay open:
+    showing a window could take the focus from League. An overlay window only navigates within
+    `/overlay/` (its capability matches the whole site). League must run « Sans bordure »; macOS needs
+    `macOSPrivateApi`. Closing the main window quits the app.
+  - `DesktopOverlayPanel` on `/desktop`: on/off per overlay, idle opacity, placement of all three
+    (« Disposer les overlays » / « Terminer »), reset.
+- **Updates**: `tauri-plugin-updater`, driven from `updater.rs` only. The app asks
+  `/api/desktop/update`, which serves the `latest.json` of the highest published `desktop-vX.Y.Z`
+  release (not GitHub's *Latest*, which a site release can take), cached 10 min, `204` when none. A
+  package installs only if the maintainer's key signed it **for that version**; never during a game
+  or while the outbox holds a rank reading; otherwise at quit. The private key never enters the
+  repository.
+- **The site invites the app**: « Télécharger l'app » in the header, « Application de bureau » in the
+  footer, `NuzlolDesktopCallout` on NuzLoL — all after mount or in `<ClientOnly>`, testing
+  `useDesktopClient().inApp`.
+- **Versions**: the app's own, the same in `desktop/package.json`, `Cargo.toml`, `Cargo.lock` and
+  `tauri.conf.json`. A new app is released only when `src-tauri/` changes; the site needs none.
+  Build and release: `desktop/BUILD.md` (Rust, `npm ci` in `desktop/`, `npm run build`,
+  `npm run release:manifest`, a `desktop-vX.Y.Z` GitHub release). The icon is rendered from
+  `src-tauri/icons/source/icon.html`, never from the PWA icon. Debug builds trace `[desktop] …` on
+  stderr and check no update unless `JUNGLEDIFF_UPDATE_URL` is set. Against a local API, turn its
+  jobs off (`BACKGROUND_JOBS_DISABLED`, see the API). On Windows, a debug run beside an installed
+  JungleDiff needs its own `WEBVIEW2_USER_DATA_FOLDER`: both would share one WebView2 profile, which
+  refuses a second browser started with other arguments (`0x8007139F`).
+
+## Pitfalls
+
+Each of these is easy to reintroduce and hard to diagnose.
+
+**Nuxt and Vue**
+- `useSeoMeta` must come after the refs it reads (temporal dead zone → unhead crashes on unmount,
+  taking hydration down).
+- Register lifecycle hooks before any top-level `await`; after it they are silently dropped.
+- `createError` inside a `useAsyncData` handler never reaches Nuxt (captured into `error`, response
+  stays 200): inspect `error.value` and throw at setup level for a real 404.
+- A component that copies a prop into a `ref` freezes on the first value. Count-ups use
+  `useAnimatedNumber(() => value)`, which starts on the real value (the server painted it).
+- Entrance animations grow from the server's state through `useEntered()` (false on the server and
+  the first client render).
+- A misspelt prop on a `Ui*` primitive fails silently (passed through as an HTML attribute, not
+  flagged by `vue-tsc`): check its `defineProps`.
+- Under `nuxt dev`, the first load of `/` after an edit is the pre-edit SWR render: reload, or add a
+  throwaway query string, before chasing hydration mismatches.
+- Charts in a `preserveAspectRatio="none"` SVG stretch anything round: hover dots are positioned
+  `<span>`s, strokes use `vector-effect="non-scaling-stroke"`.
+- Clip path ids are document-wide: build them from `useId()`.
+- The gold race keeps one DOM order (rows placed by `top`); re-sorting elements would skip the slide.
+- Theme variables resolve on `:root`; moving `.dark` to `<body>` breaks every token. `ink` is body
+  text — a dark band is `bg-night`.
+- `LolGameCard`'s text column needs its `minmax(0, 1fr)` track and `min-w-0` chain, or `truncate`
+  never engages; its container queries need an `@container` around the list.
+
+**API contracts**
+- Unknown ids answer `204 No Content`, not 404: an empty success means "not found".
+- Match DTOs key on `matchId`; `id` is absent on paginated endpoints.
+- Participants outside the crew have a `null` `playerId`: build `/game/<matchId>/<playerId>` links
+  from a tracked player's own matches, not from `/lol/match/last`.
+- Custom games come from the client with a poorer payload: pings, `consumablesPurchased` and the
+  timeline's `championStats` read back as 0 meaning "never recorded" — hide them; guard
+  `bestParticipant` on a value strictly above 0.
+- Queue ids above 3000 are custom lobbies, named only by `QUEUE_LABELS` (`app/lib/utils/lol.ts`); the
+  `queues` fallback needs `fetchQueues()` on the current page.
+- Percent-encoded traversal (`%2f`) is the case that reaches the proxy's guard.
+- The API's Swagger can lag behind the build: test behaviour, not the schema.
+- Front and API ship separately: newer fields are optional and the page degrades without them (a
+  missing `windowStart` once made `/` a 500). Deploy the API first.
+
+**Dashboard and crew**
+- `/lol/Home` is asked for `window=Last7Days`; everything it returns is ranked-only (« parties
+  classées »), and the period chip is built from `windowStart` / `windowEnd`, not the reader's clock.
+- Dates are formatted and grouped in `Europe/Paris` (`app/utils/date.ts`), never in server time.
+- Anything that depends on the viewer renders after mount on `/` (the page is SWR-cached for
+  everyone): « Vous », ranks relative to the viewer, relative times.
+- `LiveStrip` is client-only, polls every 60 s, stops on a `404` from an older API; `gameStart: null`
+  means the loading screen.
+- A day's `netLpChange` of `null` is not 0 (no comparable snapshots): draw nothing.
+- `activePlayers` and `topPlayer.player` carry identity only; `mainChampionName` comes from
+  `useLolStore().players` (`GET /lol/summoner`).
+- **Smurfs**: the predicate is `isSmurf` / `smurfIds` in `app/utils/lol-smurf.ts`, the only copy —
+  its extra guards against a self-referencing or zero `primaryPlayerId` are load-bearing.
+- **The two « inclure les smurfs » toggles differ on purpose.** Both default to excluding smurfs,
+  against the API's default of `true`: the query string carries the opt-in (`includeSmurfs=true`)
+  while the client always sends `includeSmurfs=false` upstream. On `/stats` it is an API parameter.
+  On `/` it is page state in `index.vue`, re-querying `/lol/Home` and `/lol/Match/last` (which refills
+  its page), while `CrewLadder` filters in the browser (`buildLadder`) because
+  `useLolStore().fetchPlayers()` must keep every account (smurf badges, main-account links, telling
+  crew from outsiders in `buildFeed`).
+- A store loader that takes a filter memoizes the filter beside its timestamp
+  (`homeStatsIncludeSmurfs`, `lastMatchesIncludeSmurfs`), or a flip inside the 60 s window returns
+  the old data. The `useAsyncData` key stays static; `watch: [includeSmurfs]` re-runs it.
+- Changing the flag resets `RecentGames`' pagination (`crewExtra`, `crewPage`, a picked smurf), and
+  `loadMore` forwards the flag.
+- The feed shows one card per game (`buildFeed`, `app/utils/lol-feed.ts`): the first crew member
+  (a main first when smurfs are excluded) plus a « +N » chip. « Sans LP » is printed only when true
+  (a remake or an unranked queue).
+- Crew scoping is already total: `GET /lol/summoner` defaults `includeOutOfCrew` to `false`
+  (`getLeaguePlayers` pins it) and `/lol/Stats/global` only holds crew members. Add no `inCrew` filter.
+
+**Profile and match**
+- `rankChange` is `null` far more often than not, and `null` is not 0 (0 is a real result with its own
+  badge). Compare promotions on `divisionScore`, never on the LP figure; ranks from Master up have no
+  division.
+- The per-game LP bars keep every game: a `null` change is a grey bar straddling the baseline, left out
+  of averages. Solo and Flex are two calls (a merged `limit` would crowd Flex out); both follow the
+  page period through `days`.
+- Tier names stay English (« Emerald II »), matching rank cards, ladder and charts.
+- One game card for the home feed and the profile: `LolGameCard`, fed a `FeedEntry` from `buildFeed`
+  (the profile passes its `playerId` and `:show-player="false"`).
+- The profile hero's splash is read once (crew list's `mainChampionName`, else the first
+  `championStats` captured at setup): it must not change with the period filter.
+- The game tabs are `<button role="tab">`: query them by the `tab` role.
+
+**Coach**
+- A first `404` means nobody asked yet (map it to `null` inside the handler); a `404` while polling
+  a queued slot means the API gave up — render the two differently.
+- Both routes answer at once; a `202` carries `LoLCoachQueueStatusDto` and `$fetch` resolves on it:
+  discriminate with `isCoachQueued`. The API deduplicates on `(matchId, playerId)`.
+- `estimatedWaitSeconds` moves between polls: show the latest (seconds below ~90 s, else minutes).
+- The coach keys on the route's `playerId`, not the Performance tab's selected player.
+- `noteSur10` is rAImmus' opinion, not the header's computed rating; say so or omit it.
+  `pointsForts` may be empty on purpose: render a sentence.
+- A forced regeneration is invisible to `GET` (it keeps returning the old report): the admin space
+  tracks `generatedOn` and gives up after `max(3 × estimate, 5 min)`. Never poll the `POST`.
+- A `404` on the coach `POST` means the API lacks that match or player — or an old deployment: check
+  which API the server proxies (`NUXT_PUBLIC_GAME_ON_API_URL` in the process environment beats `.env`).
+
+**Admin**
+- `PATCH /player` overwrites the whole account (`fullName`, `nickname`, `keycloakId`, `archived`):
+  always send it as read; it rejects an empty name, so nickname and full name are offered only on
+  accounts with a Keycloak user.
+- Archiving uses `PATCH /player/{id}/archived?archived=` (shared with PeekDiff); on a `404` from an
+  older API, `AdminAccountModal` falls back to `PATCH /player`.
+- `PATCH /player/me` answers `409` when the Riot ID is taken and then saves nothing; `/settings`
+  uploads the picture only after a successful save.
+- `PATCH /lol/summoner/{id}/admin` answers `200` even when it changed nothing: compare with
+  `sameRiotId`. Never use it on an account without `keycloakId` (an API bug matches another smurf):
+  the field is disabled there.
+- `GET /lol/summoner` filters `archived` by equality and drops accounts without a PUUID: ask for each
+  value.
+- Link / unlink refusals are English sentences told apart by `linkSmurfErrorMessage`.
+- Resyncing a match the API does not store, or a custom game, is a `500`: the card says so.
+
+**NuzLoL**
+- Randomness is the API's (deterministic seeds): the strips and starter cards only show a draw already
+  made; filler tiles are the one random decoration.
+- A refusal is a French `{ message }` with a 4xx: show it as a toast; a 5xx or network failure gets a
+  generic sentence.
+- API texts (journal lines, notes, toasts, the sync message, item names) go through
+  `nuzlolPlainText`: old journals carry Riot's client markup.
+- Undo is offered only when `canUndo` says so (spins, purchases and item uses drop the undo point).
+- Texts that describe a penalty must not assume one: `rules.buildPenalty` may be a mere warning.
+
+**Desktop**
+- The League client's PUUID is not JungleDiff's (raw UUID vs Riot's encrypted 78-character one):
+  everything the app sends names the account by Riot ID too (« Name#TAG », never partial), resolved by
+  the API's `LoLClientAccountResolver`; `DesktopClientPanels` matches by Riot ID.
+- An overlay window loads the whole site: `isDesktopMainWindow()` keeps it from relaying or polling.
+- A synchronous Tauri command that opens a window deadlocks on Windows: those commands are `async`.
+- Never hold the overlay lock while asking a window something (window calls wait for the main thread).
+
+## Known gaps
+
+- No search by name on the API: the palette resolves crew members locally.
+- Feed chip counts are ranked games over 7 days while the feed lists every queue.
+- No CI; nothing verifies the Docker image.
+- No error tracking (failures go to `console.error`, lost in production) — the largest hole.
+- No rate limiting on `/api/gameon`; the coach `POST` costs money, bounded by the API's queue and
+  deduplication and by authentication.
+- Only the admin space regenerates a coach report (`?force=true`, honoured for admins only).
+- The admin space lacks an operations log, the full coach queue, health and quota figures, Keycloak
+  user management, a cache purge and the API's version.
+- NuzLoL's run lock and the token refresh sharing are in-process: single instance only.
+- Only the desktop app reads the League client: in a browser, NuzLoL has no live status, no owned
+  skins, no instant sync.
+- Desktop app: no release workflow (Windows built by hand), no champion-select advice, no tray icon;
+  1.2.0 (overlays) not yet run on macOS nor in a counting game.
+- No sitemap, `robots.txt` allows everything, no image optimisation.
+- `app/components/home/LiveGameCard.vue` is unreferenced; ask before deleting it.
+- The GameOn API is a separate repository, also consumed by GameOn-Front: changes there need their
+  own discussion.
+
+## Environment and dependencies
+
+- Required: `NUXT_PUBLIC_GAME_ON_API_URL`, `NUXT_PUBLIC_KEYCLOAK_AUTHORITY`,
+  `NUXT_PUBLIC_KEYCLOAK_CLIENT_ID`, `NUXT_PUBLIC_KEYCLOAK_REALM`.
+- Optional: `NUXT_GAME_ON_API_URL` (server-side proxy target), `NUXT_KEYCLOAK_CLIENT_SECRET` (empty:
+  public client + PKCE), `NUXT_PUBLIC_PEEK_DIFF_URL` (default `https://val.junglediff.fr`),
+  `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL` (default: the repository's latest GitHub release),
+  `NUXT_DESKTOP_RELEASES_REPO` (default `LeadOn/Jungle-Diff`).
+- Keycloak must allow `<origin>/api/auth/callback` as a redirect URI.
+- `typescript` is pinned to `^6.0.3`: `typescript-eslint` still declares `<6.1.0`. Re-check before
+  bumping.
+- `overrides` force `tar` `^8.1.5` (under `@mapbox/node-pre-gyp`) and `minimatch` `^11.0.11` (under
+  `readdir-glob`) past advisories; both build-time only. Drop each once its parent allows the fixed
+  range, then rerun `npm audit` and `npm run build`.
+
+## Keeping this file current
+
+After any feature or technical change, update this file (it is read by every agent) and `README.md`
+(architecture, current state, changelog). Write rules and pitfalls, not history: what a future change
+must respect, and why. A dated status or a test log belongs in `README.md` or `desktop/BUILD.md`.
