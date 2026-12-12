@@ -254,7 +254,9 @@ text was written by an AI.
 A League Nuzlocke played on the crew's real games: three starters drawn at random, champions captured
 by winning capture games (a case-opening wheel) or dropped by the enemies you kill, and a defeat costs
 the champion you played. Every crew member runs their own; everyone can read them; the crew
-leaderboard ranks each player's best run by games survived, then average elo.
+leaderboard ranks each player's best run by its score: one point per game survived, × 1 in Normale,
+× 1.5 in Flex, × 2 in Solo/Duo, then × the average elo (Iron 1, 0.5 more per tier, Challenger 5.5; 1 in
+Normale, where no elo is readable).
 
 - **Rules of 2026-12-07**: a build is fixed before a champion's first game (a memorised OP.GG build
   shipped with the API, OP.GG's live one if it answers first, at worst the archetype alone) — a game
@@ -269,6 +271,13 @@ leaderboard ranks each player's best run by games survived, then average elo.
   is lost when the team falls (the PC does not count) and won at Challenger (a run started there plays
   on with simulated LP); several runs per player, one played per queue, the others set aside. Runs
   created before keep going on their rules with an « Ancienne version » badge: nothing was reset.
+- **Rules of 2026-12-12 (version 3)**: affinity up to 3 (the rest starts there); sad after 6 games at 0
+  affinity, then 10 %, 20 % and 50 % of leaving at the 7th, 8th and 9th, gone at the 10th; the drop chance
+  grows by 1 % with each kill on the same champion in a game, and in a game played support assists roll
+  too. No game carries a double XP or a gold objective any more, for every run: they paid too much, and
+  the events to come are being designed. The leaderboard counts a score (above). Runs created before
+  keep their own rule values with the « Ancienne version » badge; an admin can change them in their
+  Règles tab.
 - **Choosing an extra item, a keystone or an extra spell** opens a picker in the champion sheet:
   icons, a search in French or English (« IE », « BotRK » work too), item categories, and the
   stats or description before the choice is fixed.
@@ -293,10 +302,11 @@ leaderboard ranks each player's best run by games survived, then average elo.
   picked). A drawn parent rolls on the case-opening strip; the egg can hatch a champion sharing a
   parent's main position (OP.GG) or region (Riot Universe), once two goals tied to the parents are
   met. Nothing of the draw shows before the strips land. A parent waits 5 games before another egg.
-- **Every game is worth something**: the capture game (all five placement games are capture games), an objective paid in shop gold (win with N
-  kills, the dragon soul, a Baron, deathless…) or, rarely (8 %), double XP. The MVP earns gold (50 by
-  default) and one extra level too (3 levels at most with double XP: the bonuses add up). Rounds open every 100 LP.
-  The mountain announces the next ten games and what each one is worth.
+- **Capture games, and nothing else for now** (2026-12-12): all five placement games are capture games,
+  then a round opens every 100 LP won. The gold objectives and double XP are no longer drawn (older games
+  keep theirs in the Journal). The MVP earns gold (50 by default) and one extra level. The mountain
+  announces the next ten games and puts « Prochain round » over the game it should fall on at the pace of
+  the latest wins (50 LP left at 20 LP a win: the 4th game ahead).
 - **Rest**: a champion at its affinity limit rests for two games that count (played anyway, the game
   does not count), then comes back one point under the limit.
 - **Levels**: level 5 changes the six items once (not the runes); level 10 evolves — a skin chosen
@@ -327,7 +337,8 @@ leaderboard ranks each player's best run by games survived, then average elo.
   and the run's owner sees the game in progress (`NuzlolLiveBand`: whether it counts, its event, an
   item outside the build, the drops so far). From app 1.2.0, **in-game overlays** draw over League
   itself: the imposed items (with up to nine extra ones at level 10), a kill drop and an item bought outside the
-  build — faint and compact at rest, opened by the mouse, click-through, moved and resized by the player.
+  build — faint and compact at rest, opened by the mouse, click-through, moved and resized by the player,
+  and from app 1.3.0 closed until the next game by the cross of an opened card.
 - **Status**: front and API written on 2026-12-07; lint, types and build pass. The run page has been
   rendered against a run built by the real engine (mock upstream): every tab, the champion sheets,
   the egg dialog and the unlock popup. Not yet exercised end
@@ -337,8 +348,9 @@ leaderboard ranks each player's best run by games survived, then average elo.
 
 <img src="./desktop/src-tauri/icons/128x128.png" alt="" width="64" align="right" />
 
-A Tauri 2 app for macOS and Windows, version 1.1.0 (1.2.0 written, not built yet: the in-game
-overlays): the live site in its own window, plus a native
+A Tauri 2 app for macOS and Windows, version 1.1.0 released (1.2.0, the in-game overlays, and 1.3.0,
+their close button and the assists read for support drops, written but not released yet): the live site
+in its own window, plus a native
 side (Rust) that reads the player's League client — which no web page can reach (random port and
 password, a certificate signed by Riot's own root, closed CORS). It replaces the Node bridge removed
 on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.md).
@@ -368,7 +380,8 @@ on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.
   counts (the drop and the item only when there is one), compact and faint at rest (opacity set on `/desktop`),
   whole while the mouse rests on them. They let every click through to League: the app follows the mouse
   itself (reading only), and a left click on one already opened by the mouse makes it movable and resizable until the cursor leaves it,
-  then gives the focus back to the game. `/desktop` turns them on or off and places all three at once
+  then gives the focus back to the game. From 1.3.0 an opened card has a cross: a click on it hides that
+  overlay until the next game (`/desktop` shows it again). `/desktop` turns them on or off and places all three at once
   (« Disposer les overlays »); the app remembers where they sit. League must run « Sans bordure ». One poll of `POST lol/nuzlol/me/live` in the main window feeds them and the live
   band.
 - **What the client knows can be browsed** on `/desktop` inside the app: ranks as the client reads them,
@@ -466,6 +479,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.3.0 | 2026-12-12 | NuzLoL rules version 3, from the players' feedback: affinity up to 3, sad after 6 games at 0 affinity then 10 / 20 / 50 % of leaving before the 10th, the drop chance +1 % per kill on the same champion, assists rolling for drops in a support game, no more double XP or gold objectives (capture games only), « Prochain round » placed on the mountain at the game it should fall on, and a leaderboard by score (games survived × queue × average elo). Runs created before keep their rule values with the « Ancienne version » badge. Desktop app 1.3.0 (not released yet): a cross closes an opened overlay until the next game, and the live read sends assists and the position. Needs the GameOn API 8.3.0. |
 | 2.2.1 | 2026-12-12 | Review fixes on 2.2.0: an overlay is picked up only by a click on a card the mouse already opened (a click through a compact card in a fight is the game's alone), an overlay window only navigates within `/overlay/`, concurrent requests share one token refresh (the app's windows loading at once no longer risk clearing the session on a realm that revokes used refresh tokens), the item warning no longer assumes the run's penalty, smoke tests for `/overlay`. The instruction files are now one `AGENTS.md`, imported by `CLAUDE.md`; `sync:rules` is gone. Desktop app still 1.2.0, not released yet. |
 | 2.2.0 | 2026-12-10 | NuzLoL: in-game overlays (desktop app 1.2.0: the build, the kill drops and an item outside the build over the game, faint and compact until hovered, moved by a click), an « En game » tab, five capture games to start, rounds every 100 LP, ten games announced on the mountain, PC champions that never leave, a lenient build check (starting items, role quest boots, exclusive item groups), a warning only for an item outside the build, the wheel's « Relâcher » gone, and the hub's memorial cut to the three latest runs. Needs the GameOn API with its `Added_LoLGameParticipantRoleBoundItem` migration. |
 | 2.1.0 | 2026-12-09 | NuzLoL rules version 2 (rests, sadness counted to 10, spells and full rune pages imposed, items checked in game, defeat at the team's fall, Challenger as the goal, one run played per queue), and a picker with icons and a French/English search for extra items, keystones and spells. Needs the GameOn API with its `Added_LoLGameParticipantSummonerSpells` migration, and desktop app 1.1.0 for the item check. |

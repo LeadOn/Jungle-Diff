@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { timeAgo } from '~/utils/date'
 import { nuzlolEventTone, nuzlolLoadingArt, nuzlolNextIsCapture, nuzlolNotableEvent, nuzlolPc, nuzlolPlainText, nuzlolRestLabel, nuzlolRestLeft, nuzlolRiskRed, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
-import { nuzlolLpUnit } from '~/utils/lol-nuzlol-scene'
+import { nuzlolLpUnit, nuzlolWinGain, nuzlolWinsToRound } from '~/utils/lol-nuzlol-scene'
 import type { LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolScene from './NuzlolScene.vue'
 
@@ -54,14 +54,17 @@ const round = computed(() => {
   // Every placement game is a capture game, round open or not.
   if (placement.value) {
     const left = r.placementGames - run.value.validGames
-    return { big: left, label: left > 1 ? 'Games de capture' : 'Game de capture', mode: 'capture' as const, sub: `Placements ${run.value.validGames}/${r.placementGames} : chacune est une game de capture, sans objectif ni double XP.` }
+    return { big: left, label: left > 1 ? 'Games de capture' : 'Game de capture', mode: 'capture' as const, sub: `Placements ${run.value.validGames}/${r.placementGames} : chacune est une game de capture.` }
   }
   if (run.value.rounds.pending > 0) {
     const n = run.value.rounds.pending
     return { big: n, label: n > 1 ? 'Rounds ouverts' : 'Round ouvert', mode: 'capture' as const, sub: 'Gagne-la : la roue tire un champion que tu n’as jamais affronté.' }
   }
   const got = run.value.rounds.progress || 0
-  return { big: Math.max(0, r.roundEveryLP - got), label: `${unit.value} à gagner`, mode: 'lp' as const, got, sub: `Un round tous les ${r.roundEveryLP} ${unit.value} gagnés : les défaites ne retirent rien.` }
+  const wins = nuzlolWinsToRound(run.value)
+  const gain = nuzlolWinGain(run.value)
+  const pace = wins && gain ? ` Au rythme de tes dernières victoires (+${Math.round(gain)} ${unit.value}), ≈ ${wins} victoire${wins > 1 ? 's' : ''}.` : ''
+  return { big: Math.max(0, r.roundEveryLP - got), label: `${unit.value} à gagner`, mode: 'lp' as const, got, sub: `Un round tous les ${r.roundEveryLP} ${unit.value} gagnés : les défaites ne retirent rien.${pace}` }
 })
 const modeChip = computed(() => (placement.value ? 'Placements' : unit.value === 'pts' ? 'Mode points' : 'Mode LP'))
 // A capture game has no other event: the card already says it.

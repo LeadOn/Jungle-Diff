@@ -58,10 +58,14 @@ export const useDesktopOverlay = () => {
 
   /**
    * Tells the app what this overlay draws, at rest (the area the mouse opens it from) or `opened` up (the area that
-   * keeps it open), or `null` when it shows nothing. Overlay windows only: the app reads which overlay from the
-   * window itself.
+   * keeps it open, and its close button `close`, app 1.3.0), or `null` when it shows nothing. Overlay windows only:
+   * the app reads which overlay from the window itself.
    */
-  const reportHit = (hit: DesktopOverlayHit | null, opened: boolean) => call(DESKTOP_COMMANDS.overlayHit, { hit, opened })
+  const reportHit = (hit: DesktopOverlayHit | null, opened: boolean, close: DesktopOverlayHit | null = null) =>
+    call(DESKTOP_COMMANDS.overlayHit, { hit, opened, close })
+
+  /** Closes an overlay until the next game, or shows it again (app 1.3.0). Main window only. */
+  const dismiss = (kind: DesktopOverlayKind, dismissed: boolean) => call(DESKTOP_COMMANDS.overlayDismiss, { kind, dismissed })
 
   /** Moves the overlay's window with the mouse, until the button is released (placement only). */
   const drag = async (): Promise<void> => {
@@ -76,5 +80,5 @@ export const useDesktopOverlay = () => {
     await tauri.window.getCurrentWindow().setSize(new LogicalSize(width, height))
   }
 
-  return { state, follow, push, arrange, enable, reset, setIdleOpacity, reportHit, drag, resize }
+  return { state, follow, push, arrange, enable, reset, setIdleOpacity, reportHit, dismiss, drag, resize }
 }

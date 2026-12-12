@@ -373,6 +373,13 @@ export interface LoLNuzlolRules {
   /** `lost` or `retry`: what a lost capture game costs. */
   captureLoss: string
   killDropChance: number
+  /**
+   * Percent each further takedown on the same champion adds to `killDropChance` in a game. Null on rules saved
+   * before 2026-12-12 (nothing added); absent from an older API.
+   */
+  killDropStep?: number | null
+  /** In a game played support, assists roll for a drop like kills. Null on rules saved before 2026-12-12. */
+  supportAssistDrops?: boolean | null
   dropOnDefeat: boolean
   shinyOdds: number
   teamSize: number
@@ -388,6 +395,11 @@ export interface LoLNuzlolRules {
   /** Games at 0 affinity after which it leaves (for sure at `leaveChance` 100): sad from `neglectAfter`. */
   leaveAfter: number
   leaveChance: number
+  /**
+   * Chances, in percent, that a sad champion leaves at its next games before `leaveAfter` (the first at
+   * `neglectAfter` + 1, the last held). Null or empty on rules saved before 2026-12-12: nothing before `leaveAfter`.
+   */
+  leaveChances?: number[] | null
   /** Ignored since 2026-12-10: a champion never leaves the PC, its affinity only drops to 0 there. */
   pcLeaveAfter: number
   checkBuild: boolean
@@ -403,7 +415,7 @@ export interface LoLNuzlolRules {
   /** Valid games an egg's parents wait before parenting another. */
   eggCooldown: number
   mvpGold: number
-  /** Percent chance that a game is a double XP game. */
+  /** Percent chance that a game is a double XP game. Unused since 2026-12-12: no game draws one any more. */
   doubleXpChance: number
   prices: Record<string, number>
 }
@@ -508,6 +520,12 @@ export interface LoLNuzlolRunSummaryDto {
   shinies: number
   bestStreak: number
   maxLevel: number
+  /** Leaderboard score: games survived × `queueFactor` × `eloFactor`. Absent from an API before 2026-12-12. */
+  score?: number
+  /** Normal games 1, Flex 1.5, Solo/Duo 2. */
+  queueFactor?: number
+  /** Iron 1, then 0.5 more per tier (Challenger 5.5); 1 in normal games. */
+  eloFactor?: number
 }
 
 /** A champion of another run's team, as shown in a shared game. */
@@ -557,11 +575,12 @@ export interface LoLNuzlolRunDto {
   /** Other crew runs that played the same games, by match id. Absent on API builds before multiplayer. */
   mates?: Record<string, LoLNuzlolMateDto[]>
   /**
-   * What the next ten games that count are worth, the next one first, as the API's draw already knows it
-   * (empty unless the run is in progress). A round opened by LP turns the game it falls on into a capture
-   * game. Absent on API builds before 2026-12-10.
+   * What the next ten games that count are worth, the next one first (empty unless the run is in progress): a
+   * capture game, or `null` for a game without an event (every other one since 2026-12-12; an API before drew a
+   * double XP or an objective there). A round opened by LP turns the game it falls on into a capture game. Absent
+   * on API builds before 2026-12-10.
    */
-  upcoming?: LoLNuzlolGameEvent[]
+  upcoming?: (LoLNuzlolGameEvent | null)[]
   syncMessage: string | null
   lastSyncOn: string | null
 }
@@ -670,6 +689,8 @@ export interface LoLNuzlolMetaDto {
 export interface LoLNuzlolLiveEnemyDto {
   championId: string
   killsByMe: number
+  /** Its deaths the player assisted; they roll for a drop in a support game. Absent from an app before 1.3.0. */
+  assistsByMe?: number
   /** The skin it wears: a kill drop takes it when the player owns it. */
   skinNum?: number
 }
@@ -683,6 +704,8 @@ export interface LoLNuzlolLiveRequestDto {
   enemies: LoLNuzlolLiveEnemyDto[]
   /** The items held now; absent from a desktop app before 1.1.0. */
   items?: number[]
+  /** The position held (`UTILITY` for support), when the live client tells it; absent before app 1.3.0. */
+  position?: string | null
 }
 
 export interface LoLNuzlolLiveItemWarning {

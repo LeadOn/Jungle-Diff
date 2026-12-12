@@ -7,8 +7,9 @@ import type { DesktopOverlayKind } from '~/lib/types/desktop'
 
 /**
  * The in-game overlays, on `/desktop` (app 1.2.0 and up): which ones show, how faint they are at rest, and their
- * placement — the overlays then take the mouse until « Terminer », and the app keeps where they were left. An older
- * app is told the overlays come with its next update.
+ * placement — the overlays then take the mouse until « Terminer », and the app keeps where they were left. Those
+ * closed for the game in progress (app 1.3.0) can be shown again. An older app is told the overlays come with its
+ * next update.
  */
 const desktop = useDesktopClient()
 const overlay = useDesktopOverlay()
@@ -23,6 +24,7 @@ const supported = computed(() => desktop.status.value?.overlays === true)
 const state = computed(() => overlay.state.value)
 const arranging = computed(() => state.value?.arranging ?? false)
 const isEnabled = (kind: DesktopOverlayKind) => state.value?.enabled.includes(kind) ?? true
+const closed = computed(() => (state.value?.dismissed ?? []).filter(isEnabled))
 
 onMounted(() => {
   if (supported.value) overlay.follow().catch((error: unknown) => console.error('[desktop] overlay state not followed', error))
@@ -63,6 +65,9 @@ const arrange = (on: boolean) => run(async () => {
   await overlay.arrange(on)
 })
 const reset = () => run(() => overlay.reset())
+const reopen = () => run(async () => {
+  for (const kind of closed.value) await overlay.dismiss(kind, false)
+})
 </script>
 
 <template>
@@ -71,7 +76,8 @@ const reset = () => run(() => overlay.reset())
       <p class="type-small m-0 text-ink-2">
         Par-dessus ta game, pendant une game NuzLoL qui compte, et seulement quand ils ont quelque chose à dire. Ils
         laissent passer tous les clics vers League : survole-en un pour l’ouvrir en grand, clique-le pour le déplacer
-        ou le redimensionner, jusqu’à ce que ta souris en sorte.
+        ou le redimensionner, jusqu’à ce que ta souris en sorte, ou clique sa croix pour le fermer jusqu’à la
+        prochaine game.
       </p>
 
       <p v-if="!supported" class="type-small m-0 rounded-3 border border-line bg-sunken px-4 py-3 text-ink">
@@ -119,6 +125,10 @@ const reset = () => run(() => overlay.reset())
             Glisse chaque overlay pour le déplacer, son coin pour le redimensionner.
           </span>
         </div>
+        <p v-if="closed.length" class="type-small m-0 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-ink-2" role="status">
+          <span>Fermé{{ closed.length > 1 ? 's' : '' }} pour cette game : {{ closed.map(kind => LABELS[kind].title).join(', ') }}.</span>
+          <UiButton variant="secondary" size="sm" :disabled="busy" @click="reopen">Réafficher</UiButton>
+        </p>
         <p v-if="error" class="type-small m-0 text-loss-ink" role="alert">{{ error }}</p>
 
         <p class="type-small m-0 text-ink-3">

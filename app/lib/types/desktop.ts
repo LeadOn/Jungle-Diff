@@ -27,6 +27,8 @@ export const DESKTOP_COMMANDS = {
   overlayReset: 'desktop_overlay_reset',
   overlayOpacity: 'desktop_overlay_opacity',
   overlayHit: 'desktop_overlay_hit',
+  /** From app 1.3.0 (`DesktopOverlayState.dismissed` tells it). */
+  overlayDismiss: 'desktop_overlay_dismiss',
 } as const
 
 /** Tauri event names the native side emits. */
@@ -98,6 +100,11 @@ export interface DesktopOverlayState {
   moving: DesktopOverlayKind | null
   /** How much of an overlay shows while the mouse is elsewhere, 0.1 to 1 (`desktop_overlay_opacity`). */
   idleOpacity: number
+  /**
+   * The overlays the player closed for the game in progress (the close button of an opened card), back at the
+   * next game. Absent before app 1.3.0, which has no close button.
+   */
+  dismissed?: DesktopOverlayKind[]
 }
 
 /** What an overlay draws, at rest or open, in CSS pixels from its window's top-left corner (`desktop_overlay_hit`). */

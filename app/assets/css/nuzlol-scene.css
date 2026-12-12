@@ -62,6 +62,9 @@
 .nz-scene .sc-ico { fill: none; stroke: #c8aa6e; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .nz-scene .sc-ico.xp, .nz-scene .sc-ico.capture { stroke: #f0d58c; }
 .nz-scene .sc-ico .dot { fill: #c8aa6e; stroke: none; }
+/* A game without an event: a plain step. The one the next round should fall on: a dashed wheel. */
+.nz-scene .sc-pip { fill: #c8aa6e; opacity: 0.7; }
+.nz-scene .sc-ico.maybe { opacity: 0.75; stroke-dasharray: 2.5 2; }
 .nz-scene .sc-tag rect { fill: rgb(1 10 19 / 0.9); stroke: #785a28; }
 .nz-scene .sc-tag.xp rect, .nz-scene .sc-tag.capture rect { fill: rgb(30 22 8 / 0.94); stroke: #c8aa6e; }
 .nz-scene .sc-tag text { fill: #f0e6d2; font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; text-anchor: middle; }

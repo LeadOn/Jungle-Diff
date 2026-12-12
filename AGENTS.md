@@ -249,8 +249,11 @@ game-like look, which the players asked for.
 - Cards use loading-screen art (`NuzlolPortrait` over `nz-art-fade`), not splash art.
 - **The mountain (`NuzlolScene`)**: `nuzlolScene()` (`app/utils/lol-nuzlol-scene.ts`) builds the
   trail as SVG on a 600 px frame — one medallion per game, the weather of recent results, tier
-  milestones, and ten steps ahead from `dto.upcoming` (capture, double XP or an objective; question
-  marks without it). The component scales it, pans it by drag and wheel, emits `game` on a step. It
+  milestones, and ten steps ahead from `dto.upcoming` (a capture game, a plain step for `null` — a game
+  without an event —, question marks without `upcoming`; past games may still carry double XP or an
+  objective). The « PROCHAIN ROUND » callout stands over the game the round should fall on at the recent
+  pace (`nuzlolWinsToRound`: LP left ÷ the average gain of the last ten wins, then the next game), never
+  simply the next one. The component scales it, pans it by drag and wheel, emits `game` on a step. It
   is a full-bleed, frameless game screen. **Nothing in it is drawn by hand**: the landscape is the
   League client's lobby paintings (`ART`, cross-faded by the stretch in view), tiers are the official
   emblems (`tierEmblemUrl`), jungle camps and Baron are the game's HUD portraits
@@ -321,7 +324,8 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
 « Bêta » chip.
 
 **Pages**
-- `/nuzlol`: the crew leaderboard (server-rendered, anonymous upstream), then after mount the
+- `/nuzlol`: the crew leaderboard (server-rendered, anonymous upstream; each player's best run by
+  `summary.score`, the API's: games survived × queue × average elo, drawn on `NuzlolRunCard`), then after mount the
   viewer's runs in progress, runs set aside (« Reprendre »), the start form (Solo/Duo, Flex, or
   Normale with a virtual MMR rank) and the memorial (three latest ended runs, the rest on demand).
 - `/nuzlol/run/[id]`: read after mount (`canEdit` depends on the session), re-read every 60 s (the API
@@ -347,14 +351,24 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
   badged « Ancienne version » (`dto.outdated`) and keeps its rule values. Version 2 adds the team wipe,
   Challenger as a win (`run.won`, `run.simulatedLp` for a run started there), the whole rune page and
   the summoner spells (`kit.spells`, `kit.page`, extra spells at levels 3, 5, 8). A version-1 run
-  imposes the keystone only and no spell — `NuzlolKit` and `NuzlolInGame` show it that way.
-- **What a game is worth**: `run.nextEvent` (capture, double XP, or an objective paid in shop gold),
-  each game keeping its `event`; every placement game is a capture game (`nuzlolNextIsCapture`);
-  `dto.upcoming` announces the next ten. A win is one level, +1 in double XP, +1 for the MVP (3 at
-  most).
-- **Rest and sadness**: at `rules.obedienceLimit` affinity a champion rests (`restLeft`, drawn
-  locked); at 0 affinity it gets sad and leaves for sure (`nuzlolRiskRed`, `nuzlolSadCount`). A PC
-  champion never leaves: its affinity drops to 0 (`pcLeaveAfter`, `pcIdle` are ignored).
+  imposes the keystone only and no spell — `NuzlolKit` and `NuzlolInGame` show it that way. Version 3
+  (2026-12-12) only lives in rule values (`killDropStep`, `supportAssistDrops`, `leaveChances`, affinity 3,
+  sad at 6): they are null on an older run, which keeps playing as before — the form offers them anyway,
+  and sends `leaveChances: []` (none), never `null`, once edited.
+- **What a game is worth**: `run.nextEvent` is the capture game or `null` — since 2026-12-12 no game
+  draws a double XP or a gold objective (the events to come are the user's to design); each game keeps
+  its `event`, so older ones still show theirs. Every placement game is a capture game
+  (`nuzlolNextIsCapture`); `dto.upcoming` announces the next ten (`null` for a game without an event).
+  A win is one level, +1 for the MVP.
+- **Rest and sadness**: at `rules.obedienceLimit` affinity (3 from version 3) a champion rests
+  (`restLeft`, drawn locked); at 0 affinity it gets sad after `neglectAfter` games (6), may leave at each
+  game after (`leaveChances`, 10 / 20 / 50 %) and leaves for sure at `leaveAfter` (10)
+  (`nuzlolRiskRed`, `nuzlolSadCount`; the risk's `short` and `reason` are the API's). A PC champion never
+  leaves: its affinity drops to 0 (`pcLeaveAfter`, `pcIdle` are ignored).
+- **Drops**: `killDropChance` on the first takedown of a champion, `killDropStep` more on each next one
+  in the game; in a game played support (`UTILITY`) assists roll too, after the kills. The live status
+  reads the assists and the position from app 1.3.0 (`assistsByMe`, `position`); an older app only
+  shows kill drops during the game, the end of the game reads Riot's data.
 - **Builds**: always fixed before the first game (memorised OP.GG build or the archetype); level 5
   changes the six items once; level 10 evolves (a second life, `preEvolution`). The build check is
   lenient and the API's: never re-implement it. The front never shows the kit's role.
@@ -406,7 +420,7 @@ signed by Riot's root, closed CORS). It never writes to the client and never cal
   `handed-off.json`.
 - **The API checks what the client says**: skins only for the player's accounts, a rank reading only
   when it agrees with match-v5, a custom game only if a crew account played it.
-- **In-game overlays (app 1.2.0)**: three transparent windows (`overlay-build`, `-drop`, `-item`)
+- **In-game overlays (app 1.2.0; close button 1.3.0)**: three transparent windows (`overlay-build`, `-drop`, `-item`)
   loading `/overlay/{kind}` (no layout, `html.jd-overlay`, `NuzlolOverlay` with
   `NuzlolOverlayBuild` / `Drop` / `Item`). `useNuzlolLive` (main window only) polls `POST me/live` —
   at once on a kill or an item bought (4 s apart at most), every 15 s, every 60 s when the game does
@@ -417,13 +431,17 @@ signed by Riot's root, closed CORS). It never writes to the client and never cal
     `GetCursorPos` / `GetAsyncKeyState` on Windows, Core Graphics on macOS) against the areas each
     page reports (`desktop_overlay_hit`). Resting on a card (`HOVER_TICKS`) opens it; **a left click
     on an opened card** makes that window movable until the cursor leaves it or a right click, then
-    the focus goes back to the game. A click through a compact card is the game's alone.
+    the focus goes back to the game. A click through a compact card is the game's alone. An opened card
+    draws a close button astride its corner (only when `state.dismissed` exists, app 1.3.0): the page
+    reports its area with the open one (`close`), and a click on it hides that overlay until the next
+    `gameId` (`dismissed`), never moving it; a placement shows them all again.
   - Windows open at the first game that shows something (or the first placement) and stay open:
     showing a window could take the focus from League. An overlay window only navigates within
     `/overlay/` (its capability matches the whole site). League must run « Sans bordure »; macOS needs
     `macOSPrivateApi`. Closing the main window quits the app.
   - `DesktopOverlayPanel` on `/desktop`: on/off per overlay, idle opacity, placement of all three
-    (« Disposer les overlays » / « Terminer »), reset.
+    (« Disposer les overlays » / « Terminer »), reset, « Réafficher » those closed for the game
+    (`desktop_overlay_dismiss`, main window only).
 - **Updates**: `tauri-plugin-updater`, driven from `updater.rs` only. The app asks
   `/api/desktop/update`, which serves the `latest.json` of the highest published `desktop-vX.Y.Z`
   release (not GitHub's *Latest*, which a site release can take), cached 10 min, `204` when none. A
@@ -593,7 +611,8 @@ Each of these is easy to reintroduce and hard to diagnose.
 - Only the desktop app reads the League client: in a browser, NuzLoL has no live status, no owned
   skins, no instant sync.
 - Desktop app: no release workflow (Windows built by hand), no champion-select advice, no tray icon;
-  1.2.0 (overlays) not yet run on macOS nor in a counting game.
+  1.2.0 (overlays) and 1.3.0 (their close button, assists for drops) not yet run on macOS nor in a
+  counting game.
 - No sitemap, `robots.txt` allows everything, no image optimisation.
 - `app/components/home/LiveGameCard.vue` is unreferenced; ask before deleting it.
 - The GameOn API is a separate repository, also consumed by GameOn-Front: changes there need their

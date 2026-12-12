@@ -18,6 +18,7 @@ fn main() {
                 "desktop_overlay_reset",
                 "desktop_overlay_opacity",
                 "desktop_overlay_hit",
+                "desktop_overlay_dismiss",
             ]),
         ),
     )

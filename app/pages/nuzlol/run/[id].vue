@@ -296,7 +296,7 @@ useSeoMeta({
                 <span
                   v-if="dto.outdated"
                   class="rounded-[3px] border border-nz-line-2 px-1.5 py-px text-[10px] text-nz-muted max-2xl:hidden"
-                  title="Créée avant les règles du 9 décembre 2026 : elle continue avec les siennes."
+                  title="Créée sous des règles plus anciennes : elle continue avec les siennes."
                 >Ancienne version</span>
                 <Icon name="lucide:chevron-down" class="size-3.5 text-nz-muted transition-transform duration-150" :class="menuOpen ? 'rotate-180' : ''" aria-hidden="true" />
               </button>
@@ -310,7 +310,7 @@ useSeoMeta({
                   {{ NUZLOL_STATUS_LABELS[run.status] }} · {{ dto.summary.survived }} game{{ dto.summary.survived > 1 ? 's' : '' }} survécue{{ dto.summary.survived > 1 ? 's' : '' }}
                 </p>
                 <p v-if="dto.outdated" class="m-0 px-2.5 pb-1.5 text-[11.5px] text-nz-muted">
-                  Ancienne version : créée avant les règles du 9 décembre 2026, elle garde les siennes.
+                  Ancienne version : créée sous des règles plus anciennes, elle garde les siennes.
                 </p>
                 <NuxtLink to="/nuzlol" role="menuitem" class="nz-menu-item">
                   <Icon name="lucide:arrow-left" class="size-3.5" aria-hidden="true" />Toutes les runs

@@ -140,17 +140,24 @@ async fn desktop_overlay_opacity(opacity: f64, shared: State<'_, Arc<Shared>>) -
     overlay::set_idle_opacity(&shared, opacity)
 }
 
-/// What an overlay draws, at rest or `opened` up (the area the mouse opens it from, then keeps it open over), from
-/// that overlay's own window: `null` when it shows nothing. The window's label names the overlay, so one cannot
-/// speak for another.
+/// What an overlay draws, at rest or `opened` up (the area the mouse opens it from, then keeps it open over, and
+/// its close button, `close`, absent from a page before 1.3.0), from that overlay's own window: `null` when it
+/// shows nothing. The window's label names the overlay, so one cannot speak for another.
 #[tauri::command]
 fn desktop_overlay_hit(
     hit: Option<overlay::Hit>,
     opened: bool,
+    close: Option<overlay::Hit>,
     window: tauri::WebviewWindow,
     shared: State<'_, Arc<Shared>>,
 ) -> Result<(), String> {
-    overlay::set_hit(&shared, window.label(), hit, opened)
+    overlay::set_hit(&shared, window.label(), hit, opened, close)
+}
+
+/// Closes an overlay until the next game, or shows it again (`dismissed`), from `/desktop`.
+#[tauri::command]
+async fn desktop_overlay_dismiss(kind: String, dismissed: bool, shared: State<'_, Arc<Shared>>) -> Result<(), String> {
+    overlay::dismiss(&shared, &kind, dismissed)
 }
 
 /// Puts every overlay back where it starts.
@@ -201,7 +208,8 @@ pub fn run() {
             desktop_overlay_enable,
             desktop_overlay_reset,
             desktop_overlay_opacity,
-            desktop_overlay_hit
+            desktop_overlay_hit,
+            desktop_overlay_dismiss
         ])
         .setup(|app| {
             let site: Url = SITE_URL.parse().expect("JUNGLEDIFF_URL is a valid URL");
