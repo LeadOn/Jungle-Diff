@@ -453,6 +453,8 @@ useSeoMeta({
           v-if="run.status === 'starter'"
           :options="run.starterOptions"
           :can-edit="dto.canEdit"
+          :league-owned="dto.ownedChampions"
+          :owner="dto.canEdit ? null : dto.player.nickname"
           :busy="busy"
           @choose="(index, nickname) => act('starter', { index, nickname })"
         />

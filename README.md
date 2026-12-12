@@ -489,6 +489,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.7.1 | 2026-12-12 | NuzLoL: the starter cards say « Possédé » / « Non possédé » once revealed, like the team, the PC and the wheel — the three starters were the one place a new run showed nothing, while the API already knew. |
 | 2.7.0 | 2026-12-12 | NuzLoL: the level 2 change of runes picks a whole page, built as the League client builds it (primary tree, keystone and one rune per row, another tree for two runes from two rows, a shard per row) — changing the keystone alone left the old tree's runes under it, a page no one could play. The admin editor builds a champion's page the same way, and a page left incoherent by the old change shows its keystone alone, flagged in the admin. Needs the GameOn API 8.7.0. |
 | 2.6.1 | 2026-12-12 | NuzLoL: the mountain keeps the ranks passed, not only the ones ahead — the starting rank before « Départ », then the rank reached between the two games where the division changed (a larger emblem on a new tier, red when a game took it back). |
 | 2.6.0 | 2026-12-12 | Admin space: a « NuzLoL » section listing every run and an editor for the cases the rules did not foresee (state, rank, inventory, each champion with its kit, runes and spells picked from Data Dragon, and the raw JSON), saved at once and written in the run's journal. Needs the GameOn API 8.6.0. |

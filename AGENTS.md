@@ -430,8 +430,8 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
 - **Champions owned in League**: only the desktop app knows them (app 1.4.0, read with the skins and sent in
   the same `POST me/skins` as `champions`). `dto.ownedChampions` is the run account's list, `null` while
   unknown, absent from an older API; `nuzlolOwnsInLeague` reads it. `NuzlolOwnedTag` says « Possédé » (green) or
-  « Non possédé » (amber) on the team, the PC and the wheel (the champion drawn; the possible ones greyed when
-  not owned), nothing while unknown, where `NuzlolOwnedNote` tells the owner once to open the app. An undo's
+  « Non possédé » (amber) on the starters (each card once revealed), the team, the PC and the wheel (the
+  champion drawn; the possible ones greyed when not owned), nothing while unknown, where `NuzlolOwnedNote` tells the owner once to open the app. An undo's
   answer is built without the owner's context (`ownedChampions: null`, no skins): the run page keeps what it
   knew. The rule `unownedHalfDecay` (new runs from 2026-12-12) halves the affinity lost by a champion not
   owned (`halfDecay` on the champion); the API decides it.

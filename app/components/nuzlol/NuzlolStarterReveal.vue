@@ -4,16 +4,28 @@ import { useNuzlolVoice } from '~/composables/useNuzlolVoice'
 import type { LoLNuzlolStarterOption } from '~/lib/types'
 import { nuzlolLoadingArt } from '~/utils/lol-nuzlol'
 import NuzlolKit from './NuzlolKit.vue'
+import NuzlolOwnedNote from './NuzlolOwnedNote.vue'
+import NuzlolOwnedTag from './NuzlolOwnedTag.vue'
 
 /**
  * The three starters, dealt face down and revealed one at a time, each with its voice line. The
- * draw itself happened on the API when the run was created: revealing only turns the cards.
+ * draw itself happened on the API when the run was created: revealing only turns the cards. A
+ * revealed card says whether the account owns the champion in League (`leagueOwned`), like the
+ * wheel and the team.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   options: LoLNuzlolStarterOption[]
   canEdit: boolean
   busy?: boolean
-}>()
+  /** `dto.ownedChampions`: keys owned in League, `null` while unknown, absent from an older API. */
+  leagueOwned?: string[] | null
+  /** The run owner's nickname, named in the tooltips of a run read by someone else. */
+  owner?: string | null
+}>(), {
+  busy: false,
+  leagueOwned: undefined,
+  owner: null,
+})
 
 const emit = defineEmits<{
   choose: [index: number, nickname: string]
@@ -25,6 +37,12 @@ const picked = ref<number | null>(null)
 const nickname = ref('')
 
 const allRevealed = computed(() => revealed.value >= props.options.length)
+
+const league = computed(() => (props.leagueOwned ? new Set(props.leagueOwned) : null))
+const ownsInLeague = (key: string): boolean | null | undefined => {
+  if (props.leagueOwned === undefined) return undefined
+  return league.value ? league.value.has(key) : null
+}
 
 const revealNext = () => {
   const option = props.options[revealed.value]
@@ -62,6 +80,7 @@ const confirm = () => {
         <p class="m-0 mt-2 max-w-[60ch] text-[14.5px] text-nz-text-2">
           Trois champions tirés au sort. Celui que tu prends est le seul jouable au départ : les autres se gagnent en capturant.
         </p>
+        <NuzlolOwnedNote :owned-champions="leagueOwned" :can-edit="canEdit" class="mt-2" />
       </div>
       <button v-if="canEdit && !allRevealed" type="button" class="nz-btn" @click="revealNext">
         <Icon name="lucide:eye" class="size-4" />
@@ -108,6 +127,7 @@ const confirm = () => {
           <div class="pointer-events-none absolute inset-x-3.5 top-3.5 z-10 flex flex-col gap-1">
             <strong class="nz-cond text-[34px] text-nz-text">{{ option.name }}</strong>
             <span class="text-[12.5px] text-nz-text-2">{{ option.title }}</span>
+            <NuzlolOwnedTag :owned="ownsInLeague(option.key)" :owner="owner" class="mt-1 bg-nz-deep/80" />
           </div>
           <div class="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-col gap-2">
             <span class="nz-label text-nz-gold-2">{{ option.skinPending ? 'Skin tiré dès que le client LoL est lu' : option.skinName }}</span>
