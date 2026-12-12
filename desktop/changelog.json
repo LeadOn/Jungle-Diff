@@ -1,1 +1,14 @@
-[]
+[
+  {
+    "version": "1.4.1",
+    "date": "2026-12-12T21:47:21.854Z",
+    "title": null,
+    "entries": [
+      {
+        "kind": "fix",
+        "scope": "overlays",
+        "text": "Les overlays gardent leur place et leurs réglages même si l'application se ferme pendant qu'elle les enregistre, et ne s'ouvrent plus en double au début d'une partie."
+      }
+    ]
+  }
+]
