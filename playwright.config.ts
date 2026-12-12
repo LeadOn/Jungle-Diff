@@ -24,6 +24,8 @@ const serverEnv = {
 
 export default defineConfig({
   testDir: './tests',
+  // The unit tests (`tests/unit`, Vitest) are not Playwright's.
+  testIgnore: 'unit/**',
   fullyParallel: true,
   // A stray `test.only` would silently shrink the suite; fail rather than pass a partial run.
   forbidOnly: true,

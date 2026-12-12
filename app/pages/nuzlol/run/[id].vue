@@ -200,6 +200,11 @@ const liveUid = computed(() => {
   if (!build || !run.value) return null
   return nuzlolChampion(run.value, build.uid)?.championId === build.championId ? build.uid : null
 })
+/**
+ * The API judges the game for the owner's active run of its queue and does not say which: a build naming a champion
+ * this run lacks means the game is played for another run, whose status this page must not show as its own.
+ */
+const liveElsewhere = computed(() => !!liveStatus.value?.build && !liveUid.value)
 
 const fallenCount = computed(() => run.value?.champions.filter(c => c.status !== 'alive').length ?? 0)
 
@@ -472,7 +477,7 @@ useSeoMeta({
 
       <!-- The run is read after mount, so `inApp` is already known here. -->
       <template v-if="dto.canEdit && live">
-        <NuzlolLiveBand v-if="desktop.inApp" :ingame="!!liveUid" @view="setTab('ingame')" />
+        <NuzlolLiveBand v-if="desktop.inApp" :ingame="!!liveUid" :elsewhere="liveElsewhere" @view="setTab('ingame')" />
         <NuzlolDesktopCallout v-else variant="compact" />
       </template>
 

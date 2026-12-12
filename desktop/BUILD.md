@@ -23,6 +23,18 @@ Tauri ne sait pas compiler l'un depuis l'autre.
    - `desktop/package.json` → `"version"`
    - `desktop/src-tauri/tauri.conf.json` → `"version"`
    - `desktop/src-tauri/Cargo.toml` → `version`
+
+   Juste après, avant le commit et le tag, le changelog joueurs de l'application : depuis `desktop/`,
+
+   ```bash
+   npm run changelog:release
+   ```
+
+   rassemble les fragments de `desktop/.changes/` sous la nouvelle version dans `desktop/changelog.json`
+   et `desktop/CHANGELOG.md`, puis les supprime (`-- --title "…"` pour un titre, `-- --allow-empty` si
+   rien ne change pour les joueurs). Le site embarque ce fichier : la fenêtre « Quoi de neuf » de
+   l'application l'annonce dès que le **site** qui le porte est en ligne et que le joueur a installé
+   cette version (jamais une version au-dessus de la sienne). Le site se déploie donc avec ce commit.
 4. **Contrôles** (sur la machine de build, depuis `desktop/src-tauri`) :
 
    ```bash
@@ -242,6 +254,12 @@ applications installées ne la voient pas encore.
 
    ```bash
    gh release create desktop-v1.0.0 release/* --repo LeadOn/Jungle-Diff --prerelease --title "JungleDiff pour ordinateur 1.0.0" --notes "Première version de l'application de bureau : skins, suivi en partie, LP exacts et parties personnalisées depuis ton client League."
+   ```
+
+   Les notes peuvent venir du changelog joueurs (`--silent` garde npm hors de la sortie) :
+
+   ```bash
+   npm run --silent changelog:notes | gh release create desktop-v1.5.0 release/* --repo LeadOn/Jungle-Diff --prerelease --title "JungleDiff pour ordinateur 1.5.0" --notes-file -
    ```
 
 2. Sur le PC, après le build et `npm run release:manifest` (qui a repris le `latest.json` du Mac) :

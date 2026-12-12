@@ -23,6 +23,9 @@ app's build and release procedure in `desktop/BUILD.md` (French), the design sys
    `app/components/ui/MockBadge.vue` (inside a `relative` parent).
 6. **Run the gate** (below) before calling a change done; there is no CI.
 7. **Keep this file and `README.md` current** with every feature or technical change.
+8. **A change players notice adds a changelog fragment** (`.changes/*.md`, `desktop/.changes/` for the
+   app; see Players' changelog), written in French for players. A change made in the GameOn API that
+   players notice is written here, in the front that shows it: the API has no changelog.
 
 ## Stack
 
@@ -32,7 +35,7 @@ app's build and release procedure in `desktop/BUILD.md` (French), the design sys
 - Keycloak OIDC implemented **server-side** in Nitro — no OIDC library ships to the browser.
 - `@nuxt/fonts` (self-hosted Archivo and Geist Mono; Barlow Condensed and Inter for NuzLoL only),
   `@nuxt/icon` (lucide), `chart.js` + `vue-chartjs`.
-- Playwright (e2e), ESLint via `@nuxt/eslint`.
+- Playwright (e2e), Vitest (unit tests of the pure helpers), ESLint via `@nuxt/eslint`.
 - Desktop app: Tauri 2, Rust (`desktop/src-tauri/`), its own `package.json`.
 
 ## Commands and the pre-deploy gate
@@ -42,9 +45,11 @@ Delivery is manual and nothing runs these for you. All must pass:
 ```bash
 npm run lint              # 0 errors, 0 warnings
 npx vue-tsc --noEmit
+npm run test:unit         # type-checks tests/unit, then Vitest
 npm audit --omit=dev --audit-level=high
 npm run build             # the e2e suite boots .output
 npm run test:e2e
+npm run changelog:check   # the fragments; `-- --base main` also wants one added (`--allow-empty`)
 node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localhost:3000/stats \
   http://localhost:3000/summoner/<id> http://localhost:3000/game/<matchId>/<playerId>
 # when desktop/src-tauri changed:
@@ -54,6 +59,10 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
 - Tests target the **production build**, not `nuxt dev` (CSP nonce, SWR rules and real 404s differ
   under Vite). `reuseExistingServer` is on: a server already on the port — and its possibly stale
   `.output` — is reused, so rebuild before a run that must be trusted.
+- Unit tests live in `tests/unit/` (`*.test.ts`, Vitest, Node, no Nuxt: `vitest.config.ts` gives the `~` and
+  `#shared` aliases). They cover pure helpers only (`app/utils`, `server/utils`); a helper that grows logic gets its
+  test there. `vue-tsc` does not read `tests/`: `tests/unit/tsconfig.json` types them. Playwright ignores
+  `tests/unit` (`testIgnore`).
 - `tests/smoke.spec.ts` needs **no upstream and no secrets**; keep it that way. Specs needing live
   data skip themselves when `NUXT_PUBLIC_GAME_ON_API_URL` is unset (source `.env` to run them).
 - The contrast audit checks every visible text against WCAG AA at 1440 and 375 px, both themes,
@@ -64,6 +73,12 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
   build args for them.
 - Versions: the site's is `package.json` (and the changelog table in `README.md`); the desktop app's
   is separate (see Desktop app). Deploy order when a change spans them: **API, then site, then app.**
+- Releasing the site: `npm version <x.y.z|minor|patch> --no-git-tag-version` (or without the flag to commit
+  and tag). Its `version` hook runs `changelog.mjs release` right after the bump: the fragments become the
+  release in `changelog.json` and `CHANGELOG.md`, and are deleted. It refuses a release without a fragment
+  (`CHANGELOG_ALLOW_EMPTY=1`, and `CHANGELOG_TITLE="…"` for a title, since the hook takes no argument); a
+  refused hook leaves `package.json` bumped — fix, then `npm run changelog:release`. The desktop app's:
+  `desktop/BUILD.md`.
 
 ## Repository layout
 
@@ -73,6 +88,9 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
 | `app/components/ui/` | Generic, domain-free primitives (used as `Ui*`) |
 | `app/components/home/`, `lol/`, `lol/game/` | Dashboard, LoL entities, match page |
 | `app/components/admin/`, `nuzlol/`, `desktop/` | Admin space (`Admin*`), NuzLoL (`Nuzlol*`), `/desktop` panels (`Desktop*`) |
+| `app/components/changelog/` | « Quoi de neuf » and `/changelog` (`Changelog*`) |
+| `.changes/`, `changelog.json`, `CHANGELOG.md` | The players' changelog: fragments, then releases (the app's under `desktop/`) |
+| `scripts/` | `changelog.mjs` (`check`, `release`, `notes`), no dependency |
 | `app/composables/` | Reusable logic, API client injection |
 | `app/stores/` | Pinia setup stores |
 | `app/lib/api/` | Typed HTTP clients on `BaseApiService` |
@@ -80,7 +98,7 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
 | `app/utils/` | Pure helpers |
 | `shared/types/`, `shared/utils/` | Used by Nitro and the app (`#shared`, utils imported by explicit path) |
 | `server/api/`, `routes/`, `middleware/`, `plugins/`, `utils/` | Nitro |
-| `tests/` | Playwright specs |
+| `tests/` | Playwright specs; `tests/unit/` Vitest unit tests |
 | `desktop/` | The Tauri app |
 | `docs/canopee/` | Design system spec, reference mock-ups, contrast audit |
 
@@ -220,7 +238,8 @@ values).
 - **Primitives** (`app/components/ui/`): `UiButton` (primary / secondary / quiet / gold / night,
   sm / md / lg, `busy`), `UiSegmented`, `UiSwitch`, `UiPlayerChip`, `UiPanel` (`title`,
   `heading-tag`, `title-id`, `meta`, `link-to`), `UiStatus`, `UiSkeleton`, `UiEmptyState`,
-  `UiErrorState` (`title`, `description`, `retry-label` or an `actions` slot), `UiStatusDot`. Domain
+  `UiErrorState` (`title`, `description`, `retry-label` or an `actions` slot), `UiStatusDot`, `UiDialog`
+  (`size` md / lg, slot gets `titleId`, `data-autofocus` picks the first focus). Domain
   indicators: `LolLpBadge`, `LolFormPills` (oldest game left), `LolRankEmblem`. The admin space keeps
   `AdminButton` / `AdminSwitch` (a `busy` `AdminButton` is also disabled).
 - **Theme**: light by default; `.dark` on `<html>` switches every raw value; `public/theme-init.js`
@@ -357,8 +376,40 @@ game-like look, which the players asked for.
   run »; `revision` is its fingerprint, not `updatedOn`, which a sync rewrites every few minutes), checks only what keeps the engine able to read it, and drops the undo
   point; the rules of the game are not judged again. Every action prints the API route it calls under it.
 - **`/desktop`** — in the app: client status, outbox, relays, `DesktopOverlayPanel`,
-  `DesktopClientPanels`; in a browser: the download page.
+  `DesktopClientPanels`; in a browser: the download page. Links to the app's changelog.
 - **`/nuzlol`**, **`/nuzlol/run/[id]`**, **`/overlay/[kind]`** — see NuzLoL and Desktop app.
+- **`/changelog`** and « Quoi de neuf » — see Players' changelog.
+
+## Players' changelog
+
+Written for players, in French, PR by PR; shipped with the site; no back-end. Two changelogs, one mechanism: the
+site's (`.changes/`, `changelog.json`, `CHANGELOG.md`, `package.json`'s version, storage key `junglediff`) and the
+desktop app's (the same under `desktop/`, its own version, key `junglediff-desktop`).
+
+- **Fragments**: one `.changes/<kebab-case>.md` per visible change (format in `.changes/README.md`: `kind`
+  feature / improvement / fix, optional `scope` slug, 1–3 sentences, ≤ 1,000 characters). A PR may add several or
+  none. Fragments rather than a shared file: no merge conflict, and the text is written when the change is known.
+- **`scripts/changelog.mjs`** (no dependency; `npm run changelog:check|release|notes`, the same in `desktop/` with
+  `--app desktop`): `check` validates both apps' fragments (`--base <ref>`: the branch adds one, `--allow-empty`
+  otherwise); `release [version]` refuses a non-semver or existing version and an empty release, runs `check`,
+  puts the release at the head of `changelog.json` (entries sorted feature, improvement, fix, then file order;
+  `--title`) and `CHANGELOG.md`, and deletes the fragments; `notes [version]` prints a release's Markdown (for
+  `gh release create … --notes-file -`; there is no CI). Both files are committed and written only by the script.
+- **In the site**: `useChangelog` imports both JSON files statically (`~~/changelog.json`): never serve them from
+  `public/`, a cache would split them from the code. The site's version is `runtimeConfig.public.appVersion`, the
+  app's the one its status reports (`DesktopStatus.appVersion`, known only inside the app). The pure logic is in
+  `app/utils/changelog.ts` (semver precedence, `releasesToAnnounce`: nothing seen → the latest release alone; an
+  older version seen → those above it, five at most; never one above the version running; a release without an
+  entry is not announced), tested in `tests/unit/changelog.test.ts`.
+- **« Quoi de neuf »** (`ChangelogNews`, mounted by the default layout only — not the admin layout, not the
+  overlays): after mount, the site's news, then inside the app the app's. Closing it (button, Escape, a click
+  outside, « Tout l'historique ») stores the version running in `localStorage['<key>.changelog.lastSeenVersion']`.
+  `UiDialog` is the Canopée dialog primitive (focus trapped then given back, `aria-modal`, titled by `titleId`).
+- **`/changelog`** (`?app=desktop` for the app's): every release as a card, entries grouped Nouveautés /
+  Améliorations / Corrections, scope as a pill. Opening it counts as seeing the version running. The footer's
+  « Nouveautés » link carries a dot while something is unseen (after mount only).
+- Entry text is simple Markdown parsed by `app/utils/changelog-markdown.ts` and rendered as Vue elements
+  (`ChangelogText`): no `v-html`, links only to http(s) or a site path.
 
 ## NuzLoL
 
@@ -523,6 +574,8 @@ signed by Riot's root, closed CORS). It never writes to the client and never cal
   `useDesktopClient().inApp`.
 - **Versions**: the app's own, the same in `desktop/package.json`, `Cargo.toml`, `Cargo.lock` and
   `tauri.conf.json`. A new app is released only when `src-tauri/` changes; the site needs none.
+  Right after the bump, `npm run changelog:release` in `desktop/` writes its players' changelog, which the
+  site bundles: deploy the site with it before the app ships.
   Build and release: `desktop/BUILD.md` (Rust, `npm ci` in `desktop/`, `npm run build`,
   `npm run release:manifest`, a `desktop-vX.Y.Z` GitHub release). The icon is rendered from
   `src-tauri/icons/source/icon.html`, never from the PWA icon. Debug builds trace `[desktop] …` on
@@ -659,6 +712,10 @@ Each of these is easy to reintroduce and hard to diagnose.
 - API texts (journal lines, notes, toasts, the sync message, item names) go through
   `nuzlolPlainText`: old journals carry Riot's client markup.
 - Undo is offered only when `canUndo` says so (spins, purchases and item uses drop the undo point).
+- `me/live` judges the game for the owner's active run of its queue and does not say which: on another run's page,
+  `NuzlolLiveBand` gets `elsewhere` (a build naming a champion this run lacks) and shows none of that status.
+- `NuzlolScene`'s redraw watcher is `flush: 'pre'`: it reads the track's scroll before the new SVG, which lacks the
+  width `layout` gives it, clamps it to the start.
 - The run page's quiet re-read (every 60 s) is dropped when an action or a sync started while it waited, or it
   would put back the run the action just changed; a sync waits for the action in flight. The admin's rules form is
   reset only when the rules' content changed, not on every new `rules` object a re-read brings.

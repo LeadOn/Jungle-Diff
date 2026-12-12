@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 
 /**
@@ -182,6 +183,40 @@ test.describe('desktop app overlays', () => {
   test('an unknown overlay is a real 404', async ({ request }) => {
     const response = await request.get('/overlay/not-an-overlay')
     expect(response.status()).toBe(404)
+  })
+})
+
+test.describe('players changelog', () => {
+  // The bundled file, read as the build read it: these hold for an empty changelog as for a full one.
+  const releases = JSON.parse(readFileSync(new URL('../changelog.json', import.meta.url), 'utf8')) as { version: string, entries: unknown[] }[]
+
+  test('/changelog lists every release, or says there is none yet', async ({ page }) => {
+    const response = await page.goto('/changelog')
+    expect(response?.status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1, name: 'Nouveautés' })).toBeVisible()
+    if (releases.length === 0) await expect(page.getByText('Aucune version publiée pour l\'instant')).toBeVisible()
+    for (const release of releases) {
+      await expect(page.getByRole('heading', { level: 2, name: `Version ${release.version}` })).toBeVisible()
+    }
+    // Reading the page counts as seeing the version running.
+    expect(await page.evaluate(() => localStorage.getItem('junglediff.changelog.lastSeenVersion'))).toMatch(/^\d+\.\d+\.\d+/)
+  })
+
+  test('« Quoi de neuf » shows on a first visit when there is news, and closes for good with Escape', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByRole('link', { name: /^Nouveautés/ })).toBeVisible()
+    const dialog = page.getByRole('dialog', { name: 'Quoi de neuf' })
+    if (!releases.some(release => release.entries.length > 0)) {
+      await page.waitForTimeout(500)
+      await expect(dialog).toHaveCount(0)
+      return
+    }
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await page.reload()
+    await page.waitForTimeout(500)
+    await expect(dialog).toHaveCount(0)
   })
 })
 

@@ -41,6 +41,7 @@ crew member can edit their own profile and play their own NuzLoL run.
 | **rAImmus** | The AI coach (Rammus + AI): a synthesis of a game, what went well, what to work on and a mark out of ten, generated on demand behind a queue. |
 | **NuzLoL** `/nuzlol` | A League Nuzlocke played on the crew's real ranked games: starters, a case-opening wheel, kill drops, fusion eggs, levels, evolutions, a shop and a memorial for the fallen. Its own game-like skin. |
 | **Application de bureau** `desktop/` | JungleDiff in its own window for macOS and Windows, reading the League client: owned skins, the game in progress, exact LP, custom games and missed games, relayed to the API with the player's session. |
+| **Nouveautés** `/changelog` | The players' changelog of the site and of the desktop app, written PR by PR and shipped with the site; a « Quoi de neuf » dialog shows what changed at the first visit after an update. |
 | **Admin** `/admin` | For `gameon_admin` holders: accounts, smurfs, crew membership, match resyncs, custom game imports, LP recomputes, coach regenerations and hand edits of NuzLoL runs. |
 
 The crew search opens from anywhere (⌘K / Ctrl K, "/"), the site has a light and a dark theme, and a
@@ -86,7 +87,7 @@ flowchart LR
 - **Charts:** `chart.js` + `vue-chartjs`
 - **Desktop app:** Tauri 2, Rust (tokio, reqwest over rustls), WKWebView on macOS and WebView2 on
   Windows
-- **Tests:** Playwright end to end, `cargo test` for the desktop app's pure logic
+- **Tests:** Vitest for the pure helpers (`tests/unit`), Playwright end to end, `cargo test` for the desktop app's pure logic
 
 ## 📂 Architecture
 
@@ -97,7 +98,8 @@ flowchart LR
   The default layout mounts `ui/AppHeader`, `ui/AppBottomNav` (phones) and `lol/LolPlayerPalette`
   (crew search) once; `app/layouts/admin.vue` is the admin space's own chrome. The header carries a
   button with PeekDiff's logo to the crew's Valorant twin, from `sm:` up; on phones a "PeekDiff ↗"
-  link in the footer replaces it. The admin header has neither.
+  link in the footer replaces it. The admin header has neither. The default layout also mounts
+  `changelog/ChangelogNews` (« Quoi de neuf ») and links `/changelog` from the footer.
 - `app/composables/` — reusable logic, including API client injection.
 - `app/stores/` — Pinia stores. `usePatchStore` is a read-only view over `useLolStore.versions`, so
   there is exactly one Data Dragon version list per request. `useAdminStore` holds the admin space's
@@ -489,6 +491,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.7.5 | 2026-12-12 | Unit tests: Vitest runs on the pure helpers (`npm run test:unit`, 48 tests over NuzLoL's rules display, rune pages, admin diff, picker search, the mountain's pace and the Data Dragon catalogue). NuzLoL fixes: on another run's page, the « Game en cours » band no longer shows the status of the run the game is played for; the mountain keeps its place when a re-read redraws it. Desktop app (still 1.4.0, unreleased): an overlay whose move was cut short by a placement gives its clicks back to the game. |
 | 2.7.4 | 2026-12-12 | NuzLoL code quality and accessibility. The run page's tabs are a real tablist (arrow keys), its run menu a plain list of actions, and the mountain is one stop for the Tab key, the arrows walking the trail. The champion sheet and the egg dialog keep the keyboard inside, and Escape closes only the dialog on top. The naming card puts the cursor in its field. A Normale run says « pts », not « LP », in the journal, the memorial and the sheet. An abandoned run reads « Abandonnée » everywhere; a kit set by an admin says so. Helpers the components had copied (item names, spell icons, art fallback, ownership, the rune page being built) live in one place; the wheel and rules tabs are components of their own; the NuzLoL types are split in two and the API's fixed values typed. |
 | 2.7.3 | 2026-12-12 | NuzLoL performance. The run page loads the adventure and the team first, the other tabs when opened (its first chunk goes from 181 to 83 kB). The run is held shallow, the mountain is rebuilt only when what it draws changed, and finds the trail's height by binary search. The journal shows 30 games or entries at a time. The pickers' search normalises each option once. The admin editor's change list visits the document once instead of re-serialising it at every level. The Data Dragon catalogue is kept a day by the browser. Outside the desktop app, the browser no longer downloads the live game poll. |
 | 2.7.2 | 2026-12-12 | NuzLoL fixes from an audit. The run page's minute re-read no longer puts back a run an action just changed, and no longer wipes the admin's unsaved rules. A page opened while another left keeps the patch data (names, icons). Refusals and the naming card show above an open dialog. A champion voice no longer plays over the next one or after muting. The profile's NuzLoL badges come back after a failed call and stop asking an older API. On the mountain, the ranks passed from Master up name the tier each game reached. The admin editor handles extra items and spells as the level's slots. Desktop app (still 1.4.0, unreleased): overlay windows opened twice at once no longer fail, and `overlays.json` is written atomically. |
@@ -559,9 +562,11 @@ before a deploy:
 ```bash
 npm run lint              # must be 0 errors and 0 warnings
 npx vue-tsc --noEmit      # must be clean
+npm run test:unit         # unit tests (Vitest), type-checked first
 npm audit --omit=dev --audit-level=high
 npm run build             # required before the e2e suite; it boots .output
 npm run test:e2e
+npm run changelog:check   # the players' changelog fragments
 node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localhost:3000/stats \
   http://localhost:3000/summoner/<id> http://localhost:3000/game/<matchId>/<playerId>
 ```
@@ -579,6 +584,44 @@ Tests run against the **production build**, never `nuxt dev`: the CSP nonce, SWR
 status codes all behave differently under Vite's dev middleware, so testing the dev server would
 test something that never ships. A server already listening on the port is reused, stale `.output`
 included, so rebuild before a run whose result has to be trusted.
+
+## 📰 Players' changelog and releasing
+
+Every PR that changes something for players adds a fragment, `.changes/<kebab-case>.md` (or
+`desktop/.changes/` for the desktop app), in French and written for a player; the format is in
+[`.changes/README.md`](.changes/README.md). A change made in the GameOn API that players notice is
+written here too, in the front that shows it: the API keeps no changelog. Fragments rather than one
+edited file: no merge conflicts, and the text is written when the change is known.
+
+```bash
+npm run changelog:check                    # validates every fragment
+npm run changelog:check -- --base main     # …and wants the branch to add one (--allow-empty otherwise)
+```
+
+**Releasing the site.** `npm version` bumps `package.json`, and its `version` hook then runs
+`scripts/changelog.mjs release`: the fragments become the new release at the head of `changelog.json`
+(bundled by the site) and `CHANGELOG.md`, and are deleted — all before npm's commit and tag, when
+those are not turned off.
+
+```bash
+npm version minor --no-git-tag-version                       # or patch, or 2.8.0
+CHANGELOG_TITLE="La saison 2" npm version minor --no-git-tag-version
+CHANGELOG_ALLOW_EMPTY=1 npm version patch --no-git-tag-version # nothing visible for players
+```
+
+In PowerShell, set them first: `$env:CHANGELOG_TITLE = "La saison 2"`. The hook refuses a version
+already released, a non-semver one and a release without fragments; it then leaves `package.json`
+bumped, so fix the fragments and run `npm run changelog:release`. `npm run --silent changelog:notes`
+prints a release's Markdown, e.g. for a GitHub release (there is no CI):
+
+```bash
+npm run --silent changelog:notes | gh release create v2.8.0 --notes-file - --latest=false
+```
+
+The desktop app has its own changelog under `desktop/`, released with `npm run changelog:release`
+from `desktop/` right after its version bump (`desktop/BUILD.md`). The site bundles both, so
+« Quoi de neuf » never announces a version that is not online, and the app's only once the player
+runs it.
 
 ## 🐳 Container
 
@@ -625,6 +668,9 @@ npm run dev
 npm run typecheck
 npm run lint
 npm run build
+
+# Unit tests of the pure helpers (tests/unit, Vitest)
+npm run test:unit
 
 # End-to-end tests (needs a server on http://localhost:3000)
 npm run test:e2e:install   # once, to fetch the browser

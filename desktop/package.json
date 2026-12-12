@@ -7,7 +7,10 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "icons": "tauri icon src-tauri/icons/source/icon-1024.png && rm -rf src-tauri/icons/android src-tauri/icons/ios",
-    "release:manifest": "node scripts/manifest.mjs"
+    "release:manifest": "node scripts/manifest.mjs",
+    "changelog:check": "node ../scripts/changelog.mjs check",
+    "changelog:release": "node ../scripts/changelog.mjs release --app desktop",
+    "changelog:notes": "node ../scripts/changelog.mjs notes --app desktop"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.0"

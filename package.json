@@ -1,6 +1,6 @@
 {
   "name": "junglediff",
-  "version": "2.7.4",
+  "version": "2.7.5",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,9 +11,14 @@
     "lint:fix": "eslint . --fix",
     "postinstall": "nuxt prepare",
     "preview": "nuxt preview",
+    "test:unit": "tsc -p tests/unit && vitest run",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install --with-deps chromium",
-    "typecheck": "nuxt prepare && vue-tsc --noEmit"
+    "typecheck": "nuxt prepare && vue-tsc --noEmit",
+    "changelog:check": "node scripts/changelog.mjs check",
+    "changelog:release": "node scripts/changelog.mjs release",
+    "changelog:notes": "node scripts/changelog.mjs notes",
+    "version": "node scripts/changelog.mjs release && git add changelog.json CHANGELOG.md .changes"
   },
   "dependencies": {
     "@pinia/nuxt": "^1.0.3",
@@ -36,6 +41,7 @@
     "subset-font": "^2.9.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.3.13"
   },
   "overrides": {

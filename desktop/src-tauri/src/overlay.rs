@@ -699,6 +699,16 @@ fn track(shared: &Shared, tracker: &mut Tracker) -> Duration {
                 shared.overlays.inner.lock().expect("overlay lock").pointer.foreground = platform::foreground();
                 if let Some(window) = shared.app.get_webview_window(&label(kind)) {
                     let _ = window.set_ignore_cursor_events(false);
+                    // The lock was not held during the window call: a placement started and ended meanwhile reset
+                    // the move, and nothing would ever give this window's clicks back to the game. Checked after
+                    // the call, so a change after the check makes its own window calls (`settle`) after ours.
+                    let still = {
+                        let inner = shared.overlays.inner.lock().expect("overlay lock");
+                        inner.arranging || inner.pointer.moving == Some(*kind)
+                    };
+                    if !still {
+                        let _ = window.set_ignore_cursor_events(true);
+                    }
                 }
             }
             Step::EndMove => {

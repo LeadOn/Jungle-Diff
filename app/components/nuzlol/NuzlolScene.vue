@@ -95,7 +95,9 @@ const focus = (smooth: boolean) => {
   updateArt()
 }
 
-// A re-read redraws the markup: lay it out again, keep the reader where they were, and glide to a new step.
+// A re-read redraws the markup: lay it out again, keep the reader where they were, and glide to a new step. The
+// watcher runs before the render (`flush: 'pre'`): once the new SVG is in, without the width `layout` gives it, the
+// track has already clamped its scroll back to the start.
 watch(model, async (next, prev) => {
   const keep = track.value?.scrollLeft ?? 0
   await nextTick()
@@ -106,7 +108,7 @@ watch(model, async (next, prev) => {
     track.value.scrollLeft = keep
     updateArt()
   }
-}, { flush: 'post' })
+}, { flush: 'pre' })
 
 // Drag to pan; a drag never counts as a click on a step.
 let down: { x: number, left: number, moved: boolean } | null = null

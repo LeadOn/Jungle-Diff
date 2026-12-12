@@ -159,6 +159,10 @@ const lastRelay = computed(() =>
         connecté, skins, partie en cours, LP exacts, parties personnalisées — et les envoie à JungleDiff
         avec ta session. Elle ne modifie jamais le client.
       </p>
+      <NuxtLink to="/changelog?app=desktop" class="type-small inline-flex w-fit items-center gap-1 font-semibold text-canopy no-underline hover:underline hover:underline-offset-[3px]">
+        Nouveautés de l'application
+        <Icon name="lucide:arrow-right" class="size-3.5 shrink-0" aria-hidden="true" />
+      </NuxtLink>
     </header>
 
     <template v-if="mounted">
