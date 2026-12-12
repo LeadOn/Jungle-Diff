@@ -5,7 +5,7 @@
 //!
 //! During a game every click, left or right, goes through them to League: they never take the mouse by
 //! themselves. The mouse is followed from here instead (`spawn_tracker`): an overlay under the cursor is told it is
-//! hovered (its page opens it up and shows it fully), and a left click on one lets the player move and resize it —
+//! hovered (its page opens it up and shows it fully), and a left click on one it opened lets the player move and resize it —
 //! that window alone then takes the mouse until the cursor leaves it (or a right click), when its place is kept
 //! and the focus goes back to the game. `/desktop` also offers a placement of all three at once
 //! (`desktop_overlay_arrange`), with a preview of the two that only show when needed.
@@ -385,8 +385,9 @@ fn open_windows(shared: &Shared) -> Result<(), String> {
             .inner_size(place.width.max(MIN_WIDTH), place.height.max(MIN_HEIGHT))
             .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
             .position(place.x, place.y)
-            // The overlay page only: it has no link to follow, and no other page gets its permissions.
-            .on_navigation(move |url| url.origin() == guard.origin())
+            // The overlay pages only: they have no link to follow, and the capability `junglediff-overlay` matches
+            // the whole site, so any other page of it loaded here would get its permissions.
+            .on_navigation(move |url| url.origin() == guard.origin() && url.path().starts_with("/overlay/"))
             .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
             .build()
             .map_err(|e| format!("{e}"))?;
@@ -466,7 +467,10 @@ fn step(pointer: &mut Pointer, over: Option<&'static str>, buttons: Buttons) -> 
         pointer.pressed_on = None;
         steps.push(Step::EndMove);
     } else if pressed {
-        pointer.pressed_on = over;
+        // Only an overlay the cursor already opened (it rested on it, `HOVER_TICKS`) can be picked up: a click
+        // through a compact card, meant for the game in a fight, must never turn it into a window that takes the
+        // mouse and the focus.
+        pointer.pressed_on = over.filter(|kind| pointer.hovered == Some(*kind));
     } else if released {
         if let Some(kind) = pointer.pressed_on.take().filter(|kind| over == Some(*kind)) {
             pointer.moving = Some(kind);
@@ -941,6 +945,23 @@ mod tests {
         // Still over it, but the player right-clicks: the game needs that click, the overlay lets go.
         assert_eq!(step(&mut pointer, Some("build"), RIGHT), vec![Step::EndMove]);
         assert_eq!((pointer.moving, pointer.hovered), (None, Some("build")));
+    }
+
+    #[test]
+    fn a_click_through_an_overlay_not_opened_yet_is_for_the_game() {
+        let mut pointer = Pointer::default();
+        // The cursor lands on the compact card and clicks at once, as in a fight: the click went to League.
+        assert!(step(&mut pointer, Some("item"), LEFT).is_empty());
+        assert!(step(&mut pointer, Some("item"), UP).is_empty());
+        assert_eq!(pointer.moving, None);
+        // It opened while the button was held: the press came before, so nothing moves either.
+        let mut pointer = Pointer::default();
+        step(&mut pointer, Some("build"), LEFT);
+        step(&mut pointer, Some("build"), LEFT);
+        step(&mut pointer, Some("build"), LEFT);
+        assert_eq!(pointer.hovered, Some("build"));
+        assert_eq!(step(&mut pointer, Some("build"), UP), vec![]);
+        assert_eq!(pointer.moving, None);
     }
 
     #[test]

@@ -7,7 +7,7 @@ apply their rules; where they cannot decide, stop and ask.
 
 ## 0. Read first, in this order
 
-1. `.agents/AGENTS.md` (identical to `CLAUDE.md`): the project's rules, architecture and pitfalls.
+1. `AGENTS.md` (imported by `AGENTS.md`): the project's rules, architecture and pitfalls.
    Everything in it still applies. This brief only adds to it, and says so where it changes a rule.
 2. This file, entirely, before touching code.
 3. `docs/canopee/DESIGN-SYSTEM.md`: the written design rules (French, the product's language).
@@ -33,8 +33,8 @@ When the prose and the CSS disagree on a number, **the CSS wins**. The markup in
 | Topic | Decision |
 |---|---|
 | Scope | The whole site: layouts, `/`, `/stats`, `/summoner/[id]`, `/game/[id]/[playerId]`, `/settings`, `/admin/**`, `error.vue`, the crew search palette, header, footer, mobile bar. |
-| Tier colours | They stay **data colours in `app/utils/lol-tier.ts`** (`TIER_TINTS` / `tierTint`). Replace their values with the Canopée OKLCH values (listed at the top of `tokens/canopee-main.css`). Components receive a tier colour through an inline custom property, e.g. `:style="{ '--tier': tierTint(rank.tier) }"`, and the CSS reads `var(--tier, var(--tier-none))`. Do **not** add `--t-*` / `--color-tier-*` tokens to `main.css` (the reference CSS has them; that is the one part of it you must not copy). `CLAUDE.md`'s rule "Tier pastels are data colours in `lol-tier.ts`, not tokens" stays true. |
-| Text over images | **No text halo anywhere.** `text-shadow-photo` is removed from every component and then from `main.css`. Text over splash art passes WCAG AA through a scrim (`bg-scrim-rise`, `bg-scrim-side`, `bg-photo-scrim`) or sits on a night pill (`bg-night/80` + `text-on-night`), never through a shadow. This replaces `CLAUDE.md`'s "Text over splash art gets `text-shadow-photo`" rule; update that rule in phase 8. |
+| Tier colours | They stay **data colours in `app/utils/lol-tier.ts`** (`TIER_TINTS` / `tierTint`). Replace their values with the Canopée OKLCH values (listed at the top of `tokens/canopee-main.css`). Components receive a tier colour through an inline custom property, e.g. `:style="{ '--tier': tierTint(rank.tier) }"`, and the CSS reads `var(--tier, var(--tier-none))`. Do **not** add `--t-*` / `--color-tier-*` tokens to `main.css` (the reference CSS has them; that is the one part of it you must not copy). `AGENTS.md`'s rule "Tier pastels are data colours in `lol-tier.ts`, not tokens" stays true. |
+| Text over images | **No text halo anywhere.** `text-shadow-photo` is removed from every component and then from `main.css`. Text over splash art passes WCAG AA through a scrim (`bg-scrim-rise`, `bg-scrim-side`, `bg-photo-scrim`) or sits on a night pill (`bg-night/80` + `text-on-night`), never through a shadow. This replaces `AGENTS.md`'s "Text over splash art gets `text-shadow-photo`" rule; update that rule in phase 8. |
 | Splash art | On the home page: the three podium cards and the player of the week, nowhere else. On `/summoner/[id]` and `/game/[id]/[playerId]`: the existing hero keeps its splash (one per page), redrawn with the Canopée scrim and no halo. No new splash art anywhere. |
 | Ladder | Podium (3 cards over each player's main champion) + "L'échelle des rangs" + list, as in v7 — the earlier "Tour" proposal is abandoned. |
 | Game card | The v7 `LolGameCard` look, redrawn with Canopée tokens (result-tinted gradient, 5 px rail, "VICTOIRE/DÉFAITE" caps, 52 px portrait with a level pill, items under the meta line). Still one card for the home feed and the profile history. |
@@ -43,14 +43,14 @@ When the prose and the CSS disagree on a number, **the CSS wins**. The markup in
 
 ## 2. Non-negotiables
 
-All of `CLAUDE.md` applies. The points most at risk during a redesign:
+All of `AGENTS.md` applies. The points most at risk during a redesign:
 
 - **Every feature survives.** Before restyling a component, list what it does (props, events, states,
   links, empty/loading/error states, a11y attributes, `data-testid`s used by `tests/`). After, check the
   list. `DESIGN-SYSTEM.md` → "Accueil v8 — notes de conception" → "Ce qui n'a pas disparu" is the
   home's checklist; write the equivalent for every other page before you start it.
 - No API, store, composable or route change unless a visual change strictly needs it (it should not).
-  Data flow, SSR, caching, auth and every pitfall in `CLAUDE.md` stay as they are — in particular:
+  Data flow, SSR, caching, auth and every pitfall in `AGENTS.md` stay as they are — in particular:
   viewer-dependent UI after mount on `/`, `useEntered()` for entrance animations, `cacheOnlyDuringHydration`,
   the smurf toggles' two mechanisms, `null` vs `0` for `rankChange` and `netLpChange`, `matchId` not `id`.
 - Code and comments in English; every user-facing string stays French (copy the French wording of
@@ -214,7 +214,7 @@ Ladder specifics:
   place in 620 ms with `--ease-glide` (FLIP, `transform` only), nothing under
   `prefers-reduced-motion`. The rows' focus outline is drawn inside (`outline-offset: -3px`) because
   the panel clips.
-- Keep everything `CLAUDE.md` says about the ladder: `buildLadder` filters smurfs in the browser, the
+- Keep everything `AGENTS.md` says about the ladder: `buildLadder` filters smurfs in the browser, the
   store keeps every account, "Vous" resolves after mount, `useEntered()` for entrance motion.
 
 ### Phase 6 — Every other page, one per pass
@@ -245,19 +245,16 @@ old scrims and shadows, `bg-page-wash`, the `light:` variant and its last users 
 deleting any component file.
 
 ### Phase 8 — Documentation
-Per the meta-rule of `CLAUDE.md`: edit `.agents/instructions.base.md` (never the generated files),
-then `npm run sync:rules`, and update `README.md`. At least: the "Design System" section (Canopée
+Per the last section of `AGENTS.md`: update `AGENTS.md` and `README.md`. At least: the "Design System" section (Canopée
 instead of v7, the token names, type roles, radii and pill rule, gold rule, motion), the token lines
 of "Naming Conventions", the tier-colour sentence (still data, now OKLCH, read through `--tier`), the
 text-over-art rule (scrim or night pill, no halo), the renamed components, and the pitfalls you met.
-`npm run sync:rules:check` must pass.
 
 ## 5. The gate (end of every phase)
 
 ```bash
 npm run lint              # 0 errors, 0 warnings
 npx vue-tsc --noEmit
-npm run sync:rules:check
 npm audit --omit=dev --audit-level=high
 npm run build
 npm run test:e2e          # smoke must pass with no upstream; source .env for the rest
@@ -270,7 +267,7 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
   image with `data-photo` so the audit tests the text over it against both a white and a black
   picture. Exit code 1 means a failure; "unprotected on photo" means text sits on art with no scrim or
   pill under it. Phase 2 onwards: zero failures on the pages the phase touched.
-- Visual checks on `npm run dev` (see `CLAUDE.md`: the first load of `/` after an edit is the
+- Visual checks on `npm run dev` (see `AGENTS.md`: the first load of `/` after an edit is the
   pre-edit SWR render; reload once). Every page touched, both themes, 1440 / 768 / 375 px, no
   horizontal scroll, keyboard focus visible on every interactive element, reduced motion honoured.
 - No raw colour (`rg` command in section 2).
@@ -297,7 +294,7 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
 ## 7. When to stop and ask
 
 - A feature has no obvious place in the new design.
-- The reference contradicts `CLAUDE.md` on behaviour (not on looks).
+- The reference contradicts `AGENTS.md` on behaviour (not on looks).
 - A component would need an API change, a new dependency other than `subset-font`, or a file deletion.
 - A contrast failure cannot be fixed with existing tokens.
 - You are about to change a token's value (tokens are approved; components adapt to them).

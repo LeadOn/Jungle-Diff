@@ -50,7 +50,7 @@ const warning = computed(() => status.value?.itemWarning ?? null)
       <span v-if="warning" class="inline-flex flex-wrap items-center justify-center gap-x-2 text-[13px] text-nz-red-ink" role="alert">
         <Icon name="lucide:triangle-alert" class="size-4 shrink-0" aria-hidden="true" />
         <b>Hors build : {{ warning.names.join(', ') }}.</b>
-        <span>Change-le avant la fin : s’il y est encore, la game ne rapportera rien.</span>
+        <span>Change-le avant la fin : le build est jugé sur tes objets de fin de game.</span>
       </span>
       <span v-if="drops.length" class="text-[13px] text-nz-gold">
         Drops : {{ drops.map(d => d.name).join(', ') }}<template v-if="status.dropOnDefeat"> (même en défaite)</template>

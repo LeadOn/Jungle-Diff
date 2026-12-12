@@ -194,7 +194,9 @@ signed in and as whom.
 `offline_access` is requested deliberately — it backs the ~30-day persistent session so returning
 visitors, especially on mobile, are not asked to sign in every day. That long-lived refresh token is
 safe here precisely because it stays server-side; in a browser-storage design it would be the single
-most valuable thing an XSS could steal.
+most valuable thing an XSS could steal. Requests that arrive together with the same refresh token (several
+tabs, the desktop app's windows) share a single refresh, so a realm that revokes used refresh tokens never
+sees one presented twice.
 
 Data calls go to `/api/gameon/...` and the proxy authenticates them. The only direct hits to the
 GameOn API are anonymous `<img src>` URLs built from `config.public.gameOnApiUrl`. The proxy accepts
@@ -365,7 +367,7 @@ on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.
   level-8 build; runes and summoner spells stay out), a kill drop, an item outside the build. They show only during a NuzLoL game that
   counts (the drop and the item only when there is one), compact and faint at rest (opacity set on `/desktop`),
   whole while the mouse rests on them. They let every click through to League: the app follows the mouse
-  itself (reading only), and a left click on one makes it movable and resizable until the cursor leaves it,
+  itself (reading only), and a left click on one already opened by the mouse makes it movable and resizable until the cursor leaves it,
   then gives the focus back to the game. `/desktop` turns them on or off and places all three at once
   (« Disposer les overlays »); the app remembers where they sit. League must run « Sans bordure ». One poll of `POST lol/nuzlol/me/live` in the main window feeds them and the live
   band.
@@ -464,6 +466,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.2.1 | 2026-12-12 | Review fixes on 2.2.0: an overlay is picked up only by a click on a card the mouse already opened (a click through a compact card in a fight is the game's alone), an overlay window only navigates within `/overlay/`, concurrent requests share one token refresh (the app's windows loading at once no longer risk clearing the session on a realm that revokes used refresh tokens), the item warning no longer assumes the run's penalty, smoke tests for `/overlay`. The instruction files are now one `AGENTS.md`, imported by `CLAUDE.md`; `sync:rules` is gone. Desktop app still 1.2.0, not released yet. |
 | 2.2.0 | 2026-12-10 | NuzLoL: in-game overlays (desktop app 1.2.0: the build, the kill drops and an item outside the build over the game, faint and compact until hovered, moved by a click), an « En game » tab, five capture games to start, rounds every 100 LP, ten games announced on the mountain, PC champions that never leave, a lenient build check (starting items, role quest boots, exclusive item groups), a warning only for an item outside the build, the wheel's « Relâcher » gone, and the hub's memorial cut to the three latest runs. Needs the GameOn API with its `Added_LoLGameParticipantRoleBoundItem` migration. |
 | 2.1.0 | 2026-12-09 | NuzLoL rules version 2 (rests, sadness counted to 10, spells and full rune pages imposed, items checked in game, defeat at the team's fall, Challenger as the goal, one run played per queue), and a picker with icons and a French/English search for extra items, keystones and spells. Needs the GameOn API with its `Added_LoLGameParticipantSummonerSpells` migration, and desktop app 1.1.0 for the item check. |
 | **2.0.0** | 2026-12-09 | **The desktop app** (`desktop/`, 1.0.0): the site in a native window reading the League client — owned skins for every account (smurfs included), the game in progress, exact LP from the client, custom games, and a catch-up on missed games every 10 minutes. `/desktop` shows the connection and what the client knows; outside the app the site and NuzLoL invite players to download it. Needs GameOn API 8.0.0. |
@@ -523,7 +526,6 @@ before a deploy:
 ```bash
 npm run lint              # must be 0 errors and 0 warnings
 npx vue-tsc --noEmit      # must be clean
-npm run sync:rules:check  # generated instruction files still match their source
 npm audit --omit=dev --audit-level=high
 npm run build             # required before the e2e suite; it boots .output
 npm run test:e2e
@@ -568,20 +570,14 @@ included, so rebuild before a run whose result has to be trusted.
 - No `NUXT_PUBLIC_*` value is baked in at build time — every one is read from the environment at
   container start, so a single image is promotable across environments.
 
-## 🤖 AI Instructions Synchronization
+## 🤖 AI Instructions
 
-`.agents/instructions.base.md` is the **single source of truth**. `.cursorrules`, `.windsurfrules`,
-`CLAUDE.md`, `.github/copilot-instructions.md` and `.agents/AGENTS.md` are generated from it and must
-never be edited by hand:
+`AGENTS.md`, at the root, is the one instruction file for coding agents: Cursor, Windsurf, Copilot
+and Codex read it directly, and `CLAUDE.md` only imports it (`@AGENTS.md`). It holds the rules,
+the architecture and the pitfalls; edit it by hand, nothing is generated.
 
-```bash
-npm run sync:rules
-```
-
-`npm run sync:rules:check` exits non-zero if any generated file has drifted from its source. It is part of the pre-deploy list above.
-
-Any major change to the architecture, tech stack, or feature set must be reflected in
-`.agents/instructions.base.md` and `README.md` together.
+Any major change to the architecture, tech stack, or feature set must be reflected in `AGENTS.md`
+and `README.md` together.
 
 ## Development
 

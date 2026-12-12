@@ -54,7 +54,8 @@ const tauri = (): TauriGlobal | null => (import.meta.client ? window.__TAURI__ ?
 
 /**
  * True in the app's main window, and in a plain browser. An in-game overlay loads the site too, in a window
- * of its own: it relays nothing and asks the API nothing (its capability would refuse it anyway).
+ * of its own: it neither relays the outbox nor polls the game in progress (its capability would refuse the
+ * outbox commands anyway). It still reads the session and the NuzLoL meta over HTTP, like any page.
  */
 export const isDesktopMainWindow = (): boolean => {
   const label = tauri()?.window?.getCurrentWindow().label
