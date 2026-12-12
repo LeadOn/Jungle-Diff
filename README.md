@@ -351,8 +351,9 @@ Normale, where no elo is readable).
 
 <img src="./desktop/src-tauri/icons/128x128.png" alt="" width="64" align="right" />
 
-A Tauri 2 app for macOS and Windows, version 1.1.0 released (1.2.0, the in-game overlays, and 1.3.0,
-their close button and the assists read for support drops, written but not released yet): the live site
+A Tauri 2 app for macOS and Windows, version 1.1.0 released (1.2.0, the in-game overlays, 1.3.0,
+their close button and the assists read for support drops, and 1.4.0, the champions owned, written but not
+released yet): the live site
 in its own window, plus a native
 side (Rust) that reads the player's League client — which no web page can reach (random port and
 password, a certificate signed by Riot's own root, closed CORS). It replaces the Node bridge removed
@@ -482,6 +483,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.5.0 | 2026-12-12 | NuzLoL says on the team, the PC and the capture wheel whether the run's account owns each champion in League (« Possédé » / « Non possédé », the wheel's non-owned candidates greyed), from the list desktop app 1.4.0 (not released yet) reads with the skins; the rules form offers the new « non possédé : affinité deux fois moins vite » rule. Needs the GameOn API 8.5.0 with its migration applied. |
 | 2.4.0 | 2026-12-12 | Summoner spells and runes on the game cards (home feed and profile history, from a 600 px wide list) and on every scoreboard row of the match page, with the whole rune page (trees, six runes, stat shards) in a row's unfolded panel. The API already returned them; games stored before it kept them (runes 2026-12-07, spells 2026-12-09) and custom games' runes show nothing. A non-numeric or unknown profile id is a real 404 again (Nuxt masked the thrown 404 into a 500 during a production render, and the page answered 200). A match the API fails to serve shows « Partie indisponible » with « Réessayer » instead of a 404. A NuzLoL tab on the profile (`?tab=nuzlol`): the player's runs in progress, set aside and ended, its count of runs in progress on the tab. A « NuzLoL #N » badge on the history's games a run recorded (linked by the API's `GET /lol/nuzlol/games`, API 8.4.0), and on the match page a band saying what the game did to the run, with « Voir la run » opening its journal on that game (`?game=N`). The journal now says capture results in words (« Capture : roue gagnée ») instead of the engine's codes. |
 | 2.3.0 | 2026-12-12 | NuzLoL rules version 3, from the players' feedback: affinity up to 3, sad after 6 games at 0 affinity then 10 / 20 / 50 % of leaving before the 10th, the drop chance +1 % per kill on the same champion, assists rolling for drops in a support game, no more double XP or gold objectives (capture games only), « Prochain round » placed on the mountain at the game it should fall on, and a leaderboard by score (games survived × queue × average elo). Runs created before keep their rule values with the « Ancienne version » badge. Desktop app 1.3.0 (not released yet): a cross closes an opened overlay until the next game, and the live read sends assists and the position. Needs the GameOn API 8.3.0. |
 | 2.2.1 | 2026-12-12 | Review fixes on 2.2.0: an overlay is picked up only by a click on a card the mouse already opened (a click through a compact card in a fight is the game's alone), an overlay window only navigates within `/overlay/`, concurrent requests share one token refresh (the app's windows loading at once no longer risk clearing the session on a realm that revokes used refresh tokens), the item warning no longer assumes the run's penalty, smoke tests for `/overlay`. The instruction files are now one `AGENTS.md`, imported by `CLAUDE.md`; `sync:rules` is gone. Desktop app still 1.2.0, not released yet. |

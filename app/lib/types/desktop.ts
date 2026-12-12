@@ -160,6 +160,8 @@ export interface DesktopSkinsItem extends DesktopOutboxBase {
   puuid: string
   riotId: string | null
   skins: Record<string, number[]>
+  /** Keys of the champions the account owns (app 1.4.0), absent when the client did not give them. */
+  champions?: string[]
 }
 
 /** A matchmade game just ended: import it from match-v5 without waiting for the background job. */

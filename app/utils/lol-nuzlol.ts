@@ -160,6 +160,15 @@ export const NUZLOL_SPELLS: Record<number, { name: string, key: string }> = {
 }
 
 /** A run still being played: its starter to pick, or games counting (paused included); not one set aside. */
+/**
+ * Whether the run's account owns a champion in League (read by its desktop app): `null` while unknown, and
+ * `undefined` from an API that does not tell (nothing to show then, not even « inconnu »).
+ */
+export function nuzlolOwnsInLeague(dto: Pick<LoLNuzlolRunDto, 'ownedChampions'>, key: string): boolean | null | undefined {
+  if (dto.ownedChampions === undefined) return undefined
+  return dto.ownedChampions === null ? null : dto.ownedChampions.includes(key)
+}
+
 export function nuzlolRunInProgress(run: { status: LoLNuzlolRunStatus }): boolean {
   return run.status === 'starter' || run.status === 'active' || run.status === 'paused'
 }

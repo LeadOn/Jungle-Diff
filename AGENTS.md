@@ -407,6 +407,14 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
   evolved champion can be renamed.
 - **Mates**: `dto.mates` (by `matchId`, optional) lists other crew runs in the same game; the
   journal shows them.
+- **Champions owned in League**: only the desktop app knows them (app 1.4.0, read with the skins and sent in
+  the same `POST me/skins` as `champions`). `dto.ownedChampions` is the run account's list, `null` while
+  unknown, absent from an older API; `nuzlolOwnsInLeague` reads it. `NuzlolOwnedTag` says « Possédé » (green) or
+  « Non possédé » (amber) on the team, the PC and the wheel (the champion drawn; the possible ones greyed when
+  not owned), nothing while unknown, where `NuzlolOwnedNote` tells the owner once to open the app. An undo's
+  answer is built without the owner's context (`ownedChampions: null`, no skins): the run page keeps what it
+  knew. The rule `unownedHalfDecay` (new runs from 2026-12-12) halves the affinity lost by a champion not
+  owned (`halfDecay` on the champion); the API decides it.
 - **Sound**: the champion's pick line from CommunityDragon on a starter, a capture and the sheet;
   one synthesized unlock chime (`useNuzlolVoice().chime`, Web Audio) when a champion joins. The
   toggle is stored in `localStorage` (`jd-nuzlol-voice`).
@@ -435,7 +443,7 @@ signed by Riot's root, closed CORS). It never writes to the client and never cal
   keys from 1000 up (another mode) are dropped; `rawChampionName` is read in both its old and new
   forms (`parse::champion_id`).
 - **The page relays**: `useDesktopClient` (started by `plugins/desktop.client.ts`, main window only)
-  drains the outbox while signed in — skins → `POST lol/nuzlol/me/skins`; a finished game →
+  drains the outbox while signed in — skins, with the champions owned from app 1.4.0 → `POST lol/nuzlol/me/skins`; a finished game →
   `POST lol/match/{id}/import` 90 s after its end (retried: match-v5 lags), then a run sync; a ranked
   reading → `POST lol/match/{id}/client-rank`; a custom game → `POST lol/match/custom/client`. An item
   is acknowledged once relayed or refused with a final 4xx; an unknown kind throws so it waits for a
@@ -638,7 +646,7 @@ Each of these is easy to reintroduce and hard to diagnose.
 - Only the desktop app reads the League client: in a browser, NuzLoL has no live status, no owned
   skins, no instant sync.
 - Desktop app: no release workflow (Windows built by hand), no champion-select advice, no tray icon;
-  1.2.0 (overlays) and 1.3.0 (their close button, assists for drops) not yet run on macOS nor in a
+  1.2.0 (overlays), 1.3.0 (their close button, assists for drops) and 1.4.0 (champions owned) not yet run on macOS nor in a
   counting game.
 - No sitemap, `robots.txt` allows everything, no image optimisation.
 - `app/components/home/LiveGameCard.vue` is unreferenced; ask before deleting it.

@@ -47,6 +47,27 @@ pub fn owned_skins(data: &Value) -> Option<BTreeMap<String, Vec<u32>>> {
     Some(out)
 }
 
+/// Owned champions by key, from `/lol-inventory/v2/inventory/CHAMPION` (or `champions-minimal`): bought, not a
+/// free rotation's or a rental. None when the answer is not a list; an empty list while the client is still
+/// loading its inventory.
+pub fn owned_champions(data: &Value) -> Option<Vec<String>> {
+    let items = data.as_array()?;
+    let mut out: Vec<u64> = items
+        .iter()
+        .filter_map(|item| {
+            let key = item.get("itemId").or_else(|| item.get("id")).and_then(Value::as_u64)?;
+            let owned = match item.get("ownershipType").and_then(Value::as_str) {
+                Some(kind) => kind == "OWNED",
+                None => item.pointer("/ownership/owned").and_then(Value::as_bool).unwrap_or(false),
+            };
+            (owned && is_league_champion(key)).then_some(key)
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    Some(out.into_iter().map(|key| key.to_string()).collect())
+}
+
 /// One queue of `/lol-ranked/v1/current-ranked-stats`. None while unranked (placements): there is no
 /// LP to compare yet.
 pub fn ranked_reading(data: &Value, queue_type: &str) -> Option<RankReading> {
@@ -278,6 +299,21 @@ mod tests {
         assert_eq!(skins.get("103"), Some(&vec![1]));
         assert_eq!(skins.get("266"), Some(&vec![3]));
         assert_eq!(skins.len(), 2);
+    }
+
+    #[test]
+    fn champions_keep_only_the_bought_ones() {
+        let data = json!([
+            { "itemId": 103, "ownershipType": "OWNED" },
+            { "itemId": 266, "ownershipType": "F2P" },
+            { "itemId": 1, "ownershipType": "RENTED" },
+            { "id": 22, "ownership": { "owned": true } },
+            { "id": 23, "ownership": { "owned": false } },
+            { "itemId": 103, "ownershipType": "OWNED" },
+            { "itemId": 1001, "ownershipType": "OWNED" }
+        ]);
+        assert_eq!(owned_champions(&data), Some(vec!["22".to_string(), "103".to_string()]));
+        assert_eq!(owned_champions(&json!({ "errorCode": "x" })), None);
     }
 
     #[test]

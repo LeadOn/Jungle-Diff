@@ -131,7 +131,15 @@ pub struct CustomGamePayload {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum OutboxPayload {
     #[serde(rename_all = "camelCase")]
-    Skins { puuid: String, riot_id: Option<String>, skins: BTreeMap<String, Vec<u32>> },
+    Skins {
+        puuid: String,
+        riot_id: Option<String>,
+        skins: BTreeMap<String, Vec<u32>>,
+        /// Owned champions by key (app 1.4.0); left out when the client did not give them, so the API keeps
+        /// the last list.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        champions: Option<Vec<String>>,
+    },
     #[serde(rename_all = "camelCase")]
     GameEnded { match_id: String, queue_id: Option<i64>, puuid: String },
     #[serde(rename_all = "camelCase")]

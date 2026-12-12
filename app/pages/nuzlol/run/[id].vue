@@ -90,7 +90,11 @@ const load = async (quiet = false) => {
 }
 
 const apply = (result: LoLNuzlolActionResultDto, quietToasts = false) => {
-  dto.value = result.run
+  const before = dto.value
+  // An answer built without the owner's context (an undo) says nothing of their collection: keep what was known.
+  dto.value = result.run.ownedChampions === null && before?.ownedChampions
+    ? { ...result.run, ownedChampions: before.ownedChampions, ownedSkins: Object.keys(result.run.ownedSkins ?? {}).length ? result.run.ownedSkins : before.ownedSkins }
+    : result.run
   if (result.toasts.length && !quietToasts) store.push(result.toasts)
 }
 
@@ -471,6 +475,8 @@ useSeoMeta({
               :wheel="wheel"
               :owned-keys="ownedKeys"
               :skins="dto.ownedSkins ?? {}"
+              :league-owned="dto.ownedChampions"
+              :owner="dto.canEdit ? null : dto.player.nickname"
               :can-edit="dto.canEdit && live"
               :rerolls="rerolls"
               :busy="busy"

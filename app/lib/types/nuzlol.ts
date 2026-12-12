@@ -98,6 +98,8 @@ export interface LoLNuzlolChampion {
   level: number
   status: LoLNuzlolChampionStatus
   affinity: number
+  /** Half an affinity point already lost: a champion not owned in League loses its point every other game. */
+  halfDecay?: boolean
   idle: number
   /** Counted games spent on the PC since it was last played; no longer counted since 2026-12-10 (the PC is never left). */
   pcIdle: number
@@ -380,6 +382,11 @@ export interface LoLNuzlolRules {
   killDropStep?: number | null
   /** In a game played support, assists roll for a drop like kills. Null on rules saved before 2026-12-12. */
   supportAssistDrops?: boolean | null
+  /**
+   * A champion the account does not own in League (team or PC) loses one affinity point every other game it is not
+   * played, once its desktop app has told the owned champions. Null on rules saved before 2026-12-12 (one point a game).
+   */
+  unownedHalfDecay?: boolean | null
   dropOnDefeat: boolean
   shinyOdds: number
   teamSize: number
@@ -595,6 +602,11 @@ export interface LoLNuzlolRunDto {
   ownedSkins: Record<string, LoLNuzlolSkinDto[]>
   /** Other crew runs that played the same games, by match id. Absent on API builds before multiplayer. */
   mates?: Record<string, LoLNuzlolMateDto[]>
+  /**
+   * Keys of the champions the run's account owns in League, as its desktop app last read them; null while unknown
+   * (no app 1.4.0 has sent them, or the run is over). Absent on API builds before 2026-12-12.
+   */
+  ownedChampions?: string[] | null
   /**
    * What the next ten games that count are worth, the next one first (empty unless the run is in progress): a
    * capture game, or `null` for a game without an event (every other one since 2026-12-12; an API before drew a
@@ -815,4 +827,6 @@ export interface LoLNuzlolOwnedSkinsRequest {
   /** "Name#TAG": what the API identifies the account by (the client's PUUID is not the form it stores). */
   riotId?: string | null
   skins: Record<string, number[]>
+  /** Keys of the champions the account owns (desktop app 1.4.0); absent from an older app, and the API keeps the last list. */
+  champions?: string[] | null
 }

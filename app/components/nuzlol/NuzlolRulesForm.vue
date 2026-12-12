@@ -28,7 +28,7 @@ type NumberKey = {
 }[keyof LoLNuzlolRules] | 'killDropStep'
 type BooleanKey = {
   [K in keyof LoLNuzlolRules]-?: LoLNuzlolRules[K] extends boolean ? K : never
-}[keyof LoLNuzlolRules] | 'supportAssistDrops'
+}[keyof LoLNuzlolRules] | 'supportAssistDrops' | 'unownedHalfDecay'
 
 interface NumberField { key: NumberKey, label: string, hint?: string, min: number, max: number, step?: number, suffix?: string }
 interface Group { title: string, numbers: NumberField[], switches: { key: BooleanKey, label: string }[] }
@@ -76,7 +76,7 @@ const GROUPS: Group[] = [
       { key: 'leaveAfter', label: 'Part après … games à 0 d’affinité', hint: 'Compté dès qu’il est triste (6/10…). 0 désactive.', min: 0, max: 50 },
       { key: 'leaveChance', label: 'Chance qu’il parte au bout du compte', hint: '100 % : il part à coup sûr.', min: 0, max: 100, suffix: '%' },
     ],
-    switches: [],
+    switches: [{ key: 'unownedHalfDecay', label: 'Un champion non possédé dans LoL perd son affinité deux fois moins vite' }],
   },
   {
     title: 'Boutique',
