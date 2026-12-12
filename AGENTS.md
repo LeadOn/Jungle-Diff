@@ -252,8 +252,10 @@ game-like look, which the players asked for.
   capture, a few loops — still stopped by `prefers-reduced-motion`.
 - Cards use loading-screen art (`NuzlolPortrait` over `nz-art-fade`), not splash art.
 - **The mountain (`NuzlolScene`)**: `nuzlolScene()` (`app/utils/lol-nuzlol-scene.ts`) builds the
-  trail as SVG on a 600 px frame — one medallion per game, the weather of recent results, tier
-  milestones, and ten steps ahead from `dto.upcoming` (a capture game, a plain step for `null` — a game
+  trail as SVG on a 600 px frame — one medallion per game, the weather of recent results, the ranks
+  ahead (a stone per division, an emblem per tier), the ranks passed (`pastStone`: the starting rank before
+  « DÉPART », then a stone between the two games where the division changed — a larger emblem on a new tier, red
+  on a demotion; it replaces the old rank-up crest), and ten steps ahead from `dto.upcoming` (a capture game, a plain step for `null` — a game
   without an event —, question marks without `upcoming`; past games may still carry double XP or an
   objective). The « PROCHAIN ROUND » callout stands over the game the round should fall on at the recent
   pace (`nuzlolWinsToRound`: LP left ÷ the average gain of the last ten wins, then the next game), never

@@ -342,6 +342,21 @@ function kmStone(x: number, y: number, text: string): string {
   return `<g class="sc-km" transform="translate(${r1(x)},${r1(y)})"><path d="M0,-35 L5,-30 L0,-25 L-5,-30 Z" class="sc-km-dot"/><rect x="${r1(-w / 2)}" y="-17" width="${r1(w)}" height="14" rx="2"/><text y="-7">${esc(text)}</text></g>`
 }
 
+/**
+ * A rank passed on the trail behind: the stone the road ahead had there, kept, with the tier's emblem — larger on a
+ * new tier, red when the game took the division back.
+ */
+function pastStone(x: number, y: number, rank: LoLNuzlolRank, kind: 'up' | 'tier' | 'down' | 'start'): string {
+  const tier = nuzlolTier(rank.tier) ?? 'IRON'
+  const apex = NUZLOL_TIERS.indexOf(tier) >= 7
+  const text = `${NUZLOL_TIER_FR[tier].toUpperCase()}${apex ? '' : ` ${rank.division}`}`
+  const w = text.length * 6.2 + 16
+  const size = kind === 'tier' ? 46 : 30
+  return `<g class="sc-past sc-past-${kind}" transform="translate(${r1(x)},${r1(y)})"><title>${esc(kind === 'start' ? `Départ · ${text}` : kind === 'down' ? `Redescendu · ${text}` : `Atteint · ${text}`)}</title>`
+    + `<image href="${tierEmblemUrl({ tier })}" x="${-size / 2}" y="${-size - 16}" width="${size}" height="${size}"/>`
+    + `<rect x="${r1(-w / 2)}" y="-17" width="${r1(w)}" height="15" rx="2"/><text y="-6.5">${esc(text)}</text></g>`
+}
+
 // ───────── trail pieces ─────────
 function portrait(icon: string, name: string, r: number, key: string, cls = ''): string {
   return `<clipPath id="nzs-cp-${key}"><circle r="${r}"/></clipPath><circle r="${r}" fill="hsl(${(name.length * 47) % 360} 30% 26%)"/>`
@@ -620,8 +635,6 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
       labels.push(callout(p.x, p.y - 52 - lift - stack * 26, 'MVP', 'light'))
       stack++
     }
-    const up = nuzlolTier(g.rankUp)
-    if (up) labels.push(crestSign(p.x - 80, p.y + 10, `${NUZLOL_TIER_FR[up]} !`, up))
     const nextG = run.games[idx]
     if (g.valid && g.streak >= 3 && !(nextG && nextG.valid && nextG.win)) labels.push(callout(p.x, p.y - 52 - lift - stack * 26, `SÉRIE ${g.streak}`, 'light'))
     const won = Object.entries(run.badges).filter(([, bd]) => bd.gameNo === g.no && !bd.initial).map(([t]) => nuzlolTier(t)).filter((t): t is Tier => !!t)
@@ -638,6 +651,21 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
   const winsToRound = nuzlolWinsToRound(run)
   const roundAt = winsToRound == null ? 0 : Math.min(FUTURE - 1, winsToRound)
   const futNodes = future.map(([fx, fy], k) => futureNode(fx, fy, k, live ? opts.upcoming?.[k] : undefined, winsToRound != null && winsToRound < FUTURE ? winsToRound : null)).join('')
+  // The ranks passed: a stone between the two games where the division changed, and the starting rank at the start.
+  const rankAt = (abs: number): LoLNuzlolRank => (run.mode === 'normal' ? virtualRank(abs) : abs >= 2800 ? { tier: nuzlolTier(run.rank?.tier) ?? 'MASTER', division: 'I', lp: abs - 2800 } : fromAbs(abs))
+  const rankKey = (r: LoLNuzlolRank) => `${r.tier}${NUZLOL_TIERS.indexOf(nuzlolTier(r.tier) ?? 'IRON') >= 7 ? '' : r.division}`
+  const pastSvg = pts.map((p, idx) => {
+    if (p.abs == null) return ''
+    const here = rankAt(p.abs)
+    if (idx === 0) return pastStone(p.x - STEP / 2, trailY(p.x - STEP / 2) + 30, here, 'start')
+    const prev = pts[idx - 1]!
+    if (prev.abs == null) return ''
+    const before = rankAt(prev.abs)
+    if (rankKey(before) === rankKey(here)) return ''
+    const x = (prev.x + p.x) / 2
+    const kind = p.abs < prev.abs ? 'down' : before.tier !== here.tier ? 'tier' : 'up'
+    return pastStone(x, trailY(x) + 30, here, kind)
+  }).join('')
   const marksSvg = marks.map((m) => {
     const y = trailY(m.x)
     if (m.major) return milestone(m.x, y, m.tier, m.abs != null ? `${fr(nuzlolAltitude(m.abs))} m` : '')
@@ -679,6 +707,7 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
     <path d="${pathD(curve)}" class="sc-route"/>
     <path d="${pathD(curve)}" class="sc-route-glint"/>
     ${marksSvg}
+    ${pastSvg}
     ${eggs.map(e => e.svg).join('')}
     ${baron}
     ${futNodes}
