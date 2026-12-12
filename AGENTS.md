@@ -339,9 +339,11 @@ game-like look, which the players asked for.
   whole document (`cloneRunState`, `app/utils/lol-nuzlol-admin.ts`), forms for the state, rank, shop
   inventory and each champion (`AdminNuzlolChampionEditor`: place, status, level, affinity, kit, rune page,
   spells, level additions, each setting explained from the run's own rules), the raw JSON for the rest, and sends
-  it back at once (`PUT`, with the `revision` it read and a reason for the run's journal). Items, runes and spells
+  it back at once (`PUT`, with the `revision` it read and a reason for the run's journal). Items, keystones and spells
   are picked from Data Dragon (`AdminPickerField`, over NuzLoL's picker options and catalogue), never typed as ids;
-  an id the patch does not know shows as « inconnu ». The API refuses a document changed meanwhile (409, « Relire la
+  an id the patch does not know shows as « inconnu ». From rules version 2 the rune page is built row by row
+  (`AdminRunePageField`, see Rune pages under NuzLoL) and written only once whole, the kit's keystone with it; the
+  API refuses a changed page League would refuse. The API refuses a document changed meanwhile (409, « Relire la
   run »; `revision` is its fingerprint, not `updatedOn`, which a sync rewrites every few minutes), checks only what keeps the engine able to read it, and drops the undo
   point; the rules of the game are not judged again. Every action prints the API route it calls under it.
 - **`/desktop`** — in the app: client status, outbox, relays, `DesktopOverlayPanel`,
@@ -407,6 +409,13 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
 - **Builds**: always fixed before the first game (memorised OP.GG build or the archetype); level 5
   changes the six items once; level 10 evolves (a second life, `preEvolution`). The build check is
   lenient and the API's: never re-implement it. The front never shows the kit's role.
+- **Rune pages**: from rules version 2 the level 2 change (`keystone`) sends the whole new `page` (API 8.7.0),
+  picked by `NuzlolRunePagePicker` the way the client builds one — primary tree, keystone and one rune per row,
+  another tree for two runes from two rows (a third pick drops the oldest), one shard per row — from the meta's
+  `rows` and `shardRows` (logic in `app/utils/lol-nuzlol-runes.ts`, shared with the admin). It only offers what
+  fits; the API's `NuzlolRunePages` judges. A version-1 run still changes the keystone alone. A page whose keystone
+  is not the kit's (a keystone changed alone before 8.7.0) is `stale` in `nuzlolRunePage`: only the keystone shows,
+  never another tree's runes under it.
 - **Live**: `POST me/live` says whether the game counts, its event, drops so far, an item outside the
   build (`itemWarning`, a warning only: the final items are judged), and the build to follow. A kill
   drop wears the killed champion's skin when owned (only the desktop app knows skins).

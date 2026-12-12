@@ -201,6 +201,11 @@ export interface NuzlolRunePageView {
   secondary: LoLNuzlolMetaRuneDto[]
   /** The stat shards' French names. */
   shards: string[]
+  /**
+   * The page no longer goes with the kit's keystone (a keystone changed alone, before API 8.7.0): only the keystone
+   * is shown, never runes from another tree under it.
+   */
+  stale: boolean
 }
 
 /** Resolves a kit's keystone and rune page against the meta; a rune it lacks keeps a placeholder name and no icon. */
@@ -213,16 +218,19 @@ export function nuzlolRunePage(meta: LoLNuzlolMetaDto | null, kit: LoLNuzlolKit 
     for (const rune of [...tree.keystones, ...(tree.runes ?? [])]) index.set(rune.id, rune)
   }
   const rune = (id: number): LoLNuzlolMetaRuneDto => index.get(id) ?? { id, name: `Rune ${id}`, icon: '' }
-  const perks = kit?.page?.perks ?? []
-  const main = kit?.page?.primary
-  const sub = kit?.page?.sub
+  const stale = !!(kit?.keystone && kit.page?.keystone && kit.page.keystone !== kit.keystone)
+  const page = stale ? null : kit?.page
+  const perks = page?.perks ?? []
+  const main = page?.primary
+  const sub = page?.sub
   return {
+    stale,
     keystone: kit?.keystone ? keystones.get(kit.keystone) ?? null : null,
     primaryTree: main ? index.get(main) ?? null : null,
     primary: perks.slice(1, 4).map(id => rune(id)),
     secondaryTree: sub ? index.get(sub) ?? null : null,
     secondary: perks.slice(4, 6).map(id => rune(id)),
-    shards: (kit?.page?.shards ?? []).map(id => NUZLOL_SHARDS[id] ?? `Stat ${id}`),
+    shards: (page?.shards ?? []).map(id => NUZLOL_SHARDS[id] ?? `Stat ${id}`),
   }
 }
 

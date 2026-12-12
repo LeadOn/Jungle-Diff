@@ -693,6 +693,8 @@ export interface LoLNuzlolMetaRuneTreeDto {
   keystones: LoLNuzlolMetaRuneDto[]
   /** The tree's other runes, slot by slot; absent before API 2026-12-09. */
   runes?: LoLNuzlolMetaRuneDto[]
+  /** The ids of `runes`, row by row (three rows); absent before API 8.7.0. */
+  rows?: number[][]
 }
 
 export interface LoLNuzlolShopItem {
@@ -717,6 +719,8 @@ export interface LoLNuzlolMetaDto {
   shopItems: LoLNuzlolShopItem[]
   levelPerks: Record<string, string>
   archetypes: string[]
+  /** The stat shards a page may take, row by row (offence, flex, defence); absent before API 8.7.0. */
+  shardRows?: number[][]
 }
 
 export interface LoLNuzlolLiveEnemyDto {
@@ -808,6 +812,8 @@ export interface LoLNuzlolActionRequest {
   slot?: number
   itemId?: number
   keystone?: number
+  /** `keystone` from rules version 2: the whole new page (API 8.7.0); the keystone alone is refused there. */
+  page?: LoLNuzlolRunePage
   perk?: 'build' | 'second'
   out?: string
   in?: string

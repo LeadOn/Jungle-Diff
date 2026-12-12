@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { LoLNuzlolChampion, LoLNuzlolChampionStatus, LoLNuzlolMetaRuneTreeDto, LoLNuzlolRules, LoLNuzlolRunePage } from '~/lib/types'
+import type { LoLNuzlolChampion, LoLNuzlolChampionStatus, LoLNuzlolMetaRuneTreeDto, LoLNuzlolRules } from '~/lib/types'
 import { getChampionIconUrl } from '~/utils/ddragon'
-import { STAT_SHARDS } from '~/utils/lol-loadout'
+import type { NuzlolShardOption } from '~/utils/lol-nuzlol-runes'
 import { NUZLOL_ITEM_FILTERS } from '~/utils/lol-nuzlol-picker'
 import type { NuzlolPickerOption } from '~/utils/lol-nuzlol-picker'
 import { NUZLOL_CHAMPION_STATUS_LABELS, NUZLOL_PLACE_LABELS } from '~/utils/lol-nuzlol-admin'
 import type { NuzlolPlace } from '~/utils/lol-nuzlol-admin'
 import AdminPickerField from './AdminPickerField.vue'
+import AdminRunePageField from './AdminRunePageField.vue'
 
 /**
  * One champion of a run in the admin editor, folded to a line until opened: where it stands, its state
@@ -21,10 +22,12 @@ const place = defineModel<NuzlolPlace>('place', { required: true })
 const props = defineProps<{
   version: string
   rules: LoLNuzlolRules
+  /** Rules version 2 and later impose the whole rune page; version 1 the keystone alone. */
+  wholePage: boolean
   trees: LoLNuzlolMetaRuneTreeDto[]
+  shardRows: NuzlolShardOption[][]
   items: NuzlolPickerOption[]
   keystones: NuzlolPickerOption[]
-  runes: NuzlolPickerOption[]
   spells: NuzlolPickerOption[]
 }>()
 
@@ -43,46 +46,14 @@ const sadRule = computed(() => {
 })
 
 const icon = computed(() => (props.version ? getChampionIconUrl(champion.value.championId, props.version) : ''))
-const page = computed(() => champion.value.kit.page)
-
-/** The rune page, created only when a field of it is changed: an untouched kit stays as read. */
-const ensurePage = (): LoLNuzlolRunePage => {
-  champion.value.kit.page ??= { keystone: champion.value.kit.keystone, primary: null, sub: null, perks: [], shards: [] }
-  return champion.value.kit.page
-}
-
 const keystone = computed(() => (champion.value.kit.keystone != null ? [champion.value.kit.keystone] : []))
-const setKeystone = (ids: number[]) => {
-  const id = ids[0] ?? null
-  champion.value.kit.keystone = id
-  if (champion.value.kit.page) champion.value.kit.page.keystone = id
-  // The keystone's tree is the page's main one.
-  const tree = props.trees.find(t => t.keystones.some(k => k.id === id))
-  if (tree && champion.value.kit.page) champion.value.kit.page.primary = tree.id
-}
 
 const extraKeystone = computed(() => (champion.value.extraKeystone != null ? [champion.value.extraKeystone] : []))
-
-/** The three stat shards, one per row (offence, flex, defence), as the client lays them out. */
-const SHARD_ROWS = ['Offensif', 'Flexible', 'Défensif']
-const shardOptions = Object.entries(STAT_SHARDS).map(([id, name]) => ({ id: Number(id), name }))
-const setShard = (row: number, event: Event) => {
-  const value = Number((event.target as HTMLSelectElement).value)
-  const shards = [...(page.value?.shards ?? [])]
-  while (shards.length < 3) shards.push(0)
-  shards[row] = value
-  ensurePage().shards = shards.filter((x, i) => x > 0 || i < row)
-}
 
 /** A number field: an empty one reads as 0, never NaN. */
 const num = (event: Event) => {
   const value = Number((event.target as HTMLInputElement).value)
   return Number.isFinite(value) ? Math.trunc(value) : 0
-}
-
-const optionalId = (event: Event) => {
-  const value = (event.target as HTMLSelectElement).value
-  return value ? Number(value) : null
 }
 
 const statusTone: Record<LoLNuzlolChampionStatus, string> = {
@@ -179,43 +150,28 @@ const statusTone: Record<LoLNuzlolChampionStatus, string> = {
             hint="Vides sur une run de version 1 (sorts libres)."
             @update:model-value="champion.kit.spells = $event"
           />
-          <AdminPickerField :model-value="keystone" label="Rune principale" :options="keystones" :max="1" round @update:model-value="setKeystone" />
+          <AdminPickerField
+            v-if="!wholePage"
+            :model-value="keystone"
+            label="Rune majeure"
+            :options="keystones"
+            :max="1"
+            round
+            hint="Une run de version 1 n’impose que la rune majeure."
+            @update:model-value="champion.kit.keystone = $event[0] ?? null"
+          />
         </div>
       </fieldset>
 
-      <fieldset class="m-0 flex flex-col gap-4 border-0 p-0">
-        <legend class="mb-2 type-label text-ink-2">Page de runes</legend>
-        <div class="grid grid-cols-2 gap-3">
-          <label :class="LABEL">Arbre principal
-            <select :value="page?.primary ?? ''" :class="[FIELD, 'cursor-pointer']" @change="ensurePage().primary = optionalId($event)">
-              <option value="">—</option>
-              <option v-for="t in trees" :key="t.id" :value="t.id">{{ t.name }}</option>
-            </select>
-          </label>
-          <label :class="LABEL">Arbre secondaire
-            <select :value="page?.sub ?? ''" :class="[FIELD, 'cursor-pointer']" @change="ensurePage().sub = optionalId($event)">
-              <option value="">—</option>
-              <option v-for="t in trees" :key="t.id" :value="t.id">{{ t.name }}</option>
-            </select>
-          </label>
-        </div>
-        <AdminPickerField
-          :model-value="page?.perks ?? []"
-          label="Runes"
-          :options="runes"
-          :max="6"
-          round
-          hint="Dans l’ordre du client : la rune principale, trois runes de l’arbre principal, puis deux du secondaire."
-          @update:model-value="ensurePage().perks = $event"
+      <fieldset v-if="wholePage" class="m-0 flex flex-col gap-3 border-0 p-0">
+        <legend class="mb-2 type-label text-ink-2">Page de runes imposée</legend>
+        <AdminRunePageField
+          v-model="champion.kit.page"
+          :trees="trees"
+          :shard-rows="shardRows"
+          :keystone="champion.kit.keystone"
+          @keystone="champion.kit.keystone = $event"
         />
-        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label v-for="(row, i) in SHARD_ROWS" :key="row" :class="LABEL">Fragment {{ row.toLowerCase() }}
-            <select :value="page?.shards[i] ?? ''" :class="[FIELD, 'cursor-pointer']" @change="setShard(i, $event)">
-              <option value="">—</option>
-              <option v-for="s in shardOptions" :key="s.id" :value="s.id">{{ s.name }}</option>
-            </select>
-          </label>
-        </div>
       </fieldset>
 
       <fieldset class="m-0 flex flex-col gap-4 border-0 p-0">

@@ -19,11 +19,13 @@ import {
   nuzlolSpellSlots,
 } from '~/utils/lol-nuzlol'
 import { NUZLOL_ITEM_FILTERS, nuzlolItemOptions, nuzlolKeystoneOptions, nuzlolSpellOptions } from '~/utils/lol-nuzlol-picker'
+import { nuzlolShardRows } from '~/utils/lol-nuzlol-runes'
 import { formatDecimal } from '~/utils/number'
-import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
+import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto, LoLNuzlolRunePage } from '~/lib/types'
 import NuzlolKit from './NuzlolKit.vue'
 import NuzlolModal from './NuzlolModal.vue'
 import NuzlolPicker from './NuzlolPicker.vue'
+import NuzlolRunePagePicker from './NuzlolRunePagePicker.vue'
 import NuzlolPortrait from './NuzlolPortrait.vue'
 
 /**
@@ -84,6 +86,13 @@ const spellSlots = computed(() => (imposesSpells.value
 const spellIcon = (id: number) => (version.value && NUZLOL_SPELLS[id] ? getSummonerSpellIconUrl(NUZLOL_SPELLS[id].key, version.value) : '')
 
 const keystones = computed(() => (store.meta?.runes ?? []).flatMap(t => t.keystones.map(k => ({ ...k, tree: t.name }))))
+// From rules version 2 the whole page is imposed, so the level 2 change picks a whole page, never a keystone alone.
+const wholePage = computed(() => (run.value.version ?? 0) >= 2)
+const shardRows = computed(() => nuzlolShardRows(store.meta))
+const pickPage = (page: LoLNuzlolRunePage) => {
+  act('keystone', { keystone: page.keystone ?? undefined, page })
+  picking.value = null
+}
 const runeOf = (id: number | null) => keystones.value.find(k => k.id === id) ?? null
 
 const act = (action: LoLNuzlolAction, request: LoLNuzlolActionRequest = {}) => emit('act', action, { uid: c.value.uid, ...request })
@@ -123,7 +132,8 @@ const pickerTitle = computed(() => {
   if (!p) return ''
   if (p.kind === 'item') return `Objet en plus · case ${p.slot + 1}`
   if (p.kind === 'spell') return `Sort en plus · case ${p.slot + 1}`
-  return p.kind === 'keystone' ? 'Nouvelle rune majeure (1 fois)' : '2e rune majeure autorisée'
+  if (p.kind === 'keystone') return wholePage.value ? 'Nouvelle page de runes (1 fois)' : 'Nouvelle rune majeure (1 fois)'
+  return '2e rune majeure autorisée'
 })
 
 const pick = (id: number) => {
@@ -316,7 +326,7 @@ const rename = () => {
               :aria-expanded="isPicking('keystone')"
               @click="isPicking('keystone') ? (picking = null) : openPicker({ kind: 'keystone' })"
             >
-              <Icon name="lucide:refresh-cw" class="size-3.5" aria-hidden="true" />Changer de rune majeure (1 fois)
+              <Icon name="lucide:refresh-cw" class="size-3.5" aria-hidden="true" />{{ wholePage ? 'Changer de page de runes (1 fois)' : 'Changer de rune majeure (1 fois)' }}
             </button>
             <button
               v-if="c.level >= 3 && !c.extraKeystone"
@@ -329,8 +339,19 @@ const rename = () => {
               <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />Autoriser une 2e rune majeure
             </button>
           </div>
+          <NuzlolRunePagePicker
+            v-if="picking?.kind === 'keystone' && wholePage"
+            :title="pickerTitle"
+            :trees="store.meta?.runes ?? []"
+            :shard-rows="shardRows"
+            :initial="c.kit.page"
+            confirm-label="Changer pour cette page"
+            :busy="busy"
+            @pick="pickPage"
+            @close="picking = null"
+          />
           <NuzlolPicker
-            v-if="picking?.kind === 'keystone' || picking?.kind === 'extra-keystone'"
+            v-else-if="picking?.kind === 'keystone' || picking?.kind === 'extra-keystone'"
             :key="pickerTitle"
             :title="pickerTitle"
             :options="keystoneOptions"

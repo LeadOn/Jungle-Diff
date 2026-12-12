@@ -8,7 +8,8 @@ import { useAdminStore } from '~/stores/admin'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { adminErrorMessage } from '~/utils/lol-admin'
 import { TIER_ORDER } from '~/utils/lol-tier'
-import { nuzlolItemOptions, nuzlolKeystoneOptions, nuzlolRuneOptions, nuzlolSpellOptions } from '~/utils/lol-nuzlol-picker'
+import { nuzlolItemOptions, nuzlolKeystoneOptions, nuzlolSpellOptions } from '~/utils/lol-nuzlol-picker'
+import { nuzlolShardRows } from '~/utils/lol-nuzlol-runes'
 import {
   NUZLOL_MODE_LABELS,
   NUZLOL_RUN_STATUS_LABELS,
@@ -91,7 +92,7 @@ onBeforeRouteLeave(() => {
 const NONE = new Set<number>()
 const itemOptions = computed(() => nuzlolItemOptions(meta.value, nuzlol.catalog, NONE))
 const keystoneOptions = computed(() => nuzlolKeystoneOptions(meta.value, nuzlol.catalog, new Map()))
-const runeOptions = computed(() => nuzlolRuneOptions(meta.value, nuzlol.catalog))
+const shardRows = computed(() => nuzlolShardRows(meta.value))
 const spellOptions = computed(() => nuzlolSpellOptions(meta.value?.version ?? '', nuzlol.catalog, NONE))
 
 // --- Run fields ---
@@ -346,7 +347,8 @@ const title = computed(() => (doc.value ? `${doc.value.player.nickname} · Run #
           :trees="meta?.runes ?? []"
           :items="itemOptions"
           :keystones="keystoneOptions"
-          :runes="runeOptions"
+          :shard-rows="shardRows"
+          :whole-page="(draft.version || 1) >= 2"
           :spells="spellOptions"
           @update:place="setPlace(c.uid, $event)"
           @remove="removeChampion(c.uid)"
