@@ -6,6 +6,7 @@ import {useGameOnLol} from "~/composables/useGameOnLol";
 import {formatQueue} from "~/lib/utils/lol";
 import {useLolStore} from "~/stores/lol";
 import {usePlayerStore} from "~/stores/player";
+import {errorStatusCode} from "~/lib/types/error";
 
 import LolGameHeader from "~/components/lol/game/LolGameHeader.vue";
 import LolGameObjectives from "~/components/lol/game/LolGameObjectives.vue";
@@ -30,6 +31,7 @@ import LolGameDamageChart from "~/components/lol/game/LolGameDamageChart.vue";
 import LolGameRankingChart from "~/components/lol/game/LolGameRankingChart.vue";
 import LolGameRawStatsTable from "~/components/lol/game/LolGameRawStatsTable.vue";
 import LolGameCoachReport from "~/components/lol/game/LolGameCoachReport.vue";
+import NuzlolGameBand from "~/components/nuzlol/NuzlolGameBand.vue";
 
 import {
   compositeScore,
@@ -54,7 +56,15 @@ const {
   status,
   error,
   refresh,
-} = await useAsyncData(`match-${matchId}`, () => gameOnApi.getMatch(matchId));
+} = await useAsyncData(`match-${matchId}`, async () => {
+  try {
+    return await gameOnApi.getMatch(matchId);
+  } catch (failure) {
+    // The API answers 204 for an unknown match, but a 404 means the same thing.
+    if (errorStatusCode(failure) === 404) return null;
+    throw failure;
+  }
+});
 
 /**
  * An unknown match is a genuine 404, raised here and not inside the handler: `useAsyncData`
@@ -62,10 +72,12 @@ const {
  * reach Nuxt and the response would stay 200 — which is what made crawlers and monitoring probes
  * treat an error page as a valid one.
  *
- * The empty check is not redundant: the GameOn API answers an unknown match id with `204 No
- * Content` rather than a 404, which reaches us as a successful call carrying no data.
+ * "Not found" is empty data without an error (the API's `204 No Content`, or a 404 mapped to `null`
+ * above), never an error's status: during a production SSR, Nuxt masks a plain `Error` thrown by a
+ * handler into a bare 500. Any other failure stays in `error` and the page offers « Réessayer »,
+ * rather than calling a match that exists « introuvable » because the API was briefly down.
  */
-if (error.value?.statusCode === 404 || !match.value) {
+if (!match.value && !error.value) {
   throw createError({
     statusCode: 404,
     statusMessage: "Partie introuvable",
@@ -346,6 +358,12 @@ watch(
         :is-ace="isAce"
         :is-syncing="isSyncing"
         @sync-requested="onSyncRequested" />
+
+      <!-- Drawn only when one of this player's NuzLoL runs recorded the game. -->
+      <NuzlolGameBand
+        class="mt-4"
+        :match-id="match.matchId"
+        :participant="heroPlayer" />
 
       <LolGameObjectives
         class="mt-4"

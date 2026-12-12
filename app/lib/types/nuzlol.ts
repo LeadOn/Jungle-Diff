@@ -559,6 +559,27 @@ export interface LoLNuzlolMateDto {
   team: LoLNuzlolMateChampionDto[]
 }
 
+/**
+ * A crew game as one run recorded it (`GET /lol/nuzlol/games`): the API finds the runs of the accounts that played it,
+ * open at the time. Absent on API builds before 2026-12-12.
+ */
+export interface LoLNuzlolGameLinkDto {
+  matchId: string
+  /** The LoL account that played it: the run's own, a smurf included. */
+  playerId: number
+  /** That account's team (100 or 200), null when the game is not stored. */
+  teamId: number | null
+  runId: number
+  number: number
+  mode: LoLNuzlolMode
+  /** The run's status today. */
+  status: LoLNuzlolRunStatus
+  player: LoLNuzlolPlayerRefDto
+  /** The run champion's nickname, empty when it has none. */
+  nickname: string
+  game: LoLNuzlolGameRecord
+}
+
 export interface LoLNuzlolRunDto {
   run: LoLNuzlolRunState
   player: LoLNuzlolPlayerRefDto

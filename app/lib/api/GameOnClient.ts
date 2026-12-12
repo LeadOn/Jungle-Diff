@@ -1,6 +1,6 @@
 import { BaseApiService, encodePathSegment as segment } from './BaseApiService'
 import type { RequestOptions } from './BaseApiService'
-import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest } from '../types'
+import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolGameLinkDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest } from '../types'
 
 /**
  * What either coach route may answer.
@@ -387,6 +387,16 @@ export class GameOnClient extends BaseApiService {
   /** Each crew member's longest run, the longest first. Anonymous. */
   public getNuzlolLeaderboard(signal?: AbortSignal) {
     return this.get<LoLNuzlolLeaderboardEntryDto[]>('/lol/nuzlol/leaderboard', GameOnClient.opts(signal))
+  }
+
+  /**
+   * The runs that recorded some crew games, one entry per run and game, in the order asked (the API reads 50 ids at
+   * most). `playerId` keeps to one LoL account; without it, every crew account in those games. Anonymous.
+   */
+  public getNuzlolGameLinks(matchIds: string[], playerId?: number | null, signal?: AbortSignal) {
+    const params = new URLSearchParams({ matchIds: matchIds.join(',') })
+    if (playerId != null) params.set('playerId', String(playerId))
+    return this.get<LoLNuzlolGameLinkDto[]>(`/lol/nuzlol/games?${params.toString()}`, GameOnClient.opts(signal))
   }
 
   /** A player's runs, latest first. Anonymous. */

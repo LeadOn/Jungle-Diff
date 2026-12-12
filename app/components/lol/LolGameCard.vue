@@ -12,6 +12,11 @@ import { rankAfter, rankChangeSummary, rankTransition } from '~/utils/lol-rank-c
 import { tierEmblemUrl, tierLabel, tierTint } from '~/utils/lol-tier'
 import { playerDisplayName } from '~/utils/lol-ladder'
 import { formatClock } from '~/utils/date'
+import { participantLoadout } from '~/utils/lol-loadout'
+import { useDdragonLoadout } from '~/composables/useDdragonLoadout'
+import LolGameLoadout from '~/components/lol/LolGameLoadout.vue'
+import { nuzlolGameLinkSummary } from '~/utils/lol-nuzlol-games'
+import type { NuzlolGameLink } from '~/utils/lol-nuzlol-games'
 
 /**
  * One game of a feed, told from one crew member's side: the home's recent games and a profile's
@@ -25,10 +30,15 @@ const props = withDefaults(defineProps<{
   entry: FeedEntry
   showPlayer?: boolean
   isMe?: boolean
-}>(), { showPlayer: true, isMe: false })
+  /** The NuzLoL run that recorded this game (a profile's history): a badge, the run page one click away from the game's. */
+  nuzlol?: NuzlolGameLink | null
+}>(), { showPlayer: true, isMe: false, nuzlol: null })
+
+const nuzlolTitle = computed(() => (props.nuzlol ? nuzlolGameLinkSummary(props.nuzlol) : ''))
 
 const store = useLolStore()
 const patchStore = usePatchStore()
+const loadoutTable = useDdragonLoadout()
 
 const game = computed(() => props.entry.game)
 const participant = computed(() => props.entry.participant)
@@ -111,6 +121,9 @@ const transition = computed(() => {
   }
 })
 
+/** Spells and runes, drawn beside the champion from 600 px; none on a game the API kept them not for. */
+const loadout = computed(() => participantLoadout(participant.value, loadoutTable.value))
+
 const championIconUrl = computed(() => getChampionIconUrl(participant.value.championName, ddragonVersion.value))
 </script>
 
@@ -118,7 +131,7 @@ const championIconUrl = computed(() => getChampionIconUrl(participant.value.cham
   <NuxtLink
     :to="`/game/${game.matchId}/${participant.playerId}`"
     class="game"
-    :class="result.cls"
+    :class="[result.cls, { 'has-loadout': loadout }]"
     :aria-label="`${result.label} de ${who} sur ${championName}`"
   >
     <span class="champ">
@@ -126,12 +139,20 @@ const championIconUrl = computed(() => getChampionIconUrl(participant.value.cham
       <span class="lvl">{{ participant.champLevel }}</span>
     </span>
 
+    <LolGameLoadout v-if="loadout" :loadout="loadout" :size="24" class="loadout" />
+
     <span class="game-main">
       <span class="game-title">
         <span class="game-res">{{ result.label }}</span>
         <b>{{ title }}</b>
         <UiStatus v-if="isMe && showPlayer" variant="me">Vous</UiStatus>
         <UiStatus v-if="entry.teammates.length > 0" variant="plus" :title="teammatesTitle">+{{ entry.teammates.length }}</UiStatus>
+        <span
+          v-if="nuzlol"
+          :title="nuzlolTitle"
+          class="nuzlol"
+          :class="{ off: !nuzlol.valid }"
+        ><Icon name="lucide:mountain" class="size-3" aria-hidden="true" />NuzLoL #{{ nuzlol.runNumber }}<span class="sr-only"> : {{ nuzlolTitle }}</span></span>
         <span
           v-if="transition"
           :title="transition.text"
@@ -265,6 +286,10 @@ const championIconUrl = computed(() => getChampionIconUrl(participant.value.cham
   text-align: center;
 }
 
+.loadout {
+  display: none;
+}
+
 .game-main {
   display: grid;
   gap: 3px;
@@ -325,6 +350,26 @@ const championIconUrl = computed(() => getChampionIconUrl(participant.value.cham
   width: 20px;
   height: 20px;
   object-fit: contain;
+}
+
+.nuzlol {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-1);
+  background: var(--canopy-soft);
+  color: var(--canopy);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* A game the run refused: still its game, shown quieter. */
+.nuzlol.off {
+  background: var(--neutral-soft);
+  color: var(--ink-2);
 }
 
 .game-meta {
@@ -400,6 +445,14 @@ const championIconUrl = computed(() => getChampionIconUrl(participant.value.cham
 @container (min-width: 600px) {
   .game {
     grid-template-columns: 52px minmax(0, 1fr) 92px 46px auto;
+  }
+
+  .game.has-loadout {
+    grid-template-columns: 52px auto minmax(0, 1fr) 92px 46px auto;
+  }
+
+  .loadout {
+    display: grid;
   }
 
   .game-kda,

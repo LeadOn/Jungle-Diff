@@ -3,12 +3,17 @@ export interface GameTab {
   id: string
   label: string
   icon: string
+  /** A short figure after the label (« 1 en cours »); `live` adds the pulsing dot before it. */
+  badge?: string | null
+  live?: boolean
 }
 
-const props = defineProps<{
+/** The match page's tab bar, also used by the summoner profile. */
+const props = withDefaults(defineProps<{
   tabs: GameTab[]
   activeId: string
-}>()
+  label?: string
+}>(), { label: 'Sections de la partie' })
 
 const emit = defineEmits<{
   (e: 'update:activeId', id: string): void
@@ -26,7 +31,7 @@ const onSelect = (tab: GameTab) => {
   <div class="sticky top-14 z-30 bg-paper/90 py-2.5 backdrop-blur-md">
     <div
       role="tablist"
-      aria-label="Sections de la partie"
+      :aria-label="label"
       class="flex w-max max-w-full gap-0.5 overflow-x-auto rounded-3 border border-line bg-neutral-soft p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <button
@@ -43,6 +48,13 @@ const onSelect = (tab: GameTab) => {
       >
         <Icon :name="tab.icon" class="size-4" />
         {{ tab.label }}
+        <span
+          v-if="tab.badge"
+          class="inline-flex h-5 items-center gap-1.5 rounded-1 bg-canopy-soft px-1.5 text-[11px] font-[650] text-canopy"
+        >
+          <UiStatusDot v-if="tab.live" tone="live" />
+          {{ tab.badge }}
+        </span>
       </button>
     </div>
   </div>

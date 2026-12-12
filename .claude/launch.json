@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "nuxt-prod",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--env-file=.env", ".output/server/index.mjs"],
+      "port": 3000
     }
   ]
 }

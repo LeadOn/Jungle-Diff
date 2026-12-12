@@ -125,6 +125,10 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
     `server/utils/ddragon-catalog.ts`), cached a day, one week stale. Only one of the 20 latest
     patches is accepted, else `404`: the route is anonymous, so nothing else may reach the CDN. Rift
     items only — a six-digit id is another mode's copy of a Rift item and is left out.
+  - `server/api/ddragon/loadout.get.ts`: French names and icons of every rune, tree and summoner spell
+    (`DdragonLoadout`), from the latest patch only — rune and spell ids are stable — so it takes no
+    parameter; cached a day, one week stale. Read through `useDdragonLoadout()` (one shared
+    `useAsyncData` key, awaited during SSR).
   - `server/api/desktop/update.get.ts`: the desktop app's update manifest (see Desktop app).
 - The only direct hits on the GameOn API are anonymous `<img src>` URLs built from
   `config.public.gameOnApiUrl`.
@@ -285,13 +289,33 @@ game-like look, which the players asked for.
   with W/L and LP chips) beside a rail: `LpProgressionCard` (sparkline from `GET
   /lol/summoner/{id}/rank`, per-game bars `LpChangesChart` from `.../rank/changes`, one Solo/Flex
   switch), then `ChampionsAside`, `RolesAside`, `DuosAside`. Server-rendered; the crew list loads after
-  mount.
+  mount. Two tabs under the rank cards (`LolGameTabs` with a `label`, `?tab=nuzlol`): « Parties » (all
+  of the above, kept by `v-show` so the history keeps its pages) and « NuzLoL » (`NuzlolPlayerRuns`, the
+  NuzLoL skin as a stage of its own: runs in progress, set aside, the three latest ended). The runs are
+  read after mount from `GET /lol/nuzlol/player/{id}/runs` (anonymous), at once so the tab can say
+  « N en cours ». A run belongs to the LoL account it plays on (`run.playerId`), a smurf's included:
+  never redirect to the main account.
+- **NuzLoL games in the history** — the API links a game to the runs that recorded it (`GET
+  /lol/nuzlol/games?matchIds=…&playerId=`, API 8.4.0, anonymous, 50 ids per call): never work it out in the
+  front from the runs' documents. `useNuzlolGameLinks` asks for the history's games as they appear (only
+  the new ones, the profile's account only) and `nuzlolGameLink` (`app/utils/lol-nuzlol-games.ts`) puts each
+  in words; `LolGameCard` draws the « NuzLoL #N » badge, quieter for a refused game. The match page's
+  `NuzlolGameBand` asks for its one game without `playerId`: the route player's link, says what the game did
+  to the run (`nuzlolGameNotes`, shared with the journal), and the other links as the runs that played it too
+  (ally when the `teamId` matches); « Voir la run » opens `/nuzlol/run/{id}?game=N`, the journal on that game.
+  An older API answers `404`: no badge, no band.
 - **`/game/[id]/[playerId]`** — match: night hero (`LolGameHeader`), `LolGameObjectives`, key moments,
   then tabs in a sticky pill bar — Vue d'ensemble (scoreboards, Mentions spéciales), Film de la partie
   (timeline scrubber driving minimap, gold race, kill feed, charts), Performance, rAImmus, Données
   brutes. « Synchroniser » re-reads match and timeline; only the admin space calls `refreshGame`
   (`POST /lol/match/{id}/update`). Participants are named by Riot ID (`playerRiotName`); the GameOn
   nickname (`playerDisplayName`) only on a scoreboard row's crew chip.
+- **Spells and runes** — the participant's `summoner1Id` / `summoner2Id`, `perkKeystone`,
+  `perkPrimaryStyle` / `perkSubStyle`, `perkIds` and `statPerkIds`, resolved by `participantLoadout`
+  (`app/utils/lol-loadout.ts`) and drawn by `LolGameLoadout` (spells left, keystone over the secondary
+  tree right) on `LolGameCard` (from 600 px, `.has-loadout` adds the grid column) and each scoreboard row
+  (from `sm:`); the unfolded row lists the whole page. Spells read 0 before 2026-12-09 and runes `null`
+  before 2026-12-07 or on a custom game: `participantLoadout` returns `null` and nothing is drawn.
 - **LP per game** — `LolRankChangeBadge` (« +18 LP », tooltip « Emerald II 27 LP → Emerald II 45 LP »,
   a tier-tinted chevron on promotion) on every scoreboard row; `LolGameCard` draws the same from
   `app/utils/lol-rank-change.ts` (on `lol-tier.ts`).
@@ -471,6 +495,9 @@ Each of these is easy to reintroduce and hard to diagnose.
 - Register lifecycle hooks before any top-level `await`; after it they are silently dropped.
 - `createError` inside a `useAsyncData` handler never reaches Nuxt (captured into `error`, response
   stays 200): inspect `error.value` and throw at setup level for a real 404.
+- In a production SSR, Nuxt masks a plain `Error` thrown by a `useAsyncData` handler (`AppError`
+  included) into a bare 500: its status never reaches `error.value`. Return `null` for "not found" and
+  decide the 404 on the data, never on `error.value.statusCode` (`/summoner/[id]` did, and answered 200; `/game` turned an API failure into a 404).
 - A component that copies a prop into a `ref` freezes on the first value. Count-ups use
   `useAnimatedNumber(() => value)`, which starts on the real value (the server painted it).
 - Entrance animations grow from the server's state through `useEntered()` (false on the server and

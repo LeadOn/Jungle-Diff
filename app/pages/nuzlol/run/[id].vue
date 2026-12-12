@@ -223,6 +223,16 @@ watch(tab, (value) => {
   if (value !== 'journal') focusGame.value = null
 })
 
+// `?game=N` (the match page's « Voir la run »): the journal, opened on that game, once the run is read.
+const askedGame = Number(route.query.game)
+if (Number.isInteger(askedGame) && askedGame > 0) {
+  const stop = watch(run, (value) => {
+    if (!value) return
+    stop()
+    if (value.status !== 'starter' && value.games.some(g => g.no === askedGame)) showGame(askedGame)
+  })
+}
+
 // The rules tab edits a copy; the run's own rules only change once the API accepts them.
 const draftRules = ref<LoLNuzlolRules | null>(null)
 watch(() => run.value?.rules, (rules) => {

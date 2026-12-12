@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount, onMounted } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter, useAsyncData } from '#app'
 import { useGameOnLol } from '~/composables/useGameOnLol'
-import { AppError, isAbortError } from '~/lib/types/error'
+import { errorStatusCode, isAbortError } from '~/lib/types/error'
 import { useLolStore } from '~/stores/lol'
 import { usePatchStore } from '~/stores/patch'
 import { roleIconUrl } from '~/utils/lol-role'
@@ -11,7 +11,12 @@ import { longDayLabel, parisDayKey } from '~/utils/date'
 import { formatSigned } from '~/utils/number'
 import { buildFeed } from '~/utils/lol-feed'
 import type { FeedEntry } from '~/utils/lol-feed'
-import type { LeagueOfLegendsRank, LoLRankChangeEntryDto, LoLRankHistoryGranularity, LoLGameDto, LoLStatsPeriod } from '~/lib/types'
+import type { LeagueOfLegendsRank, LoLRankChangeEntryDto, LoLRankHistoryGranularity, LoLGameDto, LoLStatsPeriod, LoLNuzlolRunCardDto } from '~/lib/types'
+import { nuzlolRunInProgress } from '~/utils/lol-nuzlol'
+import LolGameTabs from '~/components/lol/game/LolGameTabs.vue'
+import type { GameTab } from '~/components/lol/game/LolGameTabs.vue'
+import NuzlolPlayerRuns from '~/components/nuzlol/NuzlolPlayerRuns.vue'
+import { useNuzlolGameLinks } from '~/composables/useNuzlolGameLinks'
 import LolPlayerHeader from '~/components/lol/LolPlayerHeader.vue'
 import LolPlayerRanks from '~/components/lol/LolPlayerRanks.vue'
 import PerformanceKpis from '~/components/lol/PerformanceKpis.vue'
@@ -58,7 +63,17 @@ const restartRequests = () => {
   return pageRequests.signal
 }
 
-onBeforeUnmount(() => pageRequests.abort())
+/** The NuzLoL tab's read, apart from `pageRequests`: a filter change must not cancel it. */
+let nuzlolRequest: AbortController | null = null
+/** The history's games that one of the player's runs recorded (the API links them): a badge on their card. */
+const { links: nuzlolLinks, load: loadNuzlolLinks } = useNuzlolGameLinks()
+const nuzlolLinksRequest = new AbortController()
+
+onBeforeUnmount(() => {
+  pageRequests.abort()
+  nuzlolRequest?.abort()
+  nuzlolLinksRequest.abort()
+})
 
 /**
  * Registered before the `await` below on purpose: in `<script setup>`, everything after a top-level
@@ -66,6 +81,12 @@ onBeforeUnmount(() => pageRequests.abort())
  * dropped. `loadSecondaryData` is a hoisted function declaration, so referencing it here is safe.
  */
 onMounted(async () => {
+  // Read at once, not on opening the tab: the tab says whether a run is in progress.
+  void loadNuzlolRuns()
+  // Every game the history shows, as it grows or changes: only the new ones are asked about.
+  watch(() => historyEntries.value.map(entry => entry.game.matchId), (matchIds) => {
+    if (player.value) void loadNuzlolLinks(matchIds, player.value.id, nuzlolLinksRequest.signal)
+  }, { immediate: true })
   // Data Dragon versions are already loaded by `plugins/init.ts`; only the queues remain.
   await lolStore.fetchQueues()
   await loadSecondaryData()
@@ -100,8 +121,20 @@ const initialQueues = route.query.queues ? String(route.query.queues).split(',')
 const selectedQueueIds = ref<number[]>(initialQueues)
 const selectedRole = ref<string | null>(route.query.role as string || null)
 
+// --- Tabs: the games (KPIs, history, rail) and NuzLoL ---
+type ProfileTab = 'games' | 'nuzlol'
+const activeTab = ref<ProfileTab>(route.query.tab === 'nuzlol' ? 'nuzlol' : 'games')
+
+function onTabChange(id: string) {
+  activeTab.value = id === 'nuzlol' ? 'nuzlol' : 'games'
+  updateQueryParams()
+}
+
 function updateQueryParams() {
   const query = { ...route.query }
+
+  if (activeTab.value !== 'games') query.tab = activeTab.value
+  else delete query.tab
   
   if (period.value !== '30j') query.period = period.value
   else delete query.period
@@ -123,13 +156,19 @@ function updateQueryParams() {
  */
 const { data: player, status, error, refresh: reloadPlayer } = await useAsyncData(
   `summoner-${playerId}`,
-  () => {
-    if (!isValidPlayerId) throw new AppError('Invocateur introuvable', 404)
+  async () => {
+    if (!isValidPlayerId) return null
 
     const queueIds = selectedQueueIds.value.length > 0 ? selectedQueueIds.value : undefined
     const role = selectedRole.value || undefined
 
-    return gameOnApi.getPlayerById(playerId, toApiPeriod(period.value), queueIds, role)
+    try {
+      return await gameOnApi.getPlayerById(playerId, toApiPeriod(period.value), queueIds, role)
+    } catch (failure) {
+      // The API answers 204 for an unknown id, but a 404 means the same thing.
+      if (errorStatusCode(failure) === 404) return null
+      throw failure
+    }
   }
 )
 
@@ -139,10 +178,14 @@ const { data: player, status, error, refresh: reloadPlayer } = await useAsyncDat
  * `createError` raised in there never reaches Nuxt and the response stays 200 — exactly the
  * behaviour we set out to fix, where crawlers and monitoring probes read an error page as valid.
  *
+ * "Not found" therefore reads as `null` data without an error, never as an error's status: during a
+ * production SSR, Nuxt masks a plain `Error` thrown by a handler (an `AppError` included) into a bare
+ * 500, so a 404 thrown there would be lost.
+ *
  * Every other failure (silent API, 5xx) is transient and deliberately left in `error`, so the page
  * can offer a retry instead of disappearing.
  */
-if (error.value?.statusCode === 404 || (!player.value && !error.value)) {
+if (!player.value && !error.value) {
   throw createError({ statusCode: 404, statusMessage: 'Invocateur introuvable', fatal: true })
 }
 
@@ -160,6 +203,42 @@ useSeoMeta({
     ? `Statistiques, rangs et historique de parties de ${player.value.riotGamesNickname || player.value.nickname} sur JungleDiff.`
     : 'Statistiques, rangs et historique de parties League of Legends sur JungleDiff.'),
 })
+
+// --- NuzLoL runs (anonymous upstream, read after mount: nothing of it is worth an SSR wait) ---
+const nuzlolRuns = ref<LoLNuzlolRunCardDto[] | null>(null)
+const nuzlolLoading = ref(false)
+const nuzlolFailed = ref(false)
+const nuzlolLive = computed(() => (nuzlolRuns.value ?? []).filter(nuzlolRunInProgress).length)
+
+const profileTabs = computed<GameTab[]>(() => [
+  { id: 'games', label: 'Parties', icon: 'lucide:swords' },
+  {
+    id: 'nuzlol',
+    label: 'NuzLoL',
+    icon: 'lucide:mountain',
+    badge: nuzlolLive.value > 0 ? `${nuzlolLive.value} en cours` : null,
+    live: nuzlolLive.value > 0,
+  },
+])
+
+async function loadNuzlolRuns() {
+  if (!player.value) return
+  nuzlolRequest?.abort()
+  nuzlolRequest = new AbortController()
+  const signal = nuzlolRequest.signal
+  nuzlolLoading.value = true
+  nuzlolFailed.value = false
+  try {
+    // A run belongs to the LoL account it plays on (`run.playerId`), a smurf's included: never its main's.
+    nuzlolRuns.value = (await gameOnApi.getNuzlolPlayerRuns(player.value.id, signal)) ?? []
+  } catch (e) {
+    if (isAbortError(e)) return
+    console.error('[summoner] Runs NuzLoL indisponibles:', e)
+    nuzlolFailed.value = true
+  } finally {
+    if (!signal.aborted) nuzlolLoading.value = false
+  }
+}
 
 /** Ranks, queues and history: secondary data, loaded after render and cancellable. */
 async function loadSecondaryData() {
@@ -462,11 +541,31 @@ const groupedGames = computed(() => {
 
       <LolPlayerRanks :player="player" class="mt-4" />
 
+      <LolGameTabs
+        :tabs="profileTabs"
+        :active-id="activeTab"
+        label="Sections du profil"
+        class="mt-7 md:mt-9"
+        @update:active-id="onTabChange"
+      />
+
+      <NuzlolPlayerRuns
+        v-if="activeTab === 'nuzlol'"
+        :runs="nuzlolRuns"
+        :loading="nuzlolLoading"
+        :failed="nuzlolFailed"
+        :owner="player.riotGamesNickname || player.nickname"
+        class="mt-3"
+        @retry="loadNuzlolRuns"
+      />
+
+      <!-- v-show, not v-if: the history keeps its pages and filters while NuzLoL is open. -->
+      <div v-show="activeTab === 'games'">
       <PerformanceKpis
         :period="period"
         :stats="player.performanceStats"
         :filter-summary="filterSummary"
-        class="mt-9 md:mt-12"
+        class="mt-3"
         @update:period="onPeriodChange"
       />
 
@@ -576,7 +675,13 @@ const groupedGames = computed(() => {
                 <LolLpBadge v-if="group.lp" :value="group.lpValue">{{ group.lp }}</LolLpBadge>
               </div>
               <div class="grid gap-2.5">
-                <LolGameCard v-for="entry in group.entries" :key="entry.key" :entry="entry" :show-player="false" />
+                <LolGameCard
+                  v-for="entry in group.entries"
+                  :key="entry.key"
+                  :entry="entry"
+                  :show-player="false"
+                  :nuzlol="nuzlolLinks.get(entry.game.matchId) ?? null"
+                />
               </div>
             </div>
 
@@ -611,6 +716,7 @@ const groupedGames = computed(() => {
           <RolesAside :period="period" :stats="player.performanceStats" />
           <DuosAside :period="period" :stats="player.performanceStats" />
         </aside>
+      </div>
       </div>
     </template>
   </div>

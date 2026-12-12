@@ -27,6 +27,9 @@ import { roleIconUrl as getRoleIconUrl, roleLabel as getRoleLabel } from '~/util
 import { championDisplayName } from '~/utils/lol-champion'
 import { isSmurf as isSmurfAccount } from '~/utils/lol-smurf'
 import LolRankChangeBadge from '~/components/lol/LolRankChangeBadge.vue'
+import LolGameLoadout from '~/components/lol/LolGameLoadout.vue'
+import { participantLoadout } from '~/utils/lol-loadout'
+import { useDdragonLoadout } from '~/composables/useDdragonLoadout'
 
 const props = defineProps<{
   player: LoLGameParticipantDto
@@ -52,6 +55,7 @@ interface StatCell {
 
 const lolStore = useLolStore()
 const entered = useEntered()
+const loadoutTable = useDdragonLoadout()
 
 const showAdvancedStats = ref(false)
 const showMoreChallenges = ref(false)
@@ -144,6 +148,14 @@ const damageTitle = computed(() => {
 const goldLabel = computed(() => formatCompact(goldEarnedFor(props.player, props.timeline)))
 const csPerMinuteLabel = computed(() => decimalLabel(props.player.stats?.csPerMinute ?? 0))
 const csLabel = computed(() => `${creepScoreFor(props.player, props.timeline)} CS · ${csPerMinuteLabel.value}/min`)
+
+/** Spells and runes: the compact block beside the champion, the whole page in the unfolded panel. */
+const loadout = computed(() => participantLoadout(props.player, loadoutTable.value))
+const loadoutSpells = computed(() => loadout.value?.spells.filter(spell => spell !== null) ?? [])
+const runeTrees = computed(() => {
+  const page = loadout.value?.page
+  return page ? [page.primary, page.sub].filter(tree => tree.runes.length > 0) : []
+})
 
 const itemSlots = computed(() => getItemSlots(props.player))
 const itemStyle = (item: number) => (item !== 0 ? { backgroundImage: `url('${getItemIconUrl(item, props.patch)}')` } : {})
@@ -292,6 +304,11 @@ const moreChallengeGroups = computed<{ title: string, stats: StatCell[] }[]>(() 
           >{{ levelLabel }}</span>
         </span>
 
+        <!-- Dropped on phones, where the name needs the room; the unfolded panel still lists them. -->
+        <span v-if="loadout" class="hidden sm:block">
+          <LolGameLoadout :loadout="loadout" :size="21" />
+        </span>
+
         <span class="flex min-w-0 flex-col gap-[3px]">
           <span class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
             <span class="min-w-0 truncate text-[0.875rem] font-[640] text-ink">{{ player.riotIdGameName }}<span class="type-mono ml-px font-normal text-ink-2">#{{ player.riotIdTagLine }}</span></span>
@@ -425,6 +442,42 @@ const moreChallengeGroups = computed<{ title: string, stats: StatCell[] }[]>(() 
       v-if="showAdvancedStats"
       class="border-t border-dashed border-line-strong bg-paper px-3.5 pb-[18px] pt-4 sm:px-5"
     >
+      <template v-if="loadoutSpells.length > 0 || runeTrees.length > 0">
+        <div class="flex flex-wrap gap-x-7 gap-y-3.5">
+          <div v-if="loadoutSpells.length > 0">
+            <p class="type-label m-0 mb-2 text-ink-2">Sorts</p>
+            <div class="flex gap-1.5">
+              <img
+                v-for="spell in loadoutSpells"
+                :key="spell.id"
+                :src="spell.url"
+                :alt="spell.name"
+                :title="spell.name"
+                class="size-8 rounded-2 bg-sunken object-cover"
+              >
+            </div>
+          </div>
+          <div v-for="tree in runeTrees" :key="tree.tree?.id ?? tree.runes[0]?.id">
+            <p class="type-label m-0 mb-2 text-ink-2">{{ tree.tree?.name ?? 'Runes' }}</p>
+            <div class="flex gap-1.5">
+              <span
+                v-for="rune in tree.runes"
+                :key="rune.id"
+                :title="rune.name"
+                class="flex size-8 items-center justify-center rounded-2 bg-night"
+              >
+                <img :src="rune.url" :alt="rune.name" class="size-[78%] object-contain">
+              </span>
+            </div>
+          </div>
+          <div v-if="loadout?.page && loadout.page.shards.length > 0">
+            <p class="type-label m-0 mb-2 text-ink-2">Fragments</p>
+            <p class="m-0 flex h-8 items-center text-[12.5px] font-medium text-ink">{{ loadout.page.shards.join(' · ') }}</p>
+          </div>
+        </div>
+        <div class="my-3.5 h-0 border-t border-dashed border-line-strong" />
+      </template>
+
       <div v-if="hasAdvancedStats" class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-[18px] gap-y-3">
         <span v-for="cell in advancedStats" :key="cell.label" class="flex flex-col gap-0.5">
           <span class="text-[11.5px] font-medium text-ink-2">{{ cell.label }}</span>

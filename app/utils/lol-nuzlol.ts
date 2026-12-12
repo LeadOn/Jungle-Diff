@@ -12,6 +12,7 @@ import type {
   LoLNuzlolMetaRuneDto,
   LoLNuzlolRole,
 } from '~/lib/types'
+import { STAT_SHARDS } from '~/utils/lol-loadout'
 
 /**
  * NuzLoL helpers. The rules live on the API; what is here only labels and draws what it answers.
@@ -158,21 +159,16 @@ export const NUZLOL_SPELLS: Record<number, { name: string, key: string }> = {
   1: { name: 'Purge', key: 'SummonerBoost' },
 }
 
+/** A run still being played: its starter to pick, or games counting (paused included); not one set aside. */
+export function nuzlolRunInProgress(run: { status: LoLNuzlolRunStatus }): boolean {
+  return run.status === 'starter' || run.status === 'active' || run.status === 'paused'
+}
+
 /** The levels that each unlock one extra summoner spell, as the API's `SpellSlotsAt`. */
 export const NUZLOL_SPELL_LEVELS = [3, 5, 8] as const
 
-/** The rune page's stat shards, by perk id. */
-export const NUZLOL_SHARDS: Record<number, string> = {
-  5008: 'Force adaptative',
-  5005: 'Vitesse d’attaque',
-  5007: 'Accélération de compétence',
-  5010: 'Vitesse de déplacement',
-  5001: 'PV croissants',
-  5011: 'PV',
-  5013: 'Ténacité',
-  5002: 'Armure',
-  5003: 'Résistance magique',
-}
+/** The rune page's stat shards, by perk id (the match pages' table). */
+export const NUZLOL_SHARDS = STAT_SHARDS
 
 /** Extra summoner spell slots unlocked at a level. */
 export function nuzlolSpellSlots(level: number): number {
