@@ -111,6 +111,23 @@ export function nuzlolKeystoneOptions(meta: LoLNuzlolMetaDto | null, catalog: Dd
   }))
 }
 
+/** Every rune of a page, keystones first, under their tree; nothing is greyed. */
+export function nuzlolRuneOptions(meta: LoLNuzlolMetaDto | null, catalog: DdragonCatalog | null): NuzlolPickerOption[] {
+  if (!meta) return []
+  return meta.runes.flatMap(tree => [...tree.keystones, ...(tree.runes ?? [])].map((rune) => {
+    const extra = catalog?.runes[rune.id]
+    return option({
+      id: rune.id,
+      name: rune.name,
+      nameEn: extra?.en ?? null,
+      icon: nuzlolRuneIcon(rune.icon),
+      group: tree.name,
+      groupIcon: nuzlolRuneIcon(tree.icon),
+      description: extra?.desc ?? '',
+    })
+  }))
+}
+
 /** The Rift's summoner spells; `taken` ones (imposed or already allowed) are shown but not pickable. */
 export function nuzlolSpellOptions(version: string, catalog: DdragonCatalog | null, taken: ReadonlySet<number>): NuzlolPickerOption[] {
   return Object.entries(NUZLOL_SPELLS).map(([key, spell]) => {

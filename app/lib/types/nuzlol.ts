@@ -822,6 +822,36 @@ export interface LoLNuzlolActionRequest {
   spellId?: number
 }
 
+/** A run in the admin list (`GET lol/nuzlol/admin/runs`, `gameon_admin`, API 8.6.0), any status. */
+export interface LoLNuzlolAdminRunDto {
+  id: number
+  player: LoLNuzlolPlayerRefDto
+  number: number
+  mode: LoLNuzlolMode
+  status: LoLNuzlolRunStatus
+  survived: number
+  createdOn: string
+  /** When the run was last written: a sync rewrites an active run every few minutes, game or not. */
+  updatedOn: string
+  /** Whether the last game can still be undone; an edit drops the undo point. */
+  hasUndo: boolean
+}
+
+/** A run and its whole document, as the admin editor reads and writes it. */
+export interface LoLNuzlolAdminRunDocumentDto extends LoLNuzlolAdminRunDto {
+  /** A fingerprint of the stored document, sent back with an edit: refused (409) when the document changed since. */
+  revision: string
+  state: LoLNuzlolRunState
+}
+
+/** `PUT lol/nuzlol/admin/runs/{id}`: the whole document, replaced at once. */
+export interface LoLNuzlolAdminRunEditRequest {
+  state: LoLNuzlolRunState
+  revision: string
+  /** Written in the run's journal, 200 characters at most. */
+  reason: string | null
+}
+
 export interface LoLNuzlolOwnedSkinsRequest {
   puuid: string | null
   /** "Name#TAG": what the API identifies the account by (the client's PUUID is not the form it stores). */

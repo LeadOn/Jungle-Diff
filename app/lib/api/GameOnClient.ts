@@ -1,6 +1,6 @@
 import { BaseApiService, encodePathSegment as segment } from './BaseApiService'
 import type { RequestOptions } from './BaseApiService'
-import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolGameLinkDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest } from '../types'
+import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolGameLinkDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolAdminRunDto, LoLNuzlolAdminRunDocumentDto, LoLNuzlolAdminRunEditRequest } from '../types'
 
 /**
  * What either coach route may answer.
@@ -410,6 +410,24 @@ export class GameOnClient extends BaseApiService {
    */
   public getNuzlolRun(runId: number, signal?: AbortSignal) {
     return this.get<LoLNuzlolRunDto>(`/lol/nuzlol/runs/${segment(runId)}`, GameOnClient.opts(signal))
+  }
+
+  /** Every run, any status, the latest changed first. `gameon_admin` (API 8.6.0). */
+  public getNuzlolAdminRuns(signal?: AbortSignal) {
+    return this.get<LoLNuzlolAdminRunDto[]>('/lol/nuzlol/admin/runs', GameOnClient.opts(signal))
+  }
+
+  /** A run and its whole document, to edit. `gameon_admin`. */
+  public getNuzlolAdminRun(runId: number, signal?: AbortSignal) {
+    return this.get<LoLNuzlolAdminRunDocumentDto>(`/lol/nuzlol/admin/runs/${segment(runId)}`, GameOnClient.opts(signal))
+  }
+
+  /**
+   * Replaces a run's document. `gameon_admin`. Refusals are French sentences: `400` (a document the engine
+   * could not read back), `409` (the run changed since it was read, or two runs would be played in one queue).
+   */
+  public editNuzlolRun(runId: number, request: LoLNuzlolAdminRunEditRequest, signal?: AbortSignal) {
+    return this.put<LoLNuzlolAdminRunDocumentDto>(`/lol/nuzlol/admin/runs/${segment(runId)}`, request, GameOnClient.opts(signal))
   }
 
   /** Starts a new run; the run being played is archived by the API. */

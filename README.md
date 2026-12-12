@@ -41,7 +41,7 @@ crew member can edit their own profile and play their own NuzLoL run.
 | **rAImmus** | The AI coach (Rammus + AI): a synthesis of a game, what went well, what to work on and a mark out of ten, generated on demand behind a queue. |
 | **NuzLoL** `/nuzlol` | A League Nuzlocke played on the crew's real ranked games: starters, a case-opening wheel, kill drops, fusion eggs, levels, evolutions, a shop and a memorial for the fallen. Its own game-like skin. |
 | **Application de bureau** `desktop/` | JungleDiff in its own window for macOS and Windows, reading the League client: owned skins, the game in progress, exact LP, custom games and missed games, relayed to the API with the player's session. |
-| **Admin** `/admin` | For `gameon_admin` holders: accounts, smurfs, crew membership, match resyncs, custom game imports, LP recomputes and coach regenerations. |
+| **Admin** `/admin` | For `gameon_admin` holders: accounts, smurfs, crew membership, match resyncs, custom game imports, LP recomputes, coach regenerations and hand edits of NuzLoL runs. |
 
 The crew search opens from anywhere (⌘K / Ctrl K, "/"), the site has a light and a dark theme, and a
 button in the header leads to [PeekDiff](https://val.junglediff.fr), the crew's Valorant twin, which
@@ -415,7 +415,7 @@ on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.
 ## 🛠️ Admin space
 
 `/admin`, from the Claude Design mock-up "JungleDiff Admin v2", reachable from `/settings` by
-`gameon_admin` holders only. Four sections share one account list, read on mount (every account,
+`gameon_admin` holders only. Five sections; the first four share one account list, read on mount (every account,
 crew or not, archived or not) and re-read after every write:
 
 - **Vue d'ensemble** — counters that deep-link into the players filter, the two maintenance jobs the
@@ -429,6 +429,12 @@ crew or not, archived or not) and re-read after every write:
   dropped together), recompute the LP of every ranked game or one account's.
 - **rAImmus** — read the state of an analysis, launch it, or regenerate an existing one, then follow
   it until the report lands.
+- **NuzLoL** — every run, any status, and an editor for the cases the rules did not foresee: status,
+  counters, rank or MMR, shop inventory, and each champion (team or PC, status, level, affinity, rest,
+  sadness, skin, imposed items, keystone, rune page, summoner spells, what its levels added), plus the
+  whole document as JSON for wheels, eggs, games, journal and rules. Saving replaces the document at
+  once (`PUT /lol/nuzlol/admin/runs/{id}`, GameOn API 8.6.0): refused when the run changed since it
+  was read, written in the run's journal with the reason given, and the undo point is dropped.
 
 Each action prints the API route it calls. A few API behaviours shape the screens:
 
@@ -483,6 +489,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.6.0 | 2026-12-12 | Admin space: a « NuzLoL » section listing every run and an editor for the cases the rules did not foresee (state, rank, inventory, each champion with its kit, runes and spells picked from Data Dragon, and the raw JSON), saved at once and written in the run's journal. Needs the GameOn API 8.6.0. |
 | 2.5.0 | 2026-12-12 | NuzLoL says on the team, the PC and the capture wheel whether the run's account owns each champion in League (« Possédé » / « Non possédé », the wheel's non-owned candidates greyed), from the list desktop app 1.4.0 (not released yet) reads with the skins; the rules form offers the new « non possédé : affinité deux fois moins vite » rule. Needs the GameOn API 8.5.0 with its migration applied. |
 | 2.4.0 | 2026-12-12 | Summoner spells and runes on the game cards (home feed and profile history, from a 600 px wide list) and on every scoreboard row of the match page, with the whole rune page (trees, six runes, stat shards) in a row's unfolded panel. The API already returned them; games stored before it kept them (runes 2026-12-07, spells 2026-12-09) and custom games' runes show nothing. A non-numeric or unknown profile id is a real 404 again (Nuxt masked the thrown 404 into a 500 during a production render, and the page answered 200). A match the API fails to serve shows « Partie indisponible » with « Réessayer » instead of a 404. A NuzLoL tab on the profile (`?tab=nuzlol`): the player's runs in progress, set aside and ended, its count of runs in progress on the tab. A « NuzLoL #N » badge on the history's games a run recorded (linked by the API's `GET /lol/nuzlol/games`, API 8.4.0), and on the match page a band saying what the game did to the run, with « Voir la run » opening its journal on that game (`?game=N`). The journal now says capture results in words (« Capture : roue gagnée ») instead of the engine's codes. |
 | 2.3.0 | 2026-12-12 | NuzLoL rules version 3, from the players' feedback: affinity up to 3, sad after 6 games at 0 affinity then 10 / 20 / 50 % of leaving before the 10th, the drop chance +1 % per kill on the same champion, assists rolling for drops in a support game, no more double XP or gold objectives (capture games only), « Prochain round » placed on the mountain at the game it should fall on, and a leaderboard by score (games survived × queue × average elo). Runs created before keep their rule values with the « Ancienne version » badge. Desktop app 1.3.0 (not released yet): a cross closes an opened overlay until the next game, and the live read sends assists and the position. Needs the GameOn API 8.3.0. |

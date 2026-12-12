@@ -332,7 +332,16 @@ game-like look, which the players asked for.
   possible »); `/admin/players` (filter in `?filter=`, `AdminAccountModal`, `AdminLinkSmurfModal`);
   `/admin/games` (resync, custom game import from the client's JSON via `lol-custom-game.ts`, LP
   recompute); `/admin/coach` (read, launch or `?force=true` regenerate, « Demandes de cette
-  session »). Every action prints the API route it calls under it.
+  session »); `/admin/nuzlol` (every run, any status, `GET lol/nuzlol/admin/runs`, API 8.6.0) and
+  `/admin/nuzlol/[id]`, the editor for the cases the rules did not foresee: it works on a copy of the run's
+  whole document (`cloneRunState`, `app/utils/lol-nuzlol-admin.ts`), forms for the state, rank, shop
+  inventory and each champion (`AdminNuzlolChampionEditor`: place, status, level, affinity, kit, rune page,
+  spells, level additions, each setting explained from the run's own rules), the raw JSON for the rest, and sends
+  it back at once (`PUT`, with the `revision` it read and a reason for the run's journal). Items, runes and spells
+  are picked from Data Dragon (`AdminPickerField`, over NuzLoL's picker options and catalogue), never typed as ids;
+  an id the patch does not know shows as « inconnu ». The API refuses a document changed meanwhile (409, « Relire la
+  run »; `revision` is its fingerprint, not `updatedOn`, which a sync rewrites every few minutes), checks only what keeps the engine able to read it, and drops the undo
+  point; the rules of the game are not judged again. Every action prints the API route it calls under it.
 - **`/desktop`** — in the app: client status, outbox, relays, `DesktopOverlayPanel`,
   `DesktopClientPanels`; in a browser: the download page.
 - **`/nuzlol`**, **`/nuzlol/run/[id]`**, **`/overlay/[kind]`** — see NuzLoL and Desktop app.
