@@ -78,13 +78,17 @@ const toggleTheme = () => {
 
 <template>
   <header class="sticky top-0 z-50 border-b border-line bg-header backdrop-blur-[12px]">
-    <div class="mx-auto flex h-14 max-w-[1280px] items-center gap-3 px-4 md:px-6 rail:px-8">
+    <!--
+      From md: to xl: the navigation, the search and the account share one row: the search shrinks to an
+      icon below lg:, the labels (download, client, account name) wait for xl:, so nothing overflows.
+    -->
+    <div class="mx-auto flex h-14 max-w-[1280px] items-center gap-2 px-4 md:px-6 lg:gap-3 rail:px-8">
       <NuxtLink to="/" aria-label="JungleDiff, accueil" class="flex shrink-0 items-center gap-2 text-ink no-underline">
         <img src="~/assets/img/JungleDiff_Logo.png" alt="" class="size-[30px] object-contain">
         <b class="font-wide text-[17px] font-[780] tracking-[-0.035em] md:text-[18px]">JungleDiff</b>
       </NuxtLink>
 
-      <nav aria-label="Navigation principale" class="ml-3 hidden items-center gap-0.5 md:flex">
+      <nav aria-label="Navigation principale" class="ml-1 hidden items-center gap-0.5 md:flex lg:ml-3">
         <NuxtLink to="/" class="navtab">Accueil</NuxtLink>
         <NuxtLink to="/stats" class="navtab">Records</NuxtLink>
         <NuxtLink to="/nuzlol" class="navtab inline-flex items-center gap-1.5">
@@ -98,12 +102,13 @@ const toggleTheme = () => {
       <button
         type="button"
         aria-label="Chercher un joueur du crew"
-        class="hidden h-9 w-[260px] cursor-text items-center gap-2 rounded-2 border border-line bg-sunken pl-2.5 pr-1.5 text-left text-[13px] font-medium text-ink-3 transition-colors duration-120 ease-out hover:border-line-strong md:inline-flex"
+        :title="`Chercher un joueur (${shortcutLabel})`"
+        class="hidden h-9 w-9 shrink-0 cursor-text items-center justify-center gap-2 rounded-2 border border-line bg-sunken text-left text-[13px] font-medium text-ink-3 transition-colors duration-120 ease-out hover:border-line-strong md:inline-flex lg:w-[220px] lg:justify-start lg:pl-2.5 lg:pr-1.5 xl:w-[260px]"
         @click="palette.open()"
       >
         <Icon name="lucide:search" class="size-4 shrink-0" />
-        <span class="min-w-0 flex-1 truncate">Chercher un joueur…</span>
-        <kbd class="inline-flex h-[22px] items-center rounded-1 border border-line bg-surface px-1.5 font-mono text-[11px] font-medium text-ink-2">{{ shortcutLabel }}</kbd>
+        <span class="hidden min-w-0 flex-1 truncate lg:inline">Chercher un joueur…</span>
+        <kbd class="hidden h-[22px] items-center rounded-1 border border-line bg-surface px-1.5 font-mono text-[11px] font-medium text-ink-2 lg:inline-flex">{{ shortcutLabel }}</kbd>
       </button>
 
       <!--
@@ -120,7 +125,7 @@ const toggleTheme = () => {
           class="hidden h-9 shrink-0 items-center gap-2 rounded-2 border border-line px-2.5 text-[13px] font-[620] text-ink no-underline transition-colors duration-120 ease-out hover:border-line-strong hover:bg-neutral-soft md:inline-flex"
         >
           <Icon name="lucide:monitor-down" class="size-4 text-ink-2" aria-hidden="true" />
-          <span class="hidden lg:inline">Télécharger l'app</span>
+          <span class="hidden xl:inline">Télécharger l'app</span>
         </NuxtLink>
         <NuxtLink
           v-else-if="desktop.isDesktop.value"
@@ -130,7 +135,7 @@ const toggleTheme = () => {
           class="inline-flex h-9 shrink-0 items-center gap-2 rounded-2 px-2.5 text-[13px] font-[620] text-ink-2 no-underline transition-colors duration-120 ease-out hover:bg-neutral-soft hover:text-ink"
         >
           <UiStatusDot :tone="DOT_TONES[desktopTone]" />
-          <span class="hidden lg:inline">{{ desktopTone === 'closed' ? 'Client fermé' : 'Client LoL' }}</span>
+          <span class="hidden xl:inline">{{ desktopTone === 'closed' ? 'Client fermé' : 'Client LoL' }}</span>
           <!-- A release is downloaded: /desktop installs it. -->
           <Icon v-if="desktop.update.value" name="lucide:circle-arrow-down" class="size-4 text-canopy" aria-hidden="true" />
         </NuxtLink>
@@ -150,7 +155,7 @@ const toggleTheme = () => {
         type="button"
         :aria-label="isDark ? 'Passer au thème clair' : 'Passer au thème sombre'"
         :title="isDark ? 'Thème clair' : 'Thème sombre'"
-        class="inline-flex size-9 cursor-pointer items-center justify-center rounded-2 text-ink-2 transition-colors duration-120 ease-out hover:bg-neutral-soft hover:text-ink"
+        class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-2 text-ink-2 transition-colors duration-120 ease-out hover:bg-neutral-soft hover:text-ink"
         @click="toggleTheme"
       >
         <Icon :name="isDark ? 'lucide:sun' : 'lucide:moon'" class="size-4" />
@@ -161,13 +166,13 @@ const toggleTheme = () => {
           v-if="authStore.isAuthenticated"
           to="/settings"
           title="Paramètres du compte"
-          class="inline-flex h-9 items-center gap-2 rounded-2 border border-line bg-surface pl-[3px] pr-[3px] text-[13px] font-[620] text-ink no-underline transition-colors duration-120 ease-out hover:border-line-strong md:pr-2.5"
+          class="inline-flex h-9 shrink-0 items-center gap-2 rounded-2 border border-line bg-surface pl-[3px] pr-[3px] text-[13px] font-[620] text-ink no-underline transition-colors duration-120 ease-out hover:border-line-strong xl:pr-2.5"
         >
           <span class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gold text-xs font-bold text-on-tier shadow-[0_0_0_1px_var(--line)]">
             <UiAppImage v-if="avatarUrl" :src="avatarUrl" alt="" class="size-full object-cover" />
             <span v-else>{{ avatarInitial }}</span>
           </span>
-          <span class="hidden max-w-[150px] truncate md:inline">{{ profileLabel }}</span>
+          <span class="hidden max-w-[150px] truncate xl:inline">{{ profileLabel }}</span>
         </NuxtLink>
         <UiButton
           v-else
@@ -177,7 +182,7 @@ const toggleTheme = () => {
           Se connecter
         </UiButton>
         <template #fallback>
-          <UiSkeleton class="h-9 w-9 rounded-2 md:w-28" />
+          <UiSkeleton class="h-9 w-9 rounded-2 xl:w-28" />
         </template>
       </ClientOnly>
     </div>

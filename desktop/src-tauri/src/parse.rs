@@ -66,9 +66,14 @@ pub fn ranked_reading(data: &Value, queue_type: &str) -> Option<RankReading> {
     })
 }
 
+/// The Data Dragon id inside the game's raw champion name: `game_character_displayname_Aatrox` in older patches,
+/// `Character_Aatrox_Name` since late 2026 (seen on 2026-12-10). The API reads both forms too, for older apps.
 fn champion_id(player: &Value) -> Option<String> {
-    let raw = player.get("rawChampionName").and_then(Value::as_str)?;
-    let id = raw.trim_start_matches("game_character_displayname_");
+    let raw = player.get("rawChampionName").and_then(Value::as_str)?.trim();
+    let id = match raw.strip_prefix("game_character_displayname_") {
+        Some(id) => id,
+        None => raw.strip_prefix("Character_").and_then(|rest| rest.strip_suffix("_Name")).unwrap_or(raw),
+    };
     (!id.is_empty()).then(|| id.to_string())
 }
 
@@ -282,7 +287,7 @@ mod tests {
                 { "riotId": "Me#EUW", "team": "ORDER", "rawChampionName": "game_character_displayname_Ahri", "skinID": 0,
                   "items": [{ "itemID": 3089, "slot": 0 }, { "itemID": 1056, "slot": 1 }, { "itemID": 3340, "slot": 6 }] },
                 { "riotId": "Foe#EUW", "team": "CHAOS", "rawChampionName": "game_character_displayname_Zed", "skinID": 4 },
-                { "riotId": "Other#EUW", "team": "CHAOS", "rawChampionName": "game_character_displayname_Lux", "skinID": 0 },
+                { "riotId": "Other#EUW", "team": "CHAOS", "rawChampionName": "Character_Lux_Name", "skinID": 0 },
                 { "riotId": "Mate#EUW", "team": "ORDER", "rawChampionName": "game_character_displayname_Leona", "skinID": 0 }
             ],
             "events": { "Events": [

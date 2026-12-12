@@ -2,7 +2,7 @@
 
 Start Gemini (CLI or Code Assist) at the root of the JungleDiff repository, then paste the block
 below as the first message. The repository has no `GEMINI.md`: the prompt points Gemini at
-`.agents/AGENTS.md`, which carries the same rules as `CLAUDE.md`.
+`AGENTS.md`, the repository's instruction file (`CLAUDE.md` only imports it).
 
 ---
 
@@ -11,7 +11,7 @@ You are working in the JungleDiff repository (Nuxt 4, Vue, TypeScript strict, Ta
 to migrate the whole site to the "Canopée" design system, which is already designed and approved.
 
 Before writing any code, read in this order:
-1. .agents/AGENTS.md — the project's rules, architecture and pitfalls. They all apply.
+1. AGENTS.md — the project's rules, architecture and pitfalls. They all apply.
 2. docs/canopee/BRIEF.md — your mission: decisions already taken, non-negotiables, the token-switch
    strategy, the 9 phases (0 to 8), the gate to run after each phase, and when to stop and ask.
 3. docs/canopee/DESIGN-SYSTEM.md — the written design rules (in French).

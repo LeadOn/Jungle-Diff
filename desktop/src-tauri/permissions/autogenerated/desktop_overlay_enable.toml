@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-overlay-enable"
+description = "Enables the desktop_overlay_enable command without any pre-configured scope."
+commands.allow = ["desktop_overlay_enable"]
+
+[[permission]]
+identifier = "deny-desktop-overlay-enable"
+description = "Denies the desktop_overlay_enable command without any pre-configured scope."
+commands.deny = ["desktop_overlay_enable"]

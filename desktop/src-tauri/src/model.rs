@@ -50,6 +50,31 @@ pub struct Status {
     pub history_synced_at: Option<u64>,
     /// A release of the app downloaded and verified, installed on `desktop_install_update` or at quit.
     pub update: Option<UpdateInfo>,
+    /// This build draws the in-game overlays (`desktop_overlay_*`, from 1.2.0).
+    pub overlays: bool,
+}
+
+/// The in-game overlays, in the order `/desktop` lists them: the imposed build, a kill drop, an item outside
+/// the build. Each one is a window loading the site's `/overlay/{kind}`.
+pub const OVERLAY_KINDS: [&str; 3] = ["build", "drop", "item"];
+
+/// What the overlays show and how they behave, sent with `jd://overlay` and by `desktop_overlay_state`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayState {
+    /// The main window's last push (the game in progress as the API judged it), opaque here. Null outside a
+    /// NuzLoL game that counts.
+    pub payload: Option<Value>,
+    /// The player is placing them: they take the mouse and draw their frame.
+    pub arranging: bool,
+    /// The kinds turned on, among `OVERLAY_KINDS`.
+    pub enabled: Vec<String>,
+    /// The overlay under the mouse, which opens up and shows fully.
+    pub hovered: Option<String>,
+    /// The overlay a left click made movable: it takes the mouse until the cursor leaves it.
+    pub moving: Option<String>,
+    /// How much of an overlay shows while the mouse is elsewhere (0.1 to 1), set on `/desktop`.
+    pub idle_opacity: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

@@ -66,6 +66,7 @@ fn base_status(shared: &Shared) -> Status {
             at => Some(at),
         },
         update: shared.updates.info(),
+        overlays: true,
     }
 }
 

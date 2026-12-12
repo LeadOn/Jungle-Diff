@@ -11,6 +11,13 @@ fn main() {
                 "desktop_import_custom",
                 "desktop_sync_history",
                 "desktop_install_update",
+                "desktop_overlay_state",
+                "desktop_overlay_push",
+                "desktop_overlay_arrange",
+                "desktop_overlay_enable",
+                "desktop_overlay_reset",
+                "desktop_overlay_opacity",
+                "desktop_overlay_hit",
             ]),
         ),
     )

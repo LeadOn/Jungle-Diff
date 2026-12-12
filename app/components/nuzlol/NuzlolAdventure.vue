@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { timeAgo } from '~/utils/date'
-import { nuzlolEventTone, nuzlolLoadingArt, nuzlolNotableEvent, nuzlolPc, nuzlolPlainText, nuzlolRestLabel, nuzlolRestLeft, nuzlolRiskRed, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
+import { nuzlolEventTone, nuzlolLoadingArt, nuzlolNextIsCapture, nuzlolNotableEvent, nuzlolPc, nuzlolPlainText, nuzlolRestLabel, nuzlolRestLeft, nuzlolRiskRed, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
 import { nuzlolLpUnit } from '~/utils/lol-nuzlol-scene'
 import type { LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolScene from './NuzlolScene.vue'
@@ -51,20 +51,21 @@ const hearts = (c: LoLNuzlolChampion) => Array.from({ length: limit.value }, (_,
 const placement = computed(() => run.value.validGames < run.value.rules.placementGames)
 const round = computed(() => {
   const r = run.value.rules
+  // Every placement game is a capture game, round open or not.
+  if (placement.value) {
+    const left = r.placementGames - run.value.validGames
+    return { big: left, label: left > 1 ? 'Games de capture' : 'Game de capture', mode: 'capture' as const, sub: `Placements ${run.value.validGames}/${r.placementGames} : chacune est une game de capture, sans objectif ni double XP.` }
+  }
   if (run.value.rounds.pending > 0) {
     const n = run.value.rounds.pending
     return { big: n, label: n > 1 ? 'Rounds ouverts' : 'Round ouvert', mode: 'capture' as const, sub: 'Gagne-la : la roue tire un champion que tu n’as jamais affronté.' }
   }
-  if (placement.value) {
-    const done = run.value.rounds.placementWins % Math.max(1, r.roundEveryWins)
-    const left = r.roundEveryWins - done
-    return { big: left, label: left > 1 ? 'Victoires restantes' : 'Victoire restante', mode: 'wins' as const, done, sub: `${r.roundEveryWins > 1 ? `Un round toutes les ${r.roundEveryWins} victoires` : 'Un round à chaque victoire'} · placements ${run.value.validGames}/${r.placementGames}` }
-  }
   const got = run.value.rounds.progress || 0
   return { big: Math.max(0, r.roundEveryLP - got), label: `${unit.value} à gagner`, mode: 'lp' as const, got, sub: `Un round tous les ${r.roundEveryLP} ${unit.value} gagnés : les défaites ne retirent rien.` }
 })
-const modeChip = computed(() => (placement.value ? 'Mode victoires' : unit.value === 'pts' ? 'Mode points' : 'Mode LP'))
-const nextEvent = computed(() => (run.value.rounds.pending > 0 ? null : run.value.nextEvent))
+const modeChip = computed(() => (placement.value ? 'Placements' : unit.value === 'pts' ? 'Mode points' : 'Mode LP'))
+// A capture game has no other event: the card already says it.
+const nextEvent = computed(() => (nuzlolNextIsCapture(run.value) || run.value.nextEvent?.kind === 'capture' ? null : run.value.nextEvent))
 const restingTeam = computed(() => team.value.filter(resting))
 
 const eggs = computed(() => run.value.eggs.filter(e => e.status === 'incubating'))
@@ -74,7 +75,7 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
 <template>
   <div class="flex flex-col gap-3.5">
     <!-- The mountain runs edge to edge, flush under the game bar: the page's container is undone here. -->
-    <NuzlolScene :run="run" class="mx-[calc(50%-50vw)] -mt-5 mb-1 md:-mt-6" @game="emit('game', $event)" />
+    <NuzlolScene :run="run" :upcoming="dto.upcoming" class="mx-[calc(50%-50vw)] -mt-5 mb-1 md:-mt-6" @game="emit('game', $event)" />
 
     <button
       v-if="pendingWheels.length"
@@ -185,14 +186,6 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
           v-if="round.mode === 'capture'"
           class="nz-label m-0 animate-[nz-pulse_2s_ease-in-out_infinite] rounded-1 border border-dashed border-nz-gold/55 bg-nz-gold/7 p-2 text-center text-[12.5px] text-nz-gold"
         >La prochaine game est une game de capture</p>
-        <div v-else-if="round.mode === 'wins'" class="flex justify-center gap-1.5 rounded-1 border border-dashed border-nz-line-2 p-2">
-          <span
-            v-for="i in run.rules.roundEveryWins"
-            :key="i"
-            class="nz-label flex-1 rounded-[3px] p-1 text-center text-[12px]"
-            :class="i <= (round.done ?? 0) ? 'bg-nz-gold/18 text-nz-gold' : 'text-nz-faint'"
-          >V{{ i }}</span>
-        </div>
         <span v-else class="relative block h-[26px] overflow-hidden rounded-1 border border-nz-line-2 bg-nz-bg-2">
           <span class="absolute inset-y-0 left-0 bg-gradient-to-r from-nz-gold/35 to-nz-gold/70 transition-[width] duration-200 ease-out" :style="{ width: `${Math.min(100, ((round.got ?? 0) / Math.max(1, run.rules.roundEveryLP)) * 100)}%` }" />
           <span class="nz-label relative grid h-full place-items-center text-[12px] text-nz-text">{{ round.got }} / {{ run.rules.roundEveryLP }} {{ unit }}</span>

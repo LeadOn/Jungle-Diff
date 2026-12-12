@@ -99,7 +99,7 @@ export interface LoLNuzlolChampion {
   status: LoLNuzlolChampionStatus
   affinity: number
   idle: number
-  /** Counted games spent on the PC since it was last played. */
+  /** Counted games spent on the PC since it was last played; no longer counted since 2026-12-10 (the PC is never left). */
   pcIdle: number
   sad: boolean
   /** Games it still sits out: at the affinity limit it rests and cannot be played. */
@@ -281,7 +281,7 @@ export interface LoLNuzlolWheel {
   kind: string
   gameNo: number
   createdOn: string
-  /** `ready` (to spin), `spun` (to confirm or release), `done` or `released`. */
+  /** `ready` (to spin), `spun` (to confirm), `done`, or `released` on a wheel given up before 2026-12-10. */
   status: string
   candidates: LoLNuzlolWheelCandidate[]
   winner: number | null
@@ -388,7 +388,7 @@ export interface LoLNuzlolRules {
   /** Games at 0 affinity after which it leaves (for sure at `leaveChance` 100): sad from `neglectAfter`. */
   leaveAfter: number
   leaveChance: number
-  /** On the PC: after this many games without being played, it leaves at the next one (0 for never). */
+  /** Ignored since 2026-12-10: a champion never leaves the PC, its affinity only drops to 0 there. */
   pcLeaveAfter: number
   checkBuild: boolean
   buildPenalty: string
@@ -556,6 +556,12 @@ export interface LoLNuzlolRunDto {
   ownedSkins: Record<string, LoLNuzlolSkinDto[]>
   /** Other crew runs that played the same games, by match id. Absent on API builds before multiplayer. */
   mates?: Record<string, LoLNuzlolMateDto[]>
+  /**
+   * What the next ten games that count are worth, the next one first, as the API's draw already knows it
+   * (empty unless the run is in progress). A round opened by LP turns the game it falls on into a capture
+   * game. Absent on API builds before 2026-12-10.
+   */
+  upcoming?: LoLNuzlolGameEvent[]
   syncMessage: string | null
   lastSyncOn: string | null
 }
@@ -682,9 +688,9 @@ export interface LoLNuzlolLiveRequestDto {
 export interface LoLNuzlolLiveItemWarning {
   items: number[]
   names: string[]
-  /** Game seconds left to change them; 0 once late. */
+  /** Always 0 since 2026-12-10: the warning no longer counts down. */
   secondsLeft: number
-  /** Kept past the delay: the game earns nothing. */
+  /** Always false since 2026-12-10: the game is judged on the items it ends with. */
   late: boolean
 }
 
@@ -695,8 +701,33 @@ export interface LoLNuzlolLiveStatusDto {
   drops: LoLNuzlolChampionRef[]
   dropOnDefeat: boolean
   event: LoLNuzlolGameEvent | null
-  /** Items held outside the build, to change within two minutes (desktop app). */
+  /** Items held outside the build (desktop app): a warning, the game is judged on the items it ends with. */
   itemWarning?: LoLNuzlolLiveItemWarning | null
+  /** What the champion played must follow, when the game counts. Absent before API 2026-12-10. */
+  build?: LoLNuzlolLiveBuild | null
+  /** Data Dragon version of the ids above, for their icons. Absent before API 2026-12-10. */
+  version?: string | null
+}
+
+/** The champion played and everything it must follow during the game (the desktop app's build overlay). */
+export interface LoLNuzlolLiveBuild {
+  uid: string
+  /** Data Dragon id, for its icon. */
+  championId: string
+  /** Its nickname first. */
+  name: string
+  level: number
+  /** A shiny plays whatever it likes. */
+  shiny: boolean
+  archetype: string | null
+  kit: LoLNuzlolKit
+  /** The second build unlocked at level 8. */
+  kit2: LoLNuzlolKit | null
+  /** 0 for an empty slot. */
+  extraItems: number[]
+  extraKeystone: number | null
+  /** 0 for a slot not chosen yet. */
+  extraSpells: number[]
 }
 
 export interface LoLNuzlolCreateRunRequest {
@@ -706,7 +737,7 @@ export interface LoLNuzlolCreateRunRequest {
 
 export type LoLNuzlolAction =
   | 'starter' | 'pause' | 'resume' | 'abandon' | 'rules' | 'undo'
-  | 'wheel-spin' | 'wheel-confirm' | 'wheel-release'
+  | 'wheel-spin' | 'wheel-confirm'
   | 'rename' | 'move' | 'swap' | 'extra-item' | 'keystone' | 'extra-keystone' | 'build-perk' | 'evolve'
   | 'buy' | 'use' | 'spell' | 'park' | 'activate'
 

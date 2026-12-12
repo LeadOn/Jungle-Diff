@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-overlay-arrange"
+description = "Enables the desktop_overlay_arrange command without any pre-configured scope."
+commands.allow = ["desktop_overlay_arrange"]
+
+[[permission]]
+identifier = "deny-desktop-overlay-arrange"
+description = "Denies the desktop_overlay_arrange command without any pre-configured scope."
+commands.deny = ["desktop_overlay_arrange"]

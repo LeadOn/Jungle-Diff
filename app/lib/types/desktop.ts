@@ -7,7 +7,7 @@
  * anything (see `useDesktopClient`).
  */
 import type { LoLCustomGameImportPayload } from './admin'
-import type { LoLNuzlolLiveRequestDto } from './nuzlol'
+import type { LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto } from './nuzlol'
 
 export const DESKTOP_PROTOCOL = 1
 
@@ -20,12 +20,20 @@ export const DESKTOP_COMMANDS = {
   importCustom: 'desktop_import_custom',
   syncHistory: 'desktop_sync_history',
   installUpdate: 'desktop_install_update',
+  overlayState: 'desktop_overlay_state',
+  overlayPush: 'desktop_overlay_push',
+  overlayArrange: 'desktop_overlay_arrange',
+  overlayEnable: 'desktop_overlay_enable',
+  overlayReset: 'desktop_overlay_reset',
+  overlayOpacity: 'desktop_overlay_opacity',
+  overlayHit: 'desktop_overlay_hit',
 } as const
 
 /** Tauri event names the native side emits. */
 export const DESKTOP_EVENTS = {
   status: 'jd://status',
   outbox: 'jd://outbox',
+  overlay: 'jd://overlay',
 } as const
 
 export type DesktopClientState = 'closed' | 'connected'
@@ -57,6 +65,47 @@ export interface DesktopStatus {
    * absent from app builds without the updater.
    */
   update?: DesktopUpdate | null
+  /** True from app 1.2.0, which draws the in-game overlays (`desktop_overlay_*`); absent before. */
+  overlays?: boolean
+}
+
+/**
+ * The in-game overlays, in the order `/desktop` lists them: the imposed build (its items), a kill drop, an item
+ * outside the build. Each is a transparent window of the app loading `/overlay/{kind}`.
+ */
+export type DesktopOverlayKind = 'build' | 'drop' | 'item'
+export const DESKTOP_OVERLAY_KINDS: readonly DesktopOverlayKind[] = ['build', 'drop', 'item']
+
+/** The game in progress as the API judged it (`POST lol/nuzlol/me/live`), pushed by the main window. */
+export interface DesktopOverlayPayload {
+  gameId: string
+  /** Epoch ms of the API's answer. */
+  at: number
+  live: LoLNuzlolLiveStatusDto
+}
+
+/** What the overlays show and how they behave (`desktop_overlay_state`, `jd://overlay`). */
+export interface DesktopOverlayState {
+  /** Null outside a NuzLoL game that counts. */
+  payload: DesktopOverlayPayload | null
+  /** The player is placing them: they take the mouse and draw their frame. */
+  arranging: boolean
+  /** The overlays turned on, among `DESKTOP_OVERLAY_KINDS`. */
+  enabled: DesktopOverlayKind[]
+  /** The overlay under the mouse (the app follows it, the windows never take it): it opens up and shows fully. */
+  hovered: DesktopOverlayKind | null
+  /** The overlay a left click made movable: it takes the mouse until the cursor leaves it, or a right click. */
+  moving: DesktopOverlayKind | null
+  /** How much of an overlay shows while the mouse is elsewhere, 0.1 to 1 (`desktop_overlay_opacity`). */
+  idleOpacity: number
+}
+
+/** What an overlay draws, at rest or open, in CSS pixels from its window's top-left corner (`desktop_overlay_hit`). */
+export interface DesktopOverlayHit {
+  x: number
+  y: number
+  width: number
+  height: number
 }
 
 export interface DesktopUpdate {

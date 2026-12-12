@@ -195,6 +195,25 @@ télécharge WebView2 s'il manque.
    (`npm run dev`, contre un `nuxt dev` local) affiche dans le terminal où elle a cherché
    (`[desktop] …`).
 
+### Vérifier les overlays (depuis 1.2.0, sur les deux plateformes)
+
+1. Sur `/desktop`, « Disposer les overlays » : trois cadres dorés apparaissent par-dessus tout
+   (« Build imposé », « Drop sur kill », « Objet hors build »), en aperçu vide.
+2. Les déplacer en les faisant glisser, les redimensionner par leur coin : le contenu suit la taille.
+3. « Terminer », quitter l'application, la relancer, redisposer : ils reviennent où on les a laissés
+   (`overlays.json` dans le dossier de données de l'application).
+4. Lancer une game NuzLoL qui compte avec League en « Sans bordure » : le build imposé s'affiche en
+   réduit, pâle (l'opacité réglée sur `/desktop`) ; « Drop sur kill » et « Objet hors build » seulement
+   quand il y en a un. Un clic droit ou gauche à travers un overlay atteint bien League.
+5. Laisser la souris sur un overlay : il s'ouvre en entier depuis son coin (« Objet hors build » et
+   « Drop sur kill » depuis la gauche, vers la droite), sans espace vide sous son contenu. La retirer : il
+   se referme.
+6. Un clic gauche à travers un overlay réduit (sans s'y arrêter) ne le déplace pas. Laisser la souris
+   dessus jusqu'à ce qu'il s'ouvre, puis clic gauche : il passe en déplacement (cadre doré), on le fait glisser et on le
+   redimensionne par son coin ; sortir la souris (ou un clic droit) le relâche, garde sa place et rend
+   le focus à League.
+7. Fermer la fenêtre principale : l'application doit quitter (les overlays ne la gardent pas ouverte).
+
 ---
 
 ## 3. Publier
@@ -302,3 +321,7 @@ publique dans `junglediff.key.pub`, dont le contenu va dans `pubkey`.
 
 - Pas de signature Apple ni Microsoft : les avertissements de la partie 4 restent.
 - Pas de workflow de release : les deux plateformes se construisent à la main, chacune sur sa machine.
+- Les overlays ne s'affichent pas par-dessus League en plein écran exclusif : le joueur doit choisir
+  « Sans bordure » dans les options vidéo du jeu. Sur macOS, les fenêtres transparentes demandent
+  `macOSPrivateApi` (et la fonctionnalité `macos-private-api` de `tauri`), ce qui exclut le Mac App
+  Store, où JungleDiff n'est pas.

@@ -8,6 +8,8 @@ import type {
   LoLNuzlolKit,
   LoLNuzlolLeaveRisk,
   LoLNuzlolMetaChampionDto,
+  LoLNuzlolMetaDto,
+  LoLNuzlolMetaRuneDto,
   LoLNuzlolRole,
 } from '~/lib/types'
 
@@ -96,6 +98,11 @@ export function nuzlolChampion(run: LoLNuzlolRunState, uid: string | null | unde
   return uid ? run.champions.find(c => c.uid === uid) : undefined
 }
 
+/** The next game that counts is a capture game: a round is open, or the run is still in its placements (every one is). */
+export function nuzlolNextIsCapture(run: LoLNuzlolRunState): boolean {
+  return run.rounds.pending > 0 || run.validGames < run.rules.placementGames
+}
+
 export function nuzlolTeam(run: LoLNuzlolRunState): LoLNuzlolChampion[] {
   return run.team.map(uid => nuzlolChampion(run, uid)).filter((c): c is LoLNuzlolChampion => !!c)
 }
@@ -175,6 +182,43 @@ export function nuzlolSpellSlots(level: number): number {
 /** A summoner spell's French name, or its id when unknown. */
 export function nuzlolSpellName(id: number): string {
   return NUZLOL_SPELLS[id]?.name ?? `Sort ${id}`
+}
+
+/** A kit's rune page as the meta names it. */
+export interface NuzlolRunePageView {
+  keystone: LoLNuzlolMetaRuneDto | null
+  /** The keystone's tree, when the page names it. */
+  primaryTree: LoLNuzlolMetaRuneDto | null
+  /** The primary tree's three runes under the keystone. */
+  primary: LoLNuzlolMetaRuneDto[]
+  secondaryTree: LoLNuzlolMetaRuneDto | null
+  /** The secondary tree's two runes. */
+  secondary: LoLNuzlolMetaRuneDto[]
+  /** The stat shards' French names. */
+  shards: string[]
+}
+
+/** Resolves a kit's keystone and rune page against the meta; a rune it lacks keeps a placeholder name and no icon. */
+export function nuzlolRunePage(meta: LoLNuzlolMetaDto | null, kit: LoLNuzlolKit | null): NuzlolRunePageView {
+  const index = new Map<number, LoLNuzlolMetaRuneDto>()
+  const keystones = new Map<number, LoLNuzlolMetaRuneDto>()
+  for (const tree of meta?.runes ?? []) {
+    index.set(tree.id, { id: tree.id, name: tree.name, icon: tree.icon })
+    for (const rune of tree.keystones) keystones.set(rune.id, rune)
+    for (const rune of [...tree.keystones, ...(tree.runes ?? [])]) index.set(rune.id, rune)
+  }
+  const rune = (id: number): LoLNuzlolMetaRuneDto => index.get(id) ?? { id, name: `Rune ${id}`, icon: '' }
+  const perks = kit?.page?.perks ?? []
+  const main = kit?.page?.primary
+  const sub = kit?.page?.sub
+  return {
+    keystone: kit?.keystone ? keystones.get(kit.keystone) ?? null : null,
+    primaryTree: main ? index.get(main) ?? null : null,
+    primary: perks.slice(1, 4).map(id => rune(id)),
+    secondaryTree: sub ? index.get(sub) ?? null : null,
+    secondary: perks.slice(4, 6).map(id => rune(id)),
+    shards: (kit?.page?.shards ?? []).map(id => NUZLOL_SHARDS[id] ?? `Stat ${id}`),
+  }
 }
 
 /** Games a champion at its affinity limit still sits out; 0 when it can be played. */

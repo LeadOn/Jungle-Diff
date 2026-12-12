@@ -30,7 +30,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   spin: [reroll: boolean]
   confirm: [nickname: string]
-  release: []
 }>()
 
 const store = useNuzlolStore()
@@ -141,7 +140,6 @@ const confirm = () => emit('confirm', nickname.value.trim())
           <button v-if="rerolls > 0" type="button" class="nz-btn-ghost nz-btn-sm" :disabled="busy" @click="emit('spin', true)">
             Relancer ({{ rerolls }})
           </button>
-          <button type="button" class="nz-btn-ghost nz-btn-sm hover:!border-nz-red hover:text-nz-red-ink" :disabled="busy" @click="emit('release')">Relâcher</button>
         </form>
       </div>
     </div>
