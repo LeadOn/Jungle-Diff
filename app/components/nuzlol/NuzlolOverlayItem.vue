@@ -40,7 +40,7 @@ const icon = (id: number) => (props.version ? getItemIconUrl(id, props.version) 
     <div class="flex min-w-0 flex-1 flex-col gap-[0.2em]">
       <p class="nz-cond m-0 text-[0.85em] tracking-[0.16em] text-nz-red-ink uppercase">Hors build</p>
       <p class="m-0 truncate text-[0.95em] font-semibold">{{ names || 'Un objet acheté hors build' }}</p>
-      <p class="m-0 text-[0.7em] text-nz-text-2">Change-le avant la fin : s’il y est encore, la game ne rapportera rien.</p>
+      <p class="m-0 text-[0.7em] text-nz-text-2">Change-le avant la fin : le build est jugé sur tes objets de fin de game.</p>
     </div>
     <div class="flex shrink-0 gap-[0.25em]">
       <img v-for="id in items" :key="id" :src="icon(id)" alt="" class="size-[2.2em] rounded-1 border border-nz-red bg-nz-deep">

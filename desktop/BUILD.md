@@ -208,7 +208,8 @@ télécharge WebView2 s'il manque.
 5. Laisser la souris sur un overlay : il s'ouvre en entier depuis son coin (« Objet hors build » et
    « Drop sur kill » depuis la gauche, vers la droite), sans espace vide sous son contenu. La retirer : il
    se referme.
-6. Clic gauche sur un overlay : il passe en déplacement (cadre doré), on le fait glisser et on le
+6. Un clic gauche à travers un overlay réduit (sans s'y arrêter) ne le déplace pas. Laisser la souris
+   dessus jusqu'à ce qu'il s'ouvre, puis clic gauche : il passe en déplacement (cadre doré), on le fait glisser et on le
    redimensionne par son coin ; sortir la souris (ou un clic droit) le relâche, garde sa place et rend
    le focus à League.
 7. Fermer la fenêtre principale : l'application doit quitter (les overlays ne la gardent pas ouverte).

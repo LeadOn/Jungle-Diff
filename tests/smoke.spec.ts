@@ -170,6 +170,21 @@ test.describe('error handling', () => {
   })
 })
 
+test.describe('desktop app overlays', () => {
+  test('an overlay page is served bare and kept out of search engines', async ({ request }) => {
+    const response = await request.get('/overlay/build')
+    expect(response.status()).toBe(200)
+    const html = await response.text()
+    expect(html).toMatch(/<html[^>]*class="[^"]*\bjd-overlay\b/)
+    expect(html).toMatch(/<meta name="robots" content="noindex, nofollow"/)
+  })
+
+  test('an unknown overlay is a real 404', async ({ request }) => {
+    const response = await request.get('/overlay/not-an-overlay')
+    expect(response.status()).toBe(404)
+  })
+})
+
 test.describe('resilience', () => {
   test('the home page still renders when the API is unreachable', async ({ page }) => {
     test.skip(!!process.env.NUXT_PUBLIC_GAME_ON_API_URL, 'a real API is configured')

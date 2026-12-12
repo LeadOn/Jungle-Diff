@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRoute } from '#app'
 import NuzlolOverlay from '~/components/nuzlol/NuzlolOverlay.vue'
 import { DESKTOP_OVERLAY_KINDS } from '~/lib/types/desktop'
 import type { DesktopOverlayKind } from '~/lib/types/desktop'

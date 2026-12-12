@@ -13,6 +13,8 @@ export default defineNuxtPlugin({
   dependsOn: ['auth'],
   setup() {
     const live = useNuzlolLive()
-    void useDesktopClient().start().then(() => live.start())
+    useDesktopClient().start()
+      .then(() => live.start())
+      .catch((error: unknown) => console.error('[desktop] bridge not started', error))
   },
 })

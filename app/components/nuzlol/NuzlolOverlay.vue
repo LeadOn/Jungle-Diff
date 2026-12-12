@@ -16,7 +16,7 @@ import { useNuzlolStore } from '~/stores/nuzlol'
  * on its left and open to the right. The app follows the mouse, never the window: this page reports what it draws
  * (`reportHit`, at rest and open) and reads back whether it is hovered.
  *
- * A left click on it lets the player move it (dragged anywhere) and resize it (by its corner) until the cursor
+ * A left click on it, once the mouse has opened it, lets the player move it (dragged anywhere) and resize it (by its corner) until the cursor
  * leaves it; the placement from `/desktop` does the same for all three at once, with a preview of those that only
  * show when needed.
  */
