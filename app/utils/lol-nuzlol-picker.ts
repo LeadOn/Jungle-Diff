@@ -142,26 +142,52 @@ function initials(name: string): string {
  * « ie » finds Infinity Edge, not every name with "ie" inside.
  */
 export function nuzlolPickerScore(o: NuzlolPickerOption, query: string): number | null {
-  const needle = norm(query)
+  return scoreNeedle(searchIndex(o), norm(query))
+}
+
+/** What a search reads of an option, normalised once: the pickers search on every keystroke. */
+interface SearchIndex {
+  names: string[]
+  nameWords: string[][]
+  initials: string[]
+  all: string
+}
+
+const indexes = new WeakMap<NuzlolPickerOption, SearchIndex>()
+
+function searchIndex(o: NuzlolPickerOption): SearchIndex {
+  let index = indexes.get(o)
+  if (!index) {
+    const names = [o.name, o.nameEn ?? ''].map(norm)
+    index = {
+      names,
+      nameWords: names.map(name => name.split(/[^a-z0-9]+/)),
+      initials: [o.name, o.nameEn ?? ''].filter(Boolean).map(initials),
+      all: norm([...names, ...o.lines, ...o.passives, o.description, o.group ?? ''].join(' ')),
+    }
+    indexes.set(o, index)
+  }
+  return index
+}
+
+function scoreNeedle(index: SearchIndex, needle: string): number | null {
   if (!needle) return 0
-  const names = [o.name, o.nameEn ?? ''].map(norm)
-  if (names.some(name => name.startsWith(needle))) return 0
+  if (index.names.some(name => name.startsWith(needle))) return 0
   const compact = needle.replace(/\s+/g, '')
-  if ([o.name, o.nameEn ?? ''].some(name => name && initials(name) === compact)) return 1
+  if (index.initials.includes(compact)) return 1
   const short = needle.length < 3
-  const inName = (name: string) => (short ? name.split(/[^a-z0-9]+/).some(word => word.startsWith(needle)) : name.includes(needle))
-  if (names.some(inName)) return 2
+  if (short ? index.nameWords.some(words => words.some(word => word.startsWith(needle))) : index.names.some(name => name.includes(needle))) return 2
   if (short) return null
   const words = needle.split(/\s+/).filter(Boolean)
-  const all = norm([...names, ...o.lines, ...o.passives, o.description, o.group ?? ''].join(' '))
-  return words.every(word => all.includes(word)) ? 3 : null
+  return words.every(word => index.all.includes(word)) ? 3 : null
 }
 
 /** The options a query and a category keep, best first, the list's own order kept within a score. */
 export function nuzlolPickerFilter(options: readonly NuzlolPickerOption[], query: string, tag: string): NuzlolPickerOption[] {
+  const needle = norm(query)
   return options
     .filter(o => !tag || o.tags.includes(tag))
-    .map((o, index) => ({ o, index, score: nuzlolPickerScore(o, query) }))
+    .map((o, index) => ({ o, index, score: scoreNeedle(searchIndex(o), needle) }))
     .filter((x): x is { o: NuzlolPickerOption, index: number, score: number } => x.score != null)
     .sort((a, b) => a.score - b.score || a.index - b.index)
     .map(x => x.o)

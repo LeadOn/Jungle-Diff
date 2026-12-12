@@ -123,16 +123,29 @@ const keyOf = (value: Json): string | null => {
   return null
 }
 
+const isRecord = (value: Json): value is { [key: string]: Json } => !!value && typeof value === 'object' && !Array.isArray(value)
+
+/** Whether two JSON values are the same, keys in any order; stops at the first difference. */
+function sameJson(a: Json, b: Json): boolean {
+  if (a === b) return true
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameJson(x, b[i]!))
+  }
+  if (!isRecord(a) || !isRecord(b)) return false
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every(key => key in b && sameJson(a[key]!, b[key]!))
+}
+
 /**
  * Where two documents differ, as paths ("gold", "champions › c3 › level", "team"). Lists of objects with an
  * `uid` or `id` are matched on it, so moving one champion does not mark the others; other lists are compared
- * whole. Capped at `limit` paths.
+ * whole. Capped at `limit` paths. Each value is visited once: the editor runs it on every change to a document that
+ * can weigh hundreds of kilobytes.
  */
 export function nuzlolRunChanges(before: unknown, after: unknown, limit = 200): string[] {
   const out: string[] = []
   const walk = (a: Json, b: Json, path: string) => {
-    if (out.length >= limit) return
-    if (JSON.stringify(a) === JSON.stringify(b)) return
+    if (out.length >= limit || a === b) return
     if (Array.isArray(a) && Array.isArray(b)) {
       const keys = [...a, ...b].map(keyOf)
       if (keys.every(k => k !== null)) {
@@ -147,17 +160,17 @@ export function nuzlolRunChanges(before: unknown, after: unknown, limit = 200): 
         }
         return
       }
-      out.push(path || '(document)')
+      if (!sameJson(a, b)) out.push(path || '(document)')
       return
     }
-    if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    if (isRecord(a) && isRecord(b)) {
       for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
         walk(a[key] ?? null, b[key] ?? null, path ? `${path} › ${key}` : key)
         if (out.length >= limit) return
       }
       return
     }
-    out.push(path || '(document)')
+    if (!sameJson(a, b)) out.push(path || '(document)')
   }
   walk(before as Json, after as Json, '')
   return out

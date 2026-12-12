@@ -1,4 +1,4 @@
-import { createError, defineEventHandler, getQuery } from 'h3'
+import { createError, defineEventHandler, getQuery, setResponseHeader } from 'h3'
 import { defineCachedFunction } from 'nitropack/runtime'
 import { DDRAGON_VERSION, buildDdragonCatalog } from '../../utils/ddragon-catalog'
 import type { DdragonItemFile, DdragonRuneTree, DdragonSpellFile } from '../../utils/ddragon-catalog'
@@ -72,7 +72,10 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Version Data Dragon inconnue' })
   }
   try {
-    return await catalogOf(version)
+    const catalog = await catalogOf(version)
+    // One patch's catalog never changes: the browser keeps it a day instead of reading it again each session.
+    setResponseHeader(event, 'cache-control', 'public, max-age=86400, stale-while-revalidate=604800')
+    return catalog
   } catch (error) {
     console.error(`[ddragon] catalog ${version} unavailable:`, error)
     throw createError({ statusCode: 502, statusMessage: 'Data Dragon indisponible' })

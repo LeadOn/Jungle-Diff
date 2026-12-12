@@ -12,8 +12,9 @@ import type { LoLNuzlolGameRecord, LoLNuzlolMateDto, LoLNuzlolRunDto } from '~/l
 
 /**
  * The run's memory: every game the API applied (valid or not, and why), then the journal the
- * engine writes as it goes. Newest first. `focus` (a game's number, from a step clicked on the
- * mountain) scrolls to that game and marks it.
+ * engine writes as it goes. Newest first, a page at a time: a long run's whole history is a heavy list, re-read
+ * every minute. `focus` (a game's number, from a step clicked on the mountain) shows that game, scrolls to it and
+ * marks it.
  */
 const props = defineProps<{
   dto: LoLNuzlolRunDto
@@ -40,12 +41,23 @@ const FILTERS = [
 ] as const
 const filter = ref<typeof FILTERS[number]['value']>('all')
 
+/** Rows drawn at first, and added by each « Voir plus ». */
+const PAGE = 30
+const gamesShown = ref(PAGE)
+const journalShown = ref(PAGE)
+watch(filter, () => { journalShown.value = PAGE })
+
 const version = computed(() => store.meta?.version ?? '')
-const games = computed(() => [...props.dto.run.games].reverse().map(g => ({
-  g,
-  notes: nuzlolPlainText(nuzlolGameNotes(g).join(' · ')),
-  mates: (g.matchId && props.dto.mates?.[g.matchId]) || [],
-})))
+const gameCount = computed(() => props.dto.run.games.length)
+const games = computed(() => {
+  const all = props.dto.run.games
+  return all.slice(Math.max(0, all.length - gamesShown.value)).reverse().map(g => ({
+    g,
+    notes: nuzlolPlainText(nuzlolGameNotes(g).join(' · ')),
+    mates: (g.matchId && props.dto.mates?.[g.matchId]) || [],
+  }))
+})
+const gamesHidden = computed(() => gameCount.value - games.value.length)
 
 /** How a mate's game went, for them. */
 const mateResult = (m: LoLNuzlolMateDto) => {
@@ -54,7 +66,7 @@ const mateResult = (m: LoLNuzlolMateDto) => {
   return m.win ? 'victoire' : 'défaite'
 }
 const mateRank = (m: LoLNuzlolMateDto) => (m.rank?.tier ? tierLabel({ tier: m.rank.tier, rank: m.rank.division }) : 'Non classé')
-const journal = computed(() => {
+const journalAll = computed(() => {
   const all = [...props.dto.run.journal].reverse()
   if (filter.value === 'all') return all
   if (filter.value === 'capture') return all.filter(e => e.type === 'capture' || e.type === 'drop' || e.type === 'egg')
@@ -62,10 +74,17 @@ const journal = computed(() => {
   if (filter.value === 'death') return all.filter(e => e.type === 'death' || e.type === 'devolve')
   return all.filter(e => e.type === filter.value)
 })
+const journal = computed(() => journalAll.value.slice(0, journalShown.value).map(entry => ({ entry, text: nuzlolPlainText(entry.text) })))
+const journalHidden = computed(() => journalAll.value.length - journal.value.length)
+
+const more = (count: number) => `Voir ${Math.min(PAGE, count)} de plus (${count} restante${count > 1 ? 's' : ''})`
 
 const bringIntoView = async () => {
   if (props.focus == null) return
   view.value = 'games'
+  // An older game than the page shows: the page grows down to it.
+  const behind = gameCount.value - props.dto.run.games.findIndex(g => g.no === props.focus)
+  if (behind <= gameCount.value && behind > gamesShown.value) gamesShown.value = behind
   await nextTick()
   const row = document.getElementById(`nz-game-${props.focus}`)
   if (!row) return
@@ -102,7 +121,7 @@ const resultLabel = (g: LoLNuzlolGameRecord) => {
           class="grid scroll-mt-32 outline-none grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-l-[3px] border-b-nz-line px-3.5 py-2.5 transition-colors duration-150 ease-out last:border-b-0 hover:bg-nz-panel-2"
           :class="[!g.valid ? 'border-l-nz-faint opacity-75' : g.win ? 'border-l-nz-gold' : 'border-l-nz-red', g.no === focus ? 'bg-nz-gold/10 shadow-[inset_0_0_0_1px_var(--nz-gold)]' : '']"
         >
-          <img v-if="g.championId && version" :src="getChampionIconUrl(g.championId, version)" :alt="g.championName" class="size-10 rounded-1 border border-nz-line-2">
+          <img v-if="g.championId && version" :src="getChampionIconUrl(g.championId, version)" :alt="g.championName" loading="lazy" class="size-10 rounded-1 border border-nz-line-2">
           <span v-else class="size-10 rounded-1 bg-nz-bg-2" />
           <span class="flex min-w-0 flex-col gap-0.5">
             <span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
@@ -153,19 +172,27 @@ const resultLabel = (g: LoLNuzlolGameRecord) => {
           </ul>
         </li>
       </ol>
+      <button v-if="gamesHidden > 0" type="button" class="nz-btn-ghost nz-btn-sm self-start" @click="gamesShown += PAGE">
+        <Icon name="lucide:chevron-down" class="size-3.5" aria-hidden="true" />
+        {{ more(gamesHidden) }}
+      </button>
     </template>
 
     <template v-else>
       <UiEmptyState v-if="!journal.length" title="Rien à raconter ici" :panel="false" />
       <ol v-else class="m-0 flex list-none flex-col overflow-hidden rounded-2 border border-nz-line bg-nz-panel p-0">
-        <li v-for="entry in journal" :key="entry.id" class="flex items-center gap-2.5 border-b border-nz-line px-3.5 py-2 last:border-b-0">
+        <li v-for="{ entry, text } in journal" :key="entry.id" class="flex items-center gap-2.5 border-b border-nz-line px-3.5 py-2 last:border-b-0">
           <span class="size-2 shrink-0 rounded-full" :class="nuzlolEventTone(entry.type)" aria-hidden="true" />
           <span class="min-w-0 flex-1 text-[13px] text-nz-text-2">
-            {{ nuzlolPlainText(entry.text) }}<span v-if="entry.gameNo" class="nz-label text-[10.5px] text-nz-muted"> · game {{ entry.gameNo }}</span>
+            {{ text }}<span v-if="entry.gameNo" class="nz-label text-[10.5px] text-nz-muted"> · game {{ entry.gameNo }}</span>
           </span>
           <span class="nz-label shrink-0 text-[10.5px] text-nz-muted">{{ formatDayMonth(entry.on) }} {{ formatClock(entry.on) }}</span>
         </li>
       </ol>
+      <button v-if="journalHidden > 0" type="button" class="nz-btn-ghost nz-btn-sm self-start" @click="journalShown += PAGE">
+        <Icon name="lucide:chevron-down" class="size-3.5" aria-hidden="true" />
+        {{ more(journalHidden) }}
+      </button>
     </template>
   </div>
 </template>

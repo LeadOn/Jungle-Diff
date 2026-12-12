@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave, useRoute } from '#app'
 import type { LoLNuzlolAdminRunDocumentDto, LoLNuzlolMetaDto, LoLNuzlolRunState } from '~/lib/types'
 import { errorStatusCode, isAbortError } from '~/lib/types/error'
@@ -42,7 +42,8 @@ const nuzlol = useNuzlolStore()
 
 const runId = computed(() => Number(route.params.id))
 
-const doc = ref<LoLNuzlolAdminRunDocumentDto | null>(null)
+// Shallow: the document as read is never edited (the draft is a copy), only replaced.
+const doc = shallowRef<LoLNuzlolAdminRunDocumentDto | null>(null)
 const draft = ref<LoLNuzlolRunState | null>(null)
 const meta = ref<LoLNuzlolMetaDto | null>(null)
 const loadError = ref<string | null>(null)

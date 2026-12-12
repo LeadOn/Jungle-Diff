@@ -569,13 +569,27 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
   const aheadCurve = catmull(aheadPts, 10)
   const climb = catmull([[baseX, baseY], [summitX - 250, 322], [summitX - 110, 286], [summitX - 205, 242], [summitX - 60, 204], [summitX - 128, 160], [summitX - 4, 116], [summitX + 40, 54]], 10)
   const all = [...curve, ...futureCurve, ...aheadCurve]
+  // The trail's height at x, asked for every egg, stone and mark: the points run left to right, so a binary search
+  // finds the segment (a linear scan made a long run's mountain quadratic). Should a curve fold back on itself, the
+  // segment found may not hold x: the scan then settles it.
   const trailY = (x: number): number => {
-    for (let i = 0; i < all.length - 1; i++) {
+    if (x <= all[0]![0]) return all[0]![1]
+    if (x >= all[all.length - 1]![0]) return all[all.length - 1]![1]
+    let lo = 0
+    let hi = all.length - 1
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1
+      if (all[mid]![0] <= x) lo = mid
+      else hi = mid
+    }
+    const at = (i: number) => {
       const a = all[i]!
       const b = all[i + 1]!
-      if (x >= a[0] && x <= b[0]) return a[1] + (b[1] - a[1]) * ((x - a[0]) / ((b[0] - a[0]) || 1))
+      return a[1] + (b[1] - a[1]) * ((x - a[0]) / ((b[0] - a[0]) || 1))
     }
-    return x < all[0]![0] ? all[0]![1] : all[all.length - 1]![1]
+    if (x >= all[lo]![0] && x <= all[lo + 1]![0]) return at(lo)
+    for (let i = 0; i < all.length - 1; i++) if (x >= all[i]![0] && x <= all[i + 1]![0]) return at(i)
+    return all[all.length - 1]![1]
   }
   const zones: [number, Tier][] = marks.filter(m => m.major).map(m => [m.x, m.tier])
   zones.push([summitX - 420, 'CHALLENGER'])

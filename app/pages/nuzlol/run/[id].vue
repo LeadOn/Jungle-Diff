@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from '#app'
 import { useDesktopClient } from '~/composables/useDesktopClient'
 import { useGameOnLol } from '~/composables/useGameOnLol'
@@ -14,18 +14,20 @@ import { NUZLOL_TIER_COLOR, nuzlolLpUnit, nuzlolRankLabel, nuzlolTier } from '~/
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolActionResultDto, LoLNuzlolRules, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolAdventure from '~/components/nuzlol/NuzlolAdventure.vue'
 import NuzlolDesktopCallout from '~/components/nuzlol/NuzlolDesktopCallout.vue'
-import NuzlolChampionSheet from '~/components/nuzlol/NuzlolChampionSheet.vue'
-import NuzlolInGame from '~/components/nuzlol/NuzlolInGame.vue'
-import NuzlolJournal from '~/components/nuzlol/NuzlolJournal.vue'
 import NuzlolLiveBand from '~/components/nuzlol/NuzlolLiveBand.vue'
-import NuzlolMemorial from '~/components/nuzlol/NuzlolMemorial.vue'
-import NuzlolRulesForm from '~/components/nuzlol/NuzlolRulesForm.vue'
-import NuzlolShop from '~/components/nuzlol/NuzlolShop.vue'
-import NuzlolStarterReveal from '~/components/nuzlol/NuzlolStarterReveal.vue'
 import NuzlolTeam from '~/components/nuzlol/NuzlolTeam.vue'
 import NuzlolToasts from '~/components/nuzlol/NuzlolToasts.vue'
 import NuzlolUnlock from '~/components/nuzlol/NuzlolUnlock.vue'
-import NuzlolWheel from '~/components/nuzlol/NuzlolWheel.vue'
+
+// The page opens on the adventure: the other tabs, the champion sheet and the starter reveal load when first shown.
+const NuzlolChampionSheet = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolChampionSheet.vue'))
+const NuzlolInGame = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolInGame.vue'))
+const NuzlolJournal = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolJournal.vue'))
+const NuzlolMemorial = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolMemorial.vue'))
+const NuzlolRulesForm = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolRulesForm.vue'))
+const NuzlolShop = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolShop.vue'))
+const NuzlolStarterReveal = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolStarterReveal.vue'))
+const NuzlolWheel = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolWheel.vue'))
 
 /**
  * A run. Read after mount, since what the viewer may do (`canEdit`) depends on the session. New
@@ -43,7 +45,8 @@ const desktop = useDesktopClient()
 const { status: liveStatus } = useNuzlolLive()
 
 const runId = computed(() => Number(route.params.id))
-const dto = ref<LoLNuzlolRunDto | null>(null)
+// Shallow: a run is a large document, always replaced whole (a re-read, an action's answer), never changed in place.
+const dto = shallowRef<LoLNuzlolRunDto | null>(null)
 const loading = ref(true)
 const notFound = ref(false)
 const loadError = ref<string | null>(null)

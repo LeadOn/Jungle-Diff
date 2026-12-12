@@ -124,7 +124,8 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
     spells in French and English, `DdragonCatalog` in `shared/types/`, built by
     `server/utils/ddragon-catalog.ts`), cached a day, one week stale. Only one of the 20 latest
     patches is accepted, else `404`: the route is anonymous, so nothing else may reach the CDN. Rift
-    items only — a six-digit id is another mode's copy of a Rift item and is left out.
+    items only — a six-digit id is another mode's copy of a Rift item and is left out. A served catalogue tells the
+    browser to keep it a day (`cache-control`); errors are not cached.
   - `server/api/ddragon/loadout.get.ts`: French names and icons of every rune, tree and summoner spell
     (`DdragonLoadout`), from the latest patch only — rune and spell ids are stable — so it takes no
     parameter; cached a day, one week stale. Read through `useDdragonLoadout()` (one shared
@@ -261,6 +262,9 @@ game-like look, which the players asked for.
   objective). The « PROCHAIN ROUND » callout stands over the game the round should fall on at the recent
   pace (`nuzlolWinsToRound`: LP left ÷ the average gain of the last ten wins, then the next game), never
   simply the next one. The component scales it, pans it by drag and wheel, emits `game` on a step. It
+  rebuilds the markup only when `sceneKey` (the run fields the scene reads, `upcoming`, the patch) changes, so a
+  minute's re-read of the same run replaces nothing: **a field `nuzlolScene` starts reading must join
+  `sceneKey`**. `trailY` finds its segment by binary search. It
   is a full-bleed, frameless game screen. **Nothing in it is drawn by hand**: the landscape is the
   League client's lobby paintings (`ART`, cross-faded by the stretch in view), tiers are the official
   emblems (`tierEmblemUrl`), jungle camps and Baron are the game's HUD portraits
@@ -376,10 +380,13 @@ state (meta, catalogue, toasts) in `useNuzlolStore`. Linked from the header and 
   (`NuzlolInGame`, owner of an active or paused run: what a champion may take — spells, rune pages,
   items — the live champion picked on its own, matched on uid *and* champion since uids are
   run-local), Équipe, Roue (`NuzlolWheel`), Mémorial (`NuzlolMemorial`), Boutique, Journal, Règles
-  (admins only).
+  (admins only). The run is a `shallowRef`, always replaced whole, never changed in place. Only Aventure and
+  Équipe ship with the page; the other tabs, the champion sheet and the starter reveal are async components. The
+  journal draws 30 games or entries at a time (« Voir N de plus »), and grows down to a game the mountain asks for.
 - Final choices (extra item, keystone, extra spell) go through `NuzlolPicker`: search in French or
   English or by initials, Data Dragon categories, a detail panel. Options come from
-  `lol-nuzlol-picker.ts` over the meta, enriched by the catalogue (`fetchCatalog()`, on first use).
+  `lol-nuzlol-picker.ts` over the meta, enriched by the catalogue (`fetchCatalog()`, on first use). The search
+  normalises each option once (a `WeakMap` index): options are never changed after they are built.
 
 **Model the front must respect** (the API decides; the front only shows)
 - Several runs per player, **one played per queue**; starting or resuming (`activate`) parks the
@@ -477,7 +484,8 @@ signed by Riot's root, closed CORS). It never writes to the client and never cal
   when it agrees with match-v5, a custom game only if a crew account played it.
 - **In-game overlays (app 1.2.0; close button 1.3.0)**: three transparent windows (`overlay-build`, `-drop`, `-item`)
   loading `/overlay/{kind}` (no layout, `html.jd-overlay`, `NuzlolOverlay` with
-  `NuzlolOverlayBuild` / `Drop` / `Item`). `useNuzlolLive` (main window only) polls `POST me/live` —
+  `NuzlolOverlayBuild` / `Drop` / `Item`). `useNuzlolLive` (main window only, imported by `plugins/desktop.client.ts`
+  only inside the app, so a browser never downloads it) polls `POST me/live` —
   at once on a kill or an item bought (4 s apart at most), every 15 s, every 60 s when the game does
   not count — feeds `NuzlolLiveBand`, and pushes the answer to the app while the game counts
   (`desktop_overlay_push`, `null` after). `overlay.rs` keeps the last push, re-emits it

@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { getChampionIconUrl } from '~/utils/ddragon'
 import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS } from '~/utils/lol-nuzlol'
-import { NUZLOL_SCENE_HEIGHT, type NuzlolSceneArt, nuzlolScene } from '~/utils/lol-nuzlol-scene'
+import { NUZLOL_SCENE_HEIGHT, type NuzlolSceneArt, type NuzlolSceneModel, nuzlolScene } from '~/utils/lol-nuzlol-scene'
 import type { LoLNuzlolGameEvent, LoLNuzlolRunState } from '~/lib/types'
 import '~/assets/css/nuzlol-scene.css'
 
@@ -30,7 +30,23 @@ const track = ref<HTMLElement | null>(null)
 
 const icon = (championId: string) => (store.meta?.version ? getChampionIconUrl(championId, store.meta.version) : '')
 
-const model = computed(() => nuzlolScene(props.run, { icon, upcoming: props.upcoming }))
+/**
+ * What the mountain is drawn from. A re-read brings a new run object every minute, most often the same run: the markup
+ * is only rebuilt, and the SVG only replaced, when one of these changed.
+ */
+const sceneKey = computed(() => {
+  const r = props.run
+  return JSON.stringify([
+    r.id, r.number, r.playerId, r.mode, r.status, r.startedOn, r.rank, r.mmr, r.streak, r.validGames, r.rounds, r.rules,
+    r.team, r.champions, r.games, r.wheels, r.badges, props.upcoming ?? null, store.meta?.version ?? null,
+  ])
+})
+let built: { key: string, model: NuzlolSceneModel } | null = null
+const model = computed(() => {
+  const key = sceneKey.value
+  if (built?.key !== key) built = { key, model: nuzlolScene(props.run, { icon, upcoming: props.upcoming }) }
+  return built.model
+})
 const art = ref<NuzlolSceneArt>(model.value.artKey)
 
 let scale = 1
