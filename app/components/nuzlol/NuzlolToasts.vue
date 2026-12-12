@@ -19,7 +19,7 @@ const iconUrl = (icon: string | null) => (icon && store.meta?.version ? getChamp
 <template>
   <div
     aria-live="polite"
-    class="pointer-events-none fixed right-3 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-[80] flex w-[min(360px,calc(100vw-24px))] flex-col gap-2 md:right-6 md:bottom-6"
+    class="pointer-events-none fixed right-3 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-[95] flex w-[min(360px,calc(100vw-24px))] flex-col gap-2 md:right-6 md:bottom-6"
   >
     <TransitionGroup name="nz-toast">
       <div

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { LoLNuzlolChampion, LoLNuzlolChampionStatus, LoLNuzlolMetaRuneTreeDto, LoLNuzlolRules } from '~/lib/types'
 import { getChampionIconUrl } from '~/utils/ddragon'
 import type { NuzlolShardOption } from '~/utils/lol-nuzlol-runes'
+import { nuzlolExtraSlots, nuzlolSpellSlots } from '~/utils/lol-nuzlol'
 import { NUZLOL_ITEM_FILTERS } from '~/utils/lol-nuzlol-picker'
 import type { NuzlolPickerOption } from '~/utils/lol-nuzlol-picker'
 import { NUZLOL_CHAMPION_STATUS_LABELS, NUZLOL_PLACE_LABELS } from '~/utils/lol-nuzlol-admin'
@@ -49,6 +50,9 @@ const icon = computed(() => (props.version ? getChampionIconUrl(champion.value.c
 const keystone = computed(() => (champion.value.kit.keystone != null ? [champion.value.kit.keystone] : []))
 
 const extraKeystone = computed(() => (champion.value.extraKeystone != null ? [champion.value.extraKeystone] : []))
+// The extras are slots the champion's level opens, a fixed place each (0 for an empty one), as the run sheet reads them.
+const itemSlots = computed(() => nuzlolExtraSlots(champion.value.level))
+const spellSlots = computed(() => nuzlolSpellSlots(champion.value.level))
 
 /** A number field: an empty one reads as 0, never NaN. */
 const num = (event: Event) => {
@@ -176,7 +180,14 @@ const statusTone: Record<LoLNuzlolChampionStatus, string> = {
 
       <fieldset class="m-0 flex flex-col gap-4 border-0 p-0">
         <legend class="mb-2 type-label text-ink-2">Ajouts gagnés aux niveaux</legend>
-        <AdminPickerField v-model="champion.extraItems" label="Objets en plus" :options="items" :filters="NUZLOL_ITEM_FILTERS" hint="Objets autorisés en plus du build." />
+        <AdminPickerField
+          v-model="champion.extraItems"
+          label="Objets en plus"
+          :options="items"
+          :filters="NUZLOL_ITEM_FILTERS"
+          :slots="itemSlots"
+          :hint="`Objets autorisés en plus du build : un emplacement par niveau à partir du 2, ${itemSlots} au niveau ${champion.level}.`"
+        />
         <div class="grid gap-4 lg:grid-cols-2">
           <AdminPickerField
             :model-value="extraKeystone"
@@ -191,7 +202,8 @@ const statusTone: Record<LoLNuzlolChampionStatus, string> = {
             :model-value="champion.extraSpells ?? []"
             label="Sorts en plus"
             :options="spells"
-            hint="Sorts autorisés en plus des deux imposés."
+            :slots="spellSlots"
+            :hint="`Sorts autorisés en plus des deux imposés : un emplacement aux niveaux 3, 5 et 8, ${spellSlots} au niveau ${champion.level}.`"
             @update:model-value="champion.extraSpells = $event"
           />
         </div>

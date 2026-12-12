@@ -255,7 +255,8 @@ game-like look, which the players asked for.
   trail as SVG on a 600 px frame — one medallion per game, the weather of recent results, the ranks
   ahead (a stone per division, an emblem per tier), the ranks passed (`pastStone`: the starting rank before
   « DÉPART », then a stone between the two games where the division changed — a larger emblem on a new tier, red
-  on a demotion; it replaces the old rank-up crest), and ten steps ahead from `dto.upcoming` (a capture game, a plain step for `null` — a game
+  on a demotion; it replaces the old rank-up crest; from Master up the tier is each game's `rankAfter`, never the
+  run's current one, since the absolute LP cannot tell Master, Grandmaster and Challenger apart), and ten steps ahead from `dto.upcoming` (a capture game, a plain step for `null` — a game
   without an event —, question marks without `upcoming`; past games may still carry double XP or an
   objective). The « PROCHAIN ROUND » callout stands over the game the round should fall on at the recent
   pace (`nuzlolWinsToRound`: LP left ÷ the average gain of the last ten wins, then the next game), never
@@ -341,7 +342,9 @@ game-like look, which the players asked for.
   spells, level additions, each setting explained from the run's own rules), the raw JSON for the rest, and sends
   it back at once (`PUT`, with the `revision` it read and a reason for the run's journal). Items, keystones and spells
   are picked from Data Dragon (`AdminPickerField`, over NuzLoL's picker options and catalogue), never typed as ids;
-  an id the patch does not know shows as « inconnu ». From rules version 2 the rune page is built row by row
+  an id the patch does not know shows as « inconnu ». A champion's extra items and spells are slots the level opens,
+  a fixed place each with 0 for an empty one (`slots` on `AdminPickerField`): a pick fills the first empty slot, a
+  removal empties its own, never shifting the others. From rules version 2 the rune page is built row by row
   (`AdminRunePageField`, see Rune pages under NuzLoL) and written only once whole, the kit's keystone with it; the
   API refuses a changed page League would refuse. The API refuses a document changed meanwhile (409, « Relire la
   run »; `revision` is its fingerprint, not `updatedOn`, which a sync rewrites every few minutes), checks only what keeps the engine able to read it, and drops the undo
@@ -641,6 +644,12 @@ Each of these is easy to reintroduce and hard to diagnose.
 - API texts (journal lines, notes, toasts, the sync message, item names) go through
   `nuzlolPlainText`: old journals carry Riot's client markup.
 - Undo is offered only when `canUndo` says so (spins, purchases and item uses drop the undo point).
+- The run page's quiet re-read (every 60 s) is dropped when an action or a sync started while it waited, or it
+  would put back the run the action just changed; a sync waits for the action in flight. The admin's rules form is
+  reset only when the rules' content changed, not on every new `rules` object a re-read brings.
+- `useNuzlolStore().fetchMeta` shares one request: it never carries a caller's signal (a page leaving would cancel
+  it for the page arriving); a caller's signal only stops that caller's wait.
+- Toasts and the unlock card sit above `NuzlolModal` (z 95–96 over 90–91): a refusal inside a dialog must show.
 - Texts that describe a penalty must not assume one: `rules.buildPenalty` may be a mere warning.
 
 **Desktop**
@@ -650,6 +659,9 @@ Each of these is easy to reintroduce and hard to diagnose.
 - An overlay window loads the whole site: `isDesktopMainWindow()` keeps it from relaying or polling.
 - A synchronous Tauri command that opens a window deadlocks on Windows: those commands are `async`.
 - Never hold the overlay lock while asking a window something (window calls wait for the main thread).
+- The overlay windows are opened under their own lock (`opening`, never taken by the main thread): two pushes at
+  once would build a window twice. `overlays.json` is saved under another (`saving`), each save reading the latest
+  settings, written beside and renamed over: a cut write must never reset every place.
 
 ## Known gaps
 

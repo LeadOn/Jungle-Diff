@@ -71,7 +71,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="pointer-events-none fixed inset-x-0 top-[76px] z-[85] flex justify-center px-3" role="status" aria-live="polite">
+  <div class="pointer-events-none fixed inset-x-0 top-[76px] z-[96] flex justify-center px-3" role="status" aria-live="polite">
     <Transition name="nz-unlock" mode="out-in">
       <div
         v-if="current"

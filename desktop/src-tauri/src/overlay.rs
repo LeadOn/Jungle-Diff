@@ -151,6 +151,11 @@ struct Inner {
 pub struct Overlays {
     path: Option<PathBuf>,
     inner: Mutex<Inner>,
+    /// Held while the windows are opened: two pushes, or a push and a placement, would otherwise both see a window
+    /// missing and build it twice (the second build fails on the label). Never taken by the main thread.
+    opening: Mutex<()>,
+    /// Held while `overlays.json` is written, so saves land one after the other, each with the latest settings.
+    saving: Mutex<()>,
 }
 
 impl Overlays {
@@ -158,9 +163,13 @@ impl Overlays {
         let saved = path
             .as_ref()
             .and_then(|p| std::fs::read_to_string(p).ok())
-            .and_then(|text| serde_json::from_str::<Saved>(&text).ok())
+            .and_then(|text| {
+                serde_json::from_str::<Saved>(&text)
+                    .map_err(|error| eprintln!("[desktop] overlays.json unreadable, overlay settings reset: {error}"))
+                    .ok()
+            })
             .unwrap_or_default();
-        Self { path, inner: Mutex::new(Inner { saved, ..Inner::default() }) }
+        Self { path, inner: Mutex::new(Inner { saved, ..Inner::default() }), opening: Mutex::new(()), saving: Mutex::new(()) }
     }
 
     pub fn state(&self) -> OverlayState {
@@ -180,16 +189,27 @@ impl Overlays {
         }
     }
 
-    fn save(&self, saved: &Saved) {
-        if let Some(path) = &self.path {
-            if let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            if let Ok(text) = serde_json::to_string_pretty(saved) {
-                let _ = std::fs::write(path, text);
-            }
+    /// Writes the settings as they stand now. Saves are serialised and each reads the latest settings under its
+    /// turn, so an older one can never land last; the file is written beside and renamed over, so a write cut short
+    /// leaves the previous settings, never a truncated file that would reset them all.
+    fn save(&self) {
+        let Some(path) = &self.path else { return };
+        let _turn = self.saving.lock().expect("overlay save lock");
+        let saved = self.inner.lock().expect("overlay lock").saved.clone();
+        if let Err(error) = write_atomically(path, &saved) {
+            eprintln!("[desktop] overlays.json not saved: {error}");
         }
     }
+}
+
+fn write_atomically(path: &std::path::Path, saved: &Saved) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let text = serde_json::to_string_pretty(saved).map_err(std::io::Error::other)?;
+    let partial = path.with_extension("json.tmp");
+    std::fs::write(&partial, text)?;
+    std::fs::rename(&partial, path)
 }
 
 fn idle_opacity(saved: &Saved) -> f64 {
@@ -309,15 +329,14 @@ pub fn enable(shared: &Shared, kind: &str, enabled: bool) -> Result<(), String> 
     if !OVERLAY_KINDS.contains(&kind) {
         return Err(format!("Unknown overlay {kind}"));
     }
-    let saved = {
+    {
         let mut inner = shared.overlays.inner.lock().expect("overlay lock");
         inner.saved.hidden.retain(|hidden| hidden != kind);
         if !enabled {
             inner.saved.hidden.push(kind.to_string());
         }
-        inner.saved.clone()
-    };
-    shared.overlays.save(&saved);
+    }
+    shared.overlays.save();
     emit(shared);
     Ok(())
 }
@@ -327,12 +346,11 @@ pub fn set_idle_opacity(shared: &Shared, opacity: f64) -> Result<(), String> {
     if !opacity.is_finite() {
         return Err("Invalid opacity".into());
     }
-    let saved = {
+    {
         let mut inner = shared.overlays.inner.lock().expect("overlay lock");
         inner.saved.idle_opacity = Some(opacity.clamp(MIN_IDLE_OPACITY, 1.0));
-        inner.saved.clone()
-    };
-    shared.overlays.save(&saved);
+    }
+    shared.overlays.save();
     emit(shared);
     Ok(())
 }
@@ -381,12 +399,11 @@ pub fn set_hit(shared: &Shared, window_label: &str, hit: Option<Hit>, opened: bo
 
 /// Puts every overlay back where it starts.
 pub fn reset(shared: &Shared) -> Result<(), String> {
-    let saved = {
+    {
         let mut inner = shared.overlays.inner.lock().expect("overlay lock");
         inner.saved.places.clear();
-        inner.saved.clone()
-    };
-    shared.overlays.save(&saved);
+    }
+    shared.overlays.save();
     for kind in OVERLAY_KINDS {
         if let Some(window) = shared.app.get_webview_window(&label(kind)) {
             let place = default_place(&shared.app, kind);
@@ -399,6 +416,7 @@ pub fn reset(shared: &Shared) -> Result<(), String> {
 
 /// Opens the overlay windows not open yet (all of them the first time; one the player closed meanwhile).
 fn open_windows(shared: &Shared) -> Result<(), String> {
+    let _turn = shared.overlays.opening.lock().expect("overlay opening lock");
     let site: Url = crate::SITE_URL.parse().map_err(|e| format!("{e}"))?;
     for kind in OVERLAY_KINDS {
         let label = label(kind);
@@ -455,12 +473,11 @@ fn settle(shared: &Shared) {
             }
         }
     }
-    let saved = {
+    {
         let mut inner = shared.overlays.inner.lock().expect("overlay lock");
         inner.saved.places.extend(places);
-        inner.saved.clone()
-    };
-    shared.overlays.save(&saved);
+    }
+    shared.overlays.save();
 }
 
 /// Ends the move of one overlay: its place is kept, it lets the clicks through again, and the window that had the
@@ -1093,5 +1110,24 @@ mod tests {
         assert_eq!((state.hovered, state.moving), (None, None));
         assert_eq!(state.idle_opacity, DEFAULT_IDLE_OPACITY);
         assert!(state.dismissed.is_empty());
+    }
+
+    #[test]
+    fn settings_are_saved_whole_and_read_back() {
+        let dir = std::env::temp_dir().join(format!("jd-overlays-{}", std::process::id()));
+        let path = dir.join("overlays.json");
+        let overlays = Overlays::load(Some(path.clone()));
+        {
+            let mut inner = overlays.inner.lock().unwrap();
+            inner.saved.hidden.push("drop".into());
+            inner.saved.idle_opacity = Some(0.5);
+            inner.saved.places.insert("build".into(), Place { x: 10.0, y: 20.0, width: 300.0, height: 120.0 });
+        }
+        overlays.save();
+        assert!(!path.with_extension("json.tmp").exists());
+        let back = Overlays::load(Some(path)).state();
+        assert_eq!(back.enabled, vec!["build".to_string(), "item".to_string()]);
+        assert_eq!(back.idle_opacity, 0.5);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

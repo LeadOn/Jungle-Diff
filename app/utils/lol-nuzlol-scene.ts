@@ -1,4 +1,4 @@
-import type { LoLNuzlolGameEvent, LoLNuzlolRank, LoLNuzlolRunState } from '~/lib/types'
+import type { LoLNuzlolGameEvent, LoLNuzlolGameRecord, LoLNuzlolRank, LoLNuzlolRunState } from '~/lib/types'
 import { NUZLOL_TIERS, nuzlolAbsLp, nuzlolChampion, nuzlolNextIsCapture, nuzlolPlainText, nuzlolShortName } from '~/utils/lol-nuzlol'
 import { NUZLOL_EGG_DEFS, type NuzlolEggKind, nuzlolEgg } from '~/utils/lol-nuzlol-scene-monsters'
 import { tierEmblemUrl } from '~/utils/lol-tier'
@@ -93,6 +93,36 @@ function fromAbs(abs: number): LoLNuzlolRank {
   const a = Math.max(0, Math.round(abs))
   if (a >= 2800) return { tier: 'MASTER', division: 'I', lp: a - 2800 }
   return { tier: NUZLOL_TIERS[Math.floor(a / 400)] ?? 'IRON', division: DIVS[Math.floor((a % 400) / 100)] ?? 'IV', lp: a % 100 }
+}
+
+/** Master and up: one division, and tiers the absolute LP cannot tell apart (the ladder's cut-offs move). */
+const apexTier = (tier: string | null | undefined): boolean => NUZLOL_TIERS.indexOf(nuzlolTier(tier) ?? 'IRON') >= NUZLOL_TIERS.indexOf('MASTER')
+
+/**
+ * The rank held at each point of the trail. Below Master the absolute LP says it; from Master up it cannot, so the
+ * rank each game recorded (`rankAfter`) is read, carried over a game that recorded none. The start, which has no game,
+ * takes the current rank while nothing was played, else the first game's when it is Master or higher (wrong only if
+ * that very game crossed a tier), else Master. Never the run's current tier for a game long past.
+ */
+function ranksPassed(run: LoLNuzlolRunState, pts: readonly { abs: number | null, game: LoLNuzlolGameRecord | null }[]): (LoLNuzlolRank | null)[] {
+  const apexOf = (rank: LoLNuzlolRank | null | undefined, abs: number): LoLNuzlolRank | null => {
+    const tier = nuzlolTier(rank?.tier)
+    return tier && apexTier(tier) ? { tier, division: 'I', lp: rank?.lp ?? abs - 2800 } : null
+  }
+  let carried: LoLNuzlolRank | null = null
+  return pts.map((p, idx) => {
+    if (p.abs == null) return null
+    if (run.mode === 'normal') return virtualRank(p.abs)
+    if (p.abs < 2800) {
+      carried = null
+      return fromAbs(p.abs)
+    }
+    const recorded = idx === 0
+      ? apexOf(run.games.length ? run.games[0]!.rankAfter : run.rank, p.abs)
+      : apexOf(p.game?.rankAfter, p.abs)
+    carried = recorded ?? (carried ? { ...carried, lp: p.abs - 2800 } : fromAbs(p.abs))
+    return carried
+  })
 }
 
 /** Normal queue: the virtual rank, with Grandmaster at 3200 and Challenger at 3600. */
@@ -652,15 +682,15 @@ export function nuzlolScene(run: LoLNuzlolRunState, opts: NuzlolSceneOptions): N
   const roundAt = winsToRound == null ? 0 : Math.min(FUTURE - 1, winsToRound)
   const futNodes = future.map(([fx, fy], k) => futureNode(fx, fy, k, live ? opts.upcoming?.[k] : undefined, winsToRound != null && winsToRound < FUTURE ? winsToRound : null)).join('')
   // The ranks passed: a stone between the two games where the division changed, and the starting rank at the start.
-  const rankAt = (abs: number): LoLNuzlolRank => (run.mode === 'normal' ? virtualRank(abs) : abs >= 2800 ? { tier: nuzlolTier(run.rank?.tier) ?? 'MASTER', division: 'I', lp: abs - 2800 } : fromAbs(abs))
-  const rankKey = (r: LoLNuzlolRank) => `${r.tier}${NUZLOL_TIERS.indexOf(nuzlolTier(r.tier) ?? 'IRON') >= 7 ? '' : r.division}`
+  const pastRanks = ranksPassed(run, pts)
+  const rankKey = (r: LoLNuzlolRank) => `${r.tier}${apexTier(r.tier) ? '' : r.division}`
   const pastSvg = pts.map((p, idx) => {
-    if (p.abs == null) return ''
-    const here = rankAt(p.abs)
+    const here = pastRanks[idx]
+    if (p.abs == null || !here) return ''
     if (idx === 0) return pastStone(p.x - STEP / 2, trailY(p.x - STEP / 2) + 30, here, 'start')
     const prev = pts[idx - 1]!
-    if (prev.abs == null) return ''
-    const before = rankAt(prev.abs)
+    const before = pastRanks[idx - 1]
+    if (prev.abs == null || !before) return ''
     if (rankKey(before) === rankKey(here)) return ''
     const x = (prev.x + p.x) / 2
     const kind = p.abs < prev.abs ? 'down' : before.tier !== here.tier ? 'tier' : 'up'

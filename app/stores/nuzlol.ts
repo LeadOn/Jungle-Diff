@@ -9,6 +9,17 @@ export interface NuzlolToastEntry extends LoLNuzlolToast {
   id: number
 }
 
+/** Settles like `promise`, or rejects with an `AbortError` as soon as `signal` aborts, leaving `promise` running. */
+const untilAborted = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
+  const aborted = () => new DOMException('The caller stopped waiting.', 'AbortError')
+  if (signal.aborted) return Promise.reject(aborted())
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(aborted())
+    signal.addEventListener('abort', stop, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+  })
+}
+
 /**
  * NuzLoL state shared across its pages: the patch data (champions, items, keystones — read once per
  * session, it only moves with the patch), the pickers' Data Dragon catalog (English names, stats,
@@ -25,17 +36,22 @@ export const useNuzlolStore = defineStore('nuzlol', () => {
   let catalogInflight: Promise<DdragonCatalog | null> | null = null
   let seq = 0
 
+  /**
+   * The patch data, read once. The request is shared by every caller, so it never carries one caller's signal: a
+   * page leaving would cancel it for the page arriving, which would then go without names for its whole life. A
+   * caller's signal only stops that caller's wait.
+   */
   const fetchMeta = async (signal?: AbortSignal): Promise<LoLNuzlolMetaDto> => {
     if (meta.value) return meta.value
     if (!inflight) {
-      inflight = useGameOnLol().getNuzlolMeta(signal)
+      inflight = useGameOnLol().getNuzlolMeta()
         .then((value) => {
           meta.value = value
           return value
         })
         .finally(() => { inflight = null })
     }
-    return inflight
+    return signal ? untilAborted(inflight, signal) : inflight
   }
 
   /**

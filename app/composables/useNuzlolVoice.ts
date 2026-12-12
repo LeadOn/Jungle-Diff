@@ -6,6 +6,8 @@ export type NuzlolVoiceMode = 'voices' | 'muted'
 const STORAGE_KEY = 'jd-nuzlol-voice'
 const mode = ref<NuzlolVoiceMode>('voices')
 let current: HTMLAudioElement | null = null
+/** Raised by each line asked for and each mode change: a fallback started for an older one stops there. */
+let playing = 0
 let audioContext: AudioContext | null = null
 
 // The unlock chime: a quick rising arpeggio (E5, G#5, B5, E6), soft and under half a second.
@@ -33,6 +35,7 @@ export function useNuzlolVoice() {
 
   const setMode = (value: NuzlolVoiceMode) => {
     mode.value = value
+    playing++
     if (value === 'muted') current?.pause()
     try {
       localStorage.setItem(STORAGE_KEY, value)
@@ -45,9 +48,11 @@ export function useNuzlolVoice() {
     if (!import.meta.client || mode.value === 'muted' || !championKey) return
     current?.pause()
     const urls = nuzlolVoiceUrls(championKey)
+    // A line that fails loads the next locale later: by then another line may have started, or the voices been cut.
+    const token = ++playing
     const tryAt = (index: number) => {
       const url = urls[index]
-      if (!url) return
+      if (!url || token !== playing || mode.value === 'muted') return
       const audio = new Audio(url)
       audio.volume = VOICE_VOLUME
       current = audio

@@ -58,6 +58,11 @@ const tab = ref<Tab>('adventure')
 const requests = new AbortController()
 let poll: ReturnType<typeof setInterval> | null = null
 let clock: ReturnType<typeof setInterval> | null = null
+/**
+ * Raised when an action or a sync starts and when its answer lands. A quiet re-read that saw it move while it waited
+ * read the run before that change: its answer is dropped, or it would put back the state the action just replaced.
+ */
+let changes = 0
 
 const run = computed(() => dto.value?.run ?? null)
 const live = computed(() => run.value?.status === 'active' || run.value?.status === 'paused')
@@ -67,8 +72,10 @@ const rulesEditable = computed(() => !!dto.value?.canEdit && live.value && auth.
 const load = async (quiet = false) => {
   if (!quiet) loading.value = true
   loadError.value = null
+  const at = changes
   try {
     const answer = await api.getNuzlolRun(runId.value, requests.signal)
+    if (quiet && (changes !== at || busy.value || syncing.value)) return
     if (!answer?.run) {
       notFound.value = true
       return
@@ -90,6 +97,7 @@ const load = async (quiet = false) => {
 }
 
 const apply = (result: LoLNuzlolActionResultDto, quietToasts = false) => {
+  changes++
   const before = dto.value
   // An answer built without the owner's context (an undo) says nothing of their collection: keep what was known.
   dto.value = result.run.ownedChampions === null && before?.ownedChampions
@@ -108,6 +116,7 @@ const refuse = (error: unknown, fallback: string) => {
 const act = async (action: LoLNuzlolAction, request: LoLNuzlolActionRequest = {}) => {
   if (busy.value) return
   busy.value = true
+  changes++
   try {
     // A laid egg reveals its parents in its own dialog, after the strip: its toast would give them away.
     const egg = action === 'buy' && !!request.item?.startsWith('egg_')
@@ -120,8 +129,10 @@ const act = async (action: LoLNuzlolAction, request: LoLNuzlolActionRequest = {}
 }
 
 const sync = async (refresh: boolean) => {
-  if (syncing.value) return
+  // Not during an action: the later answer wins, and it may be the sync's, read before the action landed.
+  if (syncing.value || busy.value) return
   syncing.value = true
+  changes++
   try {
     apply(await api.syncNuzlolRun(runId.value, refresh, requests.signal))
   } catch (error) {
@@ -237,12 +248,15 @@ if (Number.isInteger(askedGame) && askedGame > 0) {
   })
 }
 
-// The rules tab edits a copy; the run's own rules only change once the API accepts them.
+// The rules tab edits a copy; the run's own rules only change once the API accepts them. Every re-read brings a new
+// `rules` object: the copy is reset only when the rules themselves changed, or an admin's edit would vanish each minute.
 const draftRules = ref<LoLNuzlolRules | null>(null)
-watch(() => run.value?.rules, (rules) => {
+const savedRules = computed(() => (run.value ? JSON.stringify(run.value.rules) : null))
+watch(savedRules, () => {
+  const rules = run.value?.rules
   draftRules.value = rules ? { ...rules, prices: { ...rules.prices } } : null
 }, { immediate: true })
-const rulesChanged = computed(() => !!draftRules.value && !!run.value && JSON.stringify(draftRules.value) !== JSON.stringify(run.value.rules))
+const rulesChanged = computed(() => !!draftRules.value && savedRules.value !== null && JSON.stringify(draftRules.value) !== savedRules.value)
 
 const abandon = () => {
   if (window.confirm('Abandonner la run ? Elle rejoint le mémorial et ne pourra plus avancer.')) void act('abandon')
@@ -392,7 +406,7 @@ useSeoMeta({
               v-if="live && dto.canEdit"
               type="button"
               class="nz-label flex h-9 cursor-pointer items-center gap-2 rounded-full border border-nz-green/45 bg-nz-green/8 px-3 text-[11.5px] text-nz-green transition-colors duration-150 ease-out hover:bg-nz-green/15 disabled:cursor-wait"
-              :disabled="syncing"
+              :disabled="syncing || busy"
               :aria-busy="syncing || undefined"
               :title="dto.syncMessage ? nuzlolPlainText(dto.syncMessage) ?? undefined : 'Relire les games depuis Riot'"
               @click="sync(true)"

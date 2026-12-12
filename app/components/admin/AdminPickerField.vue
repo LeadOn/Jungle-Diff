@@ -8,6 +8,10 @@ import type { NuzlolPickerFilter, NuzlolPickerOption } from '~/utils/lol-nuzlol-
  * names, each removable, and « Ajouter » opening a grid searched in French or English or by initials
  * (« IE », « BotRK »), narrowed by category. With `max` 1 a pick replaces the current one. An id the
  * options do not know (another patch, another mode) still shows, as « inconnu », and can be removed.
+ *
+ * With `slots`, the list is the run's slots, as the engine keeps them: a fixed place each, 0 for an empty one. A
+ * pick fills the first empty slot, a removal empties its slot without moving the others, and only `slots` may be
+ * filled (what the champion's level opens).
  */
 const props = withDefaults(defineProps<{
   label: string
@@ -18,8 +22,11 @@ const props = withDefaults(defineProps<{
   /** Round icons, as the client draws runes. */
   round?: boolean
   hint?: string
+  /** The list is positional slots (0 is empty), this many open. */
+  slots?: number
 }>(), {
   max: Infinity,
+  slots: undefined,
   filters: () => [],
   round: false,
   hint: undefined,
@@ -34,9 +41,13 @@ const tag = ref('')
 const input = ref<HTMLInputElement | null>(null)
 
 const byId = computed(() => new Map(props.options.map(o => [o.id, o])))
-const chosen = computed(() => props.modelValue.map((id, index) => ({ id, index, option: byId.value.get(id) ?? null })))
+const slotted = computed(() => props.slots !== undefined)
+const chosen = computed(() => props.modelValue
+  .map((id, index) => ({ id, index, option: byId.value.get(id) ?? null }))
+  .filter(entry => !slotted.value || entry.id > 0))
 const single = computed(() => props.max === 1)
-const full = computed(() => !single.value && props.modelValue.length >= props.max)
+const limit = computed(() => Math.min(props.max, props.slots ?? Infinity))
+const full = computed(() => !single.value && chosen.value.length >= limit.value)
 
 const visible = computed(() => nuzlolPickerFilter(props.options, query.value, tag.value))
 const groups = computed(() => {
@@ -61,12 +72,24 @@ const toggle = async () => {
   }
 }
 
-const pick = (id: number) => {
-  emit('update:modelValue', single.value ? [id] : [...props.modelValue, id])
-  if (single.value || props.modelValue.length + 1 >= props.max) open.value = false
+/** The list with `id` added: in the first empty slot when the list is slots, else at the end. */
+const withPick = (id: number): number[] => {
+  if (single.value) return [id]
+  const next = [...props.modelValue]
+  const empty = slotted.value ? next.findIndex(value => value <= 0) : -1
+  if (empty >= 0) next[empty] = id
+  else next.push(id)
+  return next
 }
 
-const remove = (index: number) => emit('update:modelValue', props.modelValue.filter((_, i) => i !== index))
+const pick = (id: number) => {
+  emit('update:modelValue', withPick(id))
+  if (single.value || chosen.value.length + 1 >= limit.value) open.value = false
+}
+
+const remove = (index: number) => emit('update:modelValue', slotted.value
+  ? props.modelValue.map((id, i) => (i === index ? 0 : id))
+  : props.modelValue.filter((_, i) => i !== index))
 
 const pickFirst = () => {
   const first = visible.value.find(o => !props.modelValue.includes(o.id) || single.value)
