@@ -69,6 +69,96 @@ export interface DesktopStatus {
   update?: DesktopUpdate | null
   /** True from app 1.2.0, which draws the in-game overlays (`desktop_overlay_*`); absent before. */
   overlays?: boolean
+  // --- From app 1.5.0; absent before, null outside their phase. ---
+  /** The lobby, phase `Lobby`. */
+  lobby?: DesktopLobby | null
+  /** The queue search and its ready check, phases `Matchmaking` and `ReadyCheck`. */
+  queue?: DesktopQueueSearch | null
+  /** The champion select, phase `ChampSelect`. */
+  champSelect?: DesktopChampSelect | null
+  /** The scoreboard of the game in progress, beside `live` (which is exactly what the API reads). */
+  liveStats?: DesktopLiveStats | null
+  /** The game just ended, from `WaitingForStats` to the next lobby. */
+  endOfGame?: DesktopEndOfGame | null
+  /** League friends online, read every 30 s. Shown filtered to the crew; **never sent anywhere**. */
+  friends?: DesktopFriend[] | null
+  windowMode?: 'fullscreen' | 'windowed' | 'borderless' | null
+}
+
+export interface DesktopLobby {
+  queueId: number | null
+  members: { riotId: string | null, leader: boolean, me: boolean, positions: string[] }[]
+}
+
+export interface DesktopQueueSearch {
+  /** The client's `searchState`: `Searching`, `Found`… */
+  state: string
+  secondsInQueue: number
+  estimatedSeconds: number | null
+  penaltySeconds: number
+  readyCheck: { state: string, response: 'None' | 'Accepted' | 'Declined' | string, seconds: number } | null
+}
+
+export interface DesktopChampSelectCell {
+  cellId: number
+  /** Picked or hovered (the intent before the turn). */
+  championId: number | null
+  locked: boolean
+  position: string | null
+  /** Hidden by the client for the other team, and for allies in ranked. */
+  riotId: string | null
+  me: boolean
+}
+
+export interface DesktopChampSelect {
+  phase: string | null
+  secondsLeft: number | null
+  myTeam: DesktopChampSelectCell[]
+  theirTeam: DesktopChampSelectCell[]
+  bans: { mine: number[], theirs: number[] }
+}
+
+export interface DesktopTeamScore {
+  kills: number
+  towers: number
+  dragons: number
+  barons: number
+  heralds: number
+}
+
+export interface DesktopLiveStats {
+  level: number
+  gold: number
+  kills: number
+  deaths: number
+  assists: number
+  creepScore: number
+  wardScore: number
+  myTeam: DesktopTeamScore
+  theirTeam: DesktopTeamScore
+}
+
+export interface DesktopEndOfGame {
+  gameId: number
+  championId: number | null
+  win: boolean | null
+  kills: number
+  deaths: number
+  assists: number
+  durationSeconds: number
+  mastery: { championId: number, level: number, pointsGained: number, leveledUp: boolean } | null
+}
+
+export interface DesktopFriend {
+  riotId: string
+  /** `chat` (online), `away`, `dnd`, `mobile`. */
+  availability: string
+  /** `outOfGame`, `inQueue`, `championSelect`, `inGame`… */
+  gameStatus: string | null
+  championId: number | null
+  queueId: number | null
+  /** Epoch ms the status started. */
+  since: number | null
 }
 
 /**
@@ -186,7 +276,32 @@ export interface DesktopCustomGameItem extends DesktopOutboxBase {
   payload: LoLCustomGameImportPayload
 }
 
-export type DesktopOutboxItem = DesktopSkinsItem | DesktopGameEndedItem | DesktopRankReportItem | DesktopCustomGameItem
+/** What the client says of the account and Riot's API does not serve (app 1.5.0): honor, the splits' peaks and ends. */
+export interface DesktopClientProfile {
+  honor: { level: number, checkpoint: number | null } | null
+  /** The split running; `start` and `end` in epoch ms. */
+  season: { id: number, split: number | null, totalSplits: number | null, start: number, end: number } | null
+  previousSeasonId: number | null
+  queues: {
+    queueType: string
+    highestTier: string | null
+    highestDivision: string | null
+    previousEndTier: string | null
+    previousEndDivision: string | null
+    previousHighestTier: string | null
+    previousHighestDivision: string | null
+  }[]
+}
+
+/** Relayed to `POST lol/summoner/client-profile`; queued at connection and after games, only when it changed. */
+export interface DesktopClientProfileItem extends DesktopOutboxBase {
+  kind: 'client-profile'
+  puuid: string
+  riotId: string | null
+  profile: DesktopClientProfile
+}
+
+export type DesktopOutboxItem = DesktopSkinsItem | DesktopGameEndedItem | DesktopRankReportItem | DesktopCustomGameItem | DesktopClientProfileItem
 
 /** What became of one relayed item, kept by the page for `/desktop` (the app keeps no history). */
 export interface DesktopRelayEntry {
@@ -211,6 +326,30 @@ export interface DesktopClientData {
   customGames: DesktopClientCustomGame[]
   /** How many games of history were looked through for them. */
   historyDepth: number
+  /** From app 1.5.0: the champions owned by key. */
+  ownedChampionIds?: number[]
+  /** From app 1.5.0: every game of the history read, newest first. */
+  games?: DesktopClientGame[]
+  /** From app 1.5.0: honor, the split running and the one before. */
+  profile?: DesktopClientProfile | null
+}
+
+export interface DesktopClientGame {
+  matchId: string
+  gameId: number
+  /** Epoch ms. */
+  createdAt: number
+  durationSeconds: number
+  queueId: number
+  gameMode: string
+  custom: boolean
+  /** False for a remake or an aborted game. */
+  complete: boolean
+  championId: number
+  win: boolean
+  kills: number
+  deaths: number
+  assists: number
 }
 
 export interface DesktopClientAccount {
@@ -218,6 +357,9 @@ export interface DesktopClientAccount {
   riotId: string | null
   level: number
   profileIconId: number
+  /** From app 1.5.0. */
+  xpSinceLastLevel?: number
+  xpUntilNextLevel?: number
 }
 
 export interface DesktopClientRankedQueue {
@@ -229,6 +371,8 @@ export interface DesktopClientRankedQueue {
   wins: number
   losses: number
   provisionalGamesRemaining: number
+  /** From app 1.5.0: days before inactivity costs LP (Diamond and above), null when the client gives none. */
+  decayDays?: number | null
 }
 
 export interface DesktopClientChampionSkins {

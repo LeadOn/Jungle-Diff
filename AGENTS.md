@@ -148,6 +148,10 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
     and each tree's rows (`DdragonLoadout`), from the latest patch only — rune and spell ids are stable — so it takes no
     parameter; cached a day, one week stale. Read through `useDdragonLoadout()` (one shared
     `useAsyncData` key, awaited during SSR).
+  - `server/api/ddragon/champions.get.ts`: every champion's Data Dragon id, French name and skin names by numeric key
+    (`DdragonChampions`, built by `server/utils/ddragon-champions.ts` from the latest `championFull.json`), cached a
+    day, one week stale: the API sends ids only (mastery, collection). Read through `useDdragonChampions()`, on the
+    client only (lazy, about 100 kB).
   - `server/api/desktop/update.get.ts`: the desktop app's update manifest (see Desktop app).
 - The only direct hits on the GameOn API are anonymous `<img src>` URLs built from
   `config.public.gameOnApiUrl`.
@@ -317,9 +321,15 @@ game-like look, which the players asked for.
   and Flex rank cards, a period-filtered KPI panel, the match history (role and queue filters, days
   with W/L and LP chips) beside a rail: `LpProgressionCard` (sparkline from `GET
   /lol/summoner/{id}/rank`, per-game bars `LpChangesChart` from `.../rank/changes`, one Solo/Flex
-  switch), then `ChampionsAside`, `RolesAside`, `DuosAside`. Server-rendered; the crew list loads after
-  mount. Two tabs under the rank cards (`LolGameTabs` with a `label`, `?tab=nuzlol`): « Parties » (all
-  of the above, kept by `v-show` so the history keeps its pages) and « NuzLoL » (`NuzlolPlayerRuns`, the
+  switch), then `SeasonsAside` (Solo/Flex: each ranked season's peak, end and lowest, splits unfolded),
+  `ChampionsAside`, `MasteryAside`, `RolesAside`, `DuosAside`. Under each rank card the split's peak, the previous
+  split's end and peak, and from Master up the distance to the tier's cutoff (`GET /lol/ranked/apex`, `lol-apex.ts`).
+  The header carries the title, challenges (`challengesLabel`) and honor. These (API 8.12.0: `GET
+  /lol/summoner/{id}/mastery`, `/seasons`, `/collection`) are read after mount, each quietly: an older API leaves its
+  block out. Server-rendered; the crew list loads after mount. Tabs under the rank cards (`LolGameTabs` with a
+  `label`, `?tab=nuzlol`, `?tab=collection`): « Parties » (all of the above, kept by `v-show` so the history keeps
+  its pages), « Collection » (`LolCollection`, `LolSkinGrid`: the skins and champions the desktop app last read,
+  named from Data Dragon) and « NuzLoL » (`NuzlolPlayerRuns`, the
   NuzLoL skin as a stage of its own: runs in progress, set aside, the three latest ended). The runs are
   read after mount from `GET /lol/nuzlol/player/{id}/runs` (anonymous), at once so the tab can say
   « N en cours ». A run belongs to the LoL account it plays on (`run.playerId`), a smurf's included:
@@ -358,7 +368,8 @@ game-like look, which the players asked for.
   one store (`useAdminStore`) reading every account once per `archived` value with
   `includeOutOfCrew=true` and re-reading after each write. Child routes: overview (counters,
   maintenance `PATCH /lol/summoner/ranks` and `POST /lol/queue/sync`, stalest accounts, « Pas encore
-  possible »); `/admin/players` (filter in `?filter=`, `AdminAccountModal`, `AdminLinkSmurfModal`);
+  possible »); `/admin/players` (filter in `?filter=`, `AdminAccountModal` — with `AdminSeasonEditor`, a split's
+  peak and end set by hand, `PUT /lol/ranked/seasons`, never overwritten by the client after —, `AdminLinkSmurfModal`);
   `/admin/games` (resync, custom game import from the client's JSON via `lol-custom-game.ts`, LP
   recompute); `/admin/coach` (read, launch or `?force=true` regenerate, « Demandes de cette
   session »); `/admin/nuzlol` (every run, any status, `GET lol/nuzlol/admin/runs`, API 8.6.0) and
@@ -375,8 +386,16 @@ game-like look, which the players asked for.
   API refuses a changed page League would refuse. The API refuses a document changed meanwhile (409, « Relire la
   run »; `revision` is its fingerprint, not `updatedOn`, which a sync rewrites every few minutes), checks only what keeps the engine able to read it, and drops the undo
   point; the rules of the game are not judged again. Every action prints the API route it calls under it.
-- **`/desktop`** — in the app: client status, outbox, relays, `DesktopOverlayPanel`,
-  `DesktopClientPanels`; in a browser: the download page. Links to the app's changelog.
+- **`/desktop`** — in a browser, the download page (`DesktopDownload`). In the app, « Client LoL »: `DesktopHero`
+  (a night band without art: account, level and XP, state, the crew account it matches by Riot ID), `DesktopNowPanel`
+  phase by phase (`desktopMoment`: closed, idle, lobby, queue, select — `DesktopChampSelect`, cells named by
+  `champSelectView` —, game — `DesktopInGame` —, end), four tabs (`LolGameTabs`, one tab stop, arrows, Home, End):
+  `DesktopAccountTab`, `DesktopCollectionTab`, `DesktopHistoryTab` (with `DesktopCustomGames`), `DesktopAppTab`
+  (`DesktopOverlayPanel`, outbox, relay log), and a side column: `DesktopCrewOnline` (`crewOnline`), `DesktopTonight`
+  (`tonightGames`, `lpStakes` over the latest Solo/Duo rank changes), `DesktopNuzlolCard`. The client is read on
+  demand by `useDesktopClientRead` (again after another account signs in and after a game). Helpers in
+  `app/utils/desktop.ts`, `desktop-crew.ts`, `lol-lp-stakes.ts`, tested in `tests/unit/desktop.test.ts`; the smoke
+  spec drives the page through a fake Tauri bridge (`tests/fixtures/desktop-bridge.ts`). Links to the app's changelog.
 - **`/nuzlol`**, **`/nuzlol/run/[id]`**, **`/overlay/[kind]`** — see NuzLoL and Desktop app.
 - **`/changelog`** and « Quoi de neuf » — see Players' changelog.
 
@@ -566,11 +585,18 @@ signed by Riot's root, closed CORS). It never writes to the client and never cal
 - **The page relays**: `useDesktopClient` (started by `plugins/desktop.client.ts`, main window only)
   drains the outbox while signed in — skins, with the champions owned from app 1.4.0 → `POST lol/nuzlol/me/skins`; a finished game →
   `POST lol/match/{id}/import` 90 s after its end (retried: match-v5 lags), then a run sync; a ranked
-  reading → `POST lol/match/{id}/client-rank`; a custom game → `POST lol/match/custom/client`. An item
+  reading → `POST lol/match/{id}/client-rank`; a custom game → `POST lol/match/custom/client`; from app 1.5.0
+  honor and the splits (`client-profile`, season dates sent as ISO) → `POST lol/summoner/client-profile`. An item
   is acknowledged once relayed or refused with a final 4xx; an unknown kind throws so it waits for a
   page that knows it. A drain asked during a drain runs once more after it. Missed games are caught up
   from the client's history (first connection, every 10 min outside games, on demand), remembered in
   `handed-off.json`.
+- **From app 1.5.0** the status carries, each optional and `null` outside its phase, `lobby`, `queue`, `champSelect`,
+  `liveStats` (read from the same Live Client Data answer as `live`), `endOfGame`, `friends` (every 30 s) and
+  `windowMode`; the client data adds the XP, each queue's `decayDays`, `ownedChampionIds`, `games` and `profile`. The
+  watcher reads a phase's route only in that phase (every second in queue and select). `client-profile` is queued at
+  connection, every 10 min and two minutes after a game, only when it differs from the last one sent for the account.
+  Parsers and their tests are in `parse.rs`.
 - **The API checks what the client says**: skins only for the player's accounts, a rank reading only
   when it agrees with match-v5, a custom game only if a crew account played it.
 - **In-game overlays (app 1.2.0; close button 1.3.0)**: three transparent windows (`overlay-build`, `-drop`, `-item`)
@@ -773,9 +799,14 @@ Each of these is easy to reintroduce and hard to diagnose.
 - Texts that describe a penalty must not assume one: `rules.buildPenalty` may be a mere warning.
 
 **Desktop**
+- The friends list never leaves the app's page: `/desktop` shows only crew members, matched by Riot ID, and sends
+  nothing of it. Keep it that way.
+- The lobby, queue, champion select, friends and end-of-game shapes were not read from a real client when 1.5.0
+  was written (the LCU help dump has no field schemas): every field is optional on both sides and each block falls
+  back to its phase label. `desktop/BUILD.md` lists what to check in a real client.
 - The League client's PUUID is not JungleDiff's (raw UUID vs Riot's encrypted 78-character one):
   everything the app sends names the account by Riot ID too (« Name#TAG », never partial), resolved by
-  the API's `LoLClientAccountResolver`; `DesktopClientPanels` matches by Riot ID.
+  the API's `LoLClientAccountResolver`; `/desktop` matches the crew by Riot ID (`crewByRiotId`).
 - An overlay window loads the whole site: `isDesktopMainWindow()` keeps it from relaying or polling.
 - A synchronous Tauri command that opens a window deadlocks on Windows: those commands are `async`.
 - Never hold the overlay lock while asking a window something (window calls wait for the main thread).
@@ -798,9 +829,10 @@ Each of these is easy to reintroduce and hard to diagnose.
 - NuzLoL's drag and drop is HTML5's: a mouse's only, a touch screen keeps the click and keyboard ways.
 - Only the desktop app reads the League client: in a browser, NuzLoL has no live status, no owned
   skins, no instant sync.
-- Desktop app: no release workflow (Windows built by hand), no champion-select advice, no tray icon;
-  1.2.0 (overlays), 1.3.0 (their close button, assists for drops) and 1.4.0 (champions owned) not yet run on macOS nor in a
-  counting game.
+- Desktop app: no release workflow (Windows built by hand), no champion-select advice (the meta waits for OP.GG,
+  phase 2 of `docs/plans/client-lol-implementation.md`), no tray icon; 1.2.0 (overlays), 1.3.0 (their close button,
+  assists for drops) and 1.4.0 (champions owned) not yet run on macOS nor in a counting game; 1.5.0 (the client
+  live) not yet run against a real client at all.
 - No sitemap, `robots.txt` allows everything, no image optimisation.
 - `app/components/home/LiveGameCard.vue` is unreferenced; ask before deleting it.
 - The GameOn API is a separate repository, also consumed by GameOn-Front: changes there need their

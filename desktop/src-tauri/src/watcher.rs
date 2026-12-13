@@ -4,7 +4,7 @@
 use crate::client_data::{self, CustomRead};
 use crate::history;
 use crate::lcu::{self, Credentials, Reply};
-use crate::model::{OutboxPayload, RankReading, RankReport, Status, Summoner, PROTOCOL};
+use crate::model::{ClientProfile, EndOfGame, Friend, OutboxPayload, RankReading, RankReport, Status, Summoner, PROTOCOL};
 use crate::outbox::now_ms;
 use crate::parse;
 use crate::Shared;
@@ -18,6 +18,15 @@ const IN_GAME: [&str; 3] = ["GameStart", "InProgress", "Reconnect"];
 /// match-v5 serves a game a minute or two after it ends: the page waits that long before importing it.
 const MATCH_V5_DELAY_MS: u64 = 90_000;
 const SKINS_REFRESH_MS: u64 = 10 * 60 * 1000;
+/// The profile report (honor, splits) is read as often as the skins; an unchanged one is not sent again.
+const PROFILE_REFRESH_MS: u64 = 10 * 60 * 1000;
+/// After a game, the profile is read again two minutes later: the client updates the split's peak by then.
+const PROFILE_AFTER_GAME_MS: u64 = 2 * 60 * 1000;
+const FRIENDS_REFRESH_MS: u64 = 30 * 1000;
+/// Phases where the page follows the client second by second.
+const FAST_PHASES: [&str; 3] = ["Matchmaking", "ReadyCheck", "ChampSelect"];
+/// Phases between the end of a game and the next lobby, where the end-of-game screen shows.
+const END_PHASES: [&str; 3] = ["WaitingForStats", "PreEndOfGame", "EndOfGame"];
 
 /// The game being played, captured at its start so its end can be told apart and its LP compared.
 #[derive(Clone)]
@@ -43,6 +52,13 @@ struct Watcher {
     skins_read_at: u64,
     last_skins: Option<Owned>,
     history_scanned_at: u64,
+    profile_read_at: u64,
+    last_profile: Option<(String, ClientProfile)>,
+    friends: Option<Vec<Friend>>,
+    friends_read_at: u64,
+    window_mode: Option<String>,
+    window_mode_read: bool,
+    end_of_game: Option<EndOfGame>,
 }
 
 pub fn spawn(shared: Arc<Shared>) {
@@ -70,6 +86,20 @@ fn base_status(shared: &Shared) -> Status {
         },
         update: shared.updates.info(),
         overlays: true,
+        lobby: None,
+        queue: None,
+        champ_select: None,
+        live_stats: None,
+        end_of_game: None,
+        friends: None,
+        window_mode: None,
+    }
+}
+
+fn reply_value(reply: Reply) -> Option<Value> {
+    match reply {
+        Reply::Ok(value) => Some(value),
+        _ => None,
     }
 }
 
@@ -137,14 +167,18 @@ impl Watcher {
             let platform_id = as_str(&lcu::get(client, &credentials, "/lol-platform-config/v1/namespaces/LoginDataPacket/platformId").await)
                 .map(|p| p.to_uppercase());
             self.summoner = Some(Summoner { puuid: puuid.clone(), riot_id, platform_id });
-            // Another account signed in: its history is read at once, not up to ten minutes later.
+            // Another account signed in: its history and profile are read at once, not up to ten minutes later.
             self.history_scanned_at = 0;
+            self.profile_read_at = 0;
+            self.friends_read_at = 0;
+            self.window_mode_read = false;
         }
         let summoner = self.summoner.clone().expect("summoner just set");
 
         let phase = as_str(&lcu::get(client, &credentials, "/lol-gameflow/v1/gameflow-phase").await);
         let in_game = phase.as_deref().is_some_and(|p| IN_GAME.contains(&p));
         let mut live = None;
+        let mut live_stats = None;
 
         if in_game {
             if self.tracked.is_none() {
@@ -153,15 +187,60 @@ impl Watcher {
             if let Some(tracked) = self.tracked.as_ref().filter(|t| !t.is_custom) {
                 if let Some(data) = lcu::live_game(client).await {
                     live = parse::live_game(&data, tracked.game_id, tracked.queue_id);
+                    live_stats = parse::live_stats(&data);
                 }
             }
         } else if let Some(tracked) = self.tracked.take() {
             // Out of the game, whatever the phase that follows (stats, lobby, a closed client).
             tauri::async_runtime::spawn(finish_game(shared.clone(), client.clone(), credentials.clone(), tracked));
+            // The split's peak may have moved, and the player may have changed the window mode in game.
+            self.profile_read_at = now_ms().saturating_sub(PROFILE_REFRESH_MS - PROFILE_AFTER_GAME_MS);
+            self.window_mode_read = false;
+        }
+
+        // What each phase shows on /desktop, read only in that phase.
+        let phase_is = |names: &[&str]| phase.as_deref().is_some_and(|p| names.contains(&p));
+        let lobby = if phase_is(&["Lobby"]) {
+            reply_value(lcu::get(client, &credentials, "/lol-lobby/v2/lobby").await).and_then(|v| parse::lobby(&v, &summoner.puuid))
+        } else {
+            None
+        };
+        let queue_search = if phase_is(&["Matchmaking", "ReadyCheck"]) {
+            reply_value(lcu::get(client, &credentials, "/lol-matchmaking/v1/search").await).and_then(|v| parse::queue_search(&v))
+        } else {
+            None
+        };
+        let champ_select = if phase_is(&["ChampSelect"]) {
+            reply_value(lcu::get(client, &credentials, "/lol-champ-select/v1/session").await).and_then(|v| parse::champ_select(&v))
+        } else {
+            None
+        };
+        if phase_is(&END_PHASES) {
+            if self.end_of_game.is_none() {
+                if let Some(block) = reply_value(lcu::get(client, &credentials, "/lol-end-of-game/v1/eog-stats-block").await) {
+                    let mastery = reply_value(lcu::get(client, &credentials, "/lol-end-of-game/v1/champion-mastery-updates").await);
+                    self.end_of_game = parse::end_of_game(&block, mastery.as_ref());
+                }
+            }
+        } else {
+            self.end_of_game = None;
+        }
+        if now_ms().saturating_sub(self.friends_read_at) >= FRIENDS_REFRESH_MS {
+            if let Some(list) = reply_value(lcu::get(client, &credentials, "/lol-chat/v1/friends").await) {
+                self.friends = Some(parse::friends(&list));
+                self.friends_read_at = now_ms();
+            }
+        }
+        if !self.window_mode_read && !in_game {
+            if let Some(settings) = reply_value(lcu::get(client, &credentials, "/lol-game-settings/v1/game-settings").await) {
+                self.window_mode = parse::window_mode(&settings);
+                self.window_mode_read = true;
+            }
         }
 
         if !in_game {
             self.refresh_skins(shared, client, &credentials, &summoner).await;
+            self.refresh_profile(shared, client, &credentials, &summoner).await;
             // Games the end-of-game path missed: at the first connection, then every ten minutes.
             if now_ms().saturating_sub(self.history_scanned_at) >= history::SCAN_EVERY_MS {
                 self.history_scanned_at = now_ms();
@@ -172,8 +251,32 @@ impl Watcher {
             }
         }
 
-        publish(shared, Status { client: "connected", phase, summoner: Some(summoner), live, ..base_status(shared) });
-        if in_game { Duration::from_secs(3) } else { Duration::from_secs(5) }
+        let fast = phase_is(&FAST_PHASES);
+        let in_lobby = phase_is(&["Lobby"]);
+        publish(
+            shared,
+            Status {
+                client: "connected",
+                phase,
+                summoner: Some(summoner),
+                live,
+                lobby,
+                queue: queue_search,
+                champ_select,
+                live_stats,
+                end_of_game: self.end_of_game.clone(),
+                friends: self.friends.clone(),
+                window_mode: self.window_mode.clone(),
+                ..base_status(shared)
+            },
+        );
+        if fast {
+            Duration::from_secs(1)
+        } else if in_game || in_lobby {
+            Duration::from_secs(3)
+        } else {
+            Duration::from_secs(5)
+        }
     }
 
     async fn start_game(&self, client: &reqwest::Client, credentials: &Credentials, summoner: &Summoner) -> Option<Tracked> {
@@ -203,6 +306,24 @@ impl Watcher {
             platform_id: summoner.platform_id.clone().unwrap_or_else(|| "EUW1".into()),
             before,
         })
+    }
+
+    /// Reads what the profile report carries and queues it when it changed since the last one sent for this account.
+    async fn refresh_profile(&mut self, shared: &Shared, client: &reqwest::Client, credentials: &Credentials, summoner: &Summoner) {
+        if now_ms().saturating_sub(self.profile_read_at) < PROFILE_REFRESH_MS {
+            return;
+        }
+        let Some(profile) = client_data::read_profile(client, credentials).await else {
+            return;
+        };
+        self.profile_read_at = now_ms();
+        let state = (summoner.puuid.clone(), profile);
+        if self.last_profile.as_ref() == Some(&state) {
+            return;
+        }
+        self.last_profile = Some(state.clone());
+        let (puuid, profile) = state;
+        queue(shared, OutboxPayload::ClientProfile { puuid, riot_id: summoner.riot_id.clone(), profile }, 0);
     }
 
     async fn refresh_skins(&mut self, shared: &Shared, client: &reqwest::Client, credentials: &Credentials, summoner: &Summoner) {

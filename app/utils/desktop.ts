@@ -1,4 +1,5 @@
-import type { DesktopOutboxItem, DesktopStatus } from '~/lib/types/desktop'
+import type { DesktopClientGame, DesktopOutboxItem, DesktopStatus } from '~/lib/types/desktop'
+import { parisDayKey } from '~/utils/date'
 
 /** The League client's gameflow phases, worded for the player. Unknown phases print raw. */
 const PHASE_LABELS: Record<string, string> = {
@@ -49,6 +50,8 @@ export function desktopItemLabel(item: DesktopOutboxItem): string {
       return `LP exacts de la partie ${item.matchId}`
     case 'custom-game':
       return `Partie personnalisée ${item.matchId}`
+    case 'client-profile':
+      return 'Honneur et saisons du client'
     default:
       // An app newer than this page may queue a kind it does not know yet.
       return 'Élément inconnu'
@@ -59,4 +62,40 @@ export function desktopItemLabel(item: DesktopOutboxItem): string {
 export function formatGameClock(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds))
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+/** What `/desktop` shows at the top: the client's moment, from the phase and what the app read for it. */
+export type DesktopMoment = 'closed' | 'idle' | 'lobby' | 'queue' | 'select' | 'game' | 'end'
+
+const PHASE_MOMENTS: Record<string, DesktopMoment> = {
+  Lobby: 'lobby',
+  Matchmaking: 'queue',
+  ReadyCheck: 'queue',
+  ChampSelect: 'select',
+  GameStart: 'game',
+  InProgress: 'game',
+  Reconnect: 'game',
+  WaitingForStats: 'end',
+  PreEndOfGame: 'end',
+  EndOfGame: 'end',
+}
+
+export function desktopMoment(status: DesktopStatus | null): DesktopMoment {
+  if (status?.client !== 'connected') return 'closed'
+  return PHASE_MOMENTS[status.phase ?? ''] ?? 'idle'
+}
+
+/** Tonight's games from the client's history: those of the Paris day, a remake left out. */
+export function tonightGames(games: readonly DesktopClientGame[] | undefined, now: number): DesktopClientGame[] {
+  const today = parisDayKey(now)
+  return (games ?? []).filter(game => game.complete && game.createdAt > 0 && parisDayKey(game.createdAt) === today)
+}
+
+/** A count of seconds as « 1 min 05 » under an hour, « 1 h 02 » above. */
+export function formatWait(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds))
+  if (total < 60) return `${total} s`
+  const minutes = Math.floor(total / 60)
+  if (minutes < 60) return `${minutes} min ${String(total % 60).padStart(2, '0')}`
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
 }

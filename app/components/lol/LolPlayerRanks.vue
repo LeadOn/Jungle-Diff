@@ -1,21 +1,31 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { LeaguePlayer, LeagueOfLegendsRank } from '~/lib/types'
+import type { LeaguePlayer, LeagueOfLegendsRank, LoLApexDto, LoLRankedSeasonsDto, LoLSeasonRankDto } from '~/lib/types'
 import { useAnimatedNumber } from '~/composables/useAnimatedNumber'
 import { useEntered } from '~/composables/useEntered'
 import { tierLabel, tierEmblemUrl } from '~/utils/lol-tier'
 import { formatSigned } from '~/utils/number'
 import LolLpBadge from '~/components/lol/LolLpBadge.vue'
 import LolFormPills from '~/components/lol/LolFormPills.vue'
+import { queueSeasonSummary, seasonRankLabel, seasonSourceLabel } from '~/utils/lol-seasons'
+import { apexDistance, apexDistanceLabel } from '~/utils/lol-apex'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   player: LeaguePlayer
-}>()
+  /** The account's ranks season by season (API 8.12.0), read after mount; `null` while unknown. */
+  seasons?: LoLRankedSeasonsDto | null
+  /** What the apex tiers take, by queue type; only read for an account from Master up. */
+  apex?: Record<string, LoLApexDto | null>
+}>(), {
+  seasons: null,
+  apex: () => ({}),
+})
 
 // The win-rate rings fill from empty after mount, so hydration matches what the server painted.
 const entered = useEntered()
 
 interface RankCardData {
+  queueType: string
   queueLabel: string
   rank: LeagueOfLegendsRank | null
   form: boolean[]
@@ -25,8 +35,8 @@ interface RankCardData {
 // The API returns recent form newest first; `LolFormPills` reverses it to read oldest → newest.
 // The slice only bounds the length, in case the API ever returns more entries.
 const cards = computed<RankCardData[]>(() => [
-  { queueLabel: 'Classée Solo/Duo', rank: props.player.leagueOfLegendsSoloRank, form: (props.player.recentFormSolo || []).slice(0, 8), lpDelta: props.player.lpChange7DaysSolo },
-  { queueLabel: 'Classée Flex', rank: props.player.leagueOfLegendsFlexRank, form: (props.player.recentFormFlex || []).slice(0, 8), lpDelta: props.player.lpChange7DaysFlex },
+  { queueType: 'RANKED_SOLO_5x5', queueLabel: 'Classée Solo/Duo', rank: props.player.leagueOfLegendsSoloRank, form: (props.player.recentFormSolo || []).slice(0, 8), lpDelta: props.player.lpChange7DaysSolo },
+  { queueType: 'RANKED_FLEX_SR', queueLabel: 'Classée Flex', rank: props.player.leagueOfLegendsFlexRank, form: (props.player.recentFormFlex || []).slice(0, 8), lpDelta: props.player.lpChange7DaysFlex },
 ])
 
 const winRate = (rank: LeagueOfLegendsRank) => {
@@ -45,6 +55,39 @@ const ringStyle = (index: number) => {
   const degrees = ((index === 0 ? soloFill.value : flexFill.value) / 100) * 360
   return { background: `conic-gradient(var(--win) 0 ${degrees}deg, color-mix(in oklch, var(--loss) 22%, var(--surface)) 0)` }
 }
+
+/** Beyond the current rank: the split's peak, the season's lowest, the split before, the way to the tier above. */
+interface RankHistoryLine {
+  label: string
+  value: string
+  title: string
+}
+
+const history = computed(() => cards.value.map((card) => {
+  const lines: RankHistoryLine[] = []
+  const summary = queueSeasonSummary(props.seasons, card.queueType)
+  const line = (label: string, rank: LoLSeasonRankDto) =>
+    lines.push({ label, value: seasonRankLabel(rank), title: seasonSourceLabel(rank.source) })
+  if (summary?.peak) line('Pic du split', summary.peak)
+  if (summary?.lowest) line('Plus bas de la saison', summary.lowest)
+  const previous = summary?.previous
+  const previousRank = previous?.end ?? previous?.peak
+  if (previous && previousRank) {
+    const peak = previous.end && previous.peak && seasonRankLabel(previous.peak) !== seasonRankLabel(previous.end)
+      ? ` (pic ${seasonRankLabel(previous.peak)})`
+      : ''
+    lines.push({
+      label: previous.end ? `Fin ${previous.name}` : `Pic ${previous.name}`,
+      value: `${seasonRankLabel(previousRank)}${peak}`,
+      title: seasonSourceLabel(previousRank.source),
+    })
+  }
+  const distance = apexDistance(card.rank, props.apex[card.queueType] ?? null)
+  const apexLine = distance
+    ? { text: apexDistanceLabel(distance), title: `D'après le dernier relevé de Riot : ${distance.places} places` }
+    : null
+  return { lines, apex: apexLine }
+}))
 
 const record = (rank: LeagueOfLegendsRank) =>
   `${rank.wins} victoire${rank.wins > 1 ? 's' : ''} · ${rank.losses} défaite${rank.losses > 1 ? 's' : ''}`
@@ -108,7 +151,23 @@ const record = (rank: LeagueOfLegendsRank) =>
             <span class="type-small text-ink-2">{{ card.form.length }} dernières</span>
           </span>
         </div>
+
+        <p
+          v-if="history[index]?.apex"
+          :title="history[index]?.apex?.title"
+          class="m-0 inline-flex items-center gap-1.5 self-start rounded-1 bg-neutral-soft px-2 py-1 text-[0.75rem] font-semibold text-ink"
+        >
+          <Icon name="lucide:trending-up" class="size-3.5" />
+          {{ history[index]?.apex?.text }}
+        </p>
       </template>
+
+      <dl v-if="history[index]?.lines.length" class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[0.8125rem]">
+        <template v-for="line in history[index]?.lines" :key="line.label">
+          <dt class="text-ink-2">{{ line.label }}</dt>
+          <dd class="m-0 truncate text-right font-[620] text-ink" :title="line.title">{{ line.value }}</dd>
+        </template>
+      </dl>
     </div>
   </div>
 </template>

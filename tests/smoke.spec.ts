@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { CHAMP_SELECT_STATUS, CLIENT_DATA, installDesktopBridge } from './fixtures/desktop-bridge'
 
 /**
  * Guards the production-hardening work. Every assertion here holds with **no upstream at all** —
@@ -229,5 +230,35 @@ test.describe('resilience', () => {
     // Degrading to an error panel is fine; returning a 5xx because a dependency is down is not.
     expect(response?.status()).toBe(200)
     await expect(page.getByRole('link', { name: 'JungleDiff' }).first()).toBeVisible()
+  })
+})
+
+test.describe('/desktop', () => {
+  test('a browser gets the download page', async ({ page }) => {
+    const response = await page.goto('/desktop')
+    expect(response?.status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1, name: 'L\'application JungleDiff' })).toBeVisible()
+    // The page's own button, not the header's link to this page.
+    await expect(page.getByRole('main').getByRole('link', { name: /^Télécharger/ }).and(page.locator('a[href^="http"]'))).toBeVisible()
+  })
+
+  test('the app shows the client: account, champion select, tabs', async ({ page }) => {
+    await installDesktopBridge(page, CHAMP_SELECT_STATUS, CLIENT_DATA)
+    await page.goto('/desktop')
+    await expect(page.getByRole('heading', { level: 2, name: /Testeur/ })).toBeVisible()
+    await expect(page.getByText('Bannissements et choix')).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Crew en ligne' })).toBeVisible()
+
+    const account = page.getByRole('tab', { name: 'Compte' })
+    await expect(account).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByText('Pic du split', { exact: true })).toBeVisible()
+    await expect(page.getByText('Honneur 3')).toBeVisible()
+    // One tab stop: the arrows move to the next tab and select it.
+    await account.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByRole('tab', { name: /^Collection/ })).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('End')
+    await expect(page.getByRole('tab', { name: /^Application/ })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('heading', { name: 'En attente d\'envoi' })).toBeVisible()
   })
 })

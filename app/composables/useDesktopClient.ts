@@ -110,6 +110,28 @@ export const useDesktopClient = () => {
       case 'game-ended':
         await api.importMatch(item.matchId)
         return 'Partie importée'
+      case 'client-profile': {
+        const { profile } = item
+        const season = profile.season
+        const result = await api.reportClientProfile({
+          puuid: item.puuid,
+          riotId: item.riotId,
+          honor: profile.honor,
+          season: season
+            ? {
+                id: season.id,
+                split: season.split,
+                totalSplits: season.totalSplits,
+                startsOn: new Date(season.start).toISOString(),
+                endsOn: new Date(season.end).toISOString(),
+              }
+            : null,
+          previousSeasonId: profile.previousSeasonId,
+          queues: profile.queues,
+        })
+        const written = result.seasonsWritten
+        return written > 0 ? `Honneur et saisons enregistrés (${written} saison${written > 1 ? 's' : ''} écrite${written > 1 ? 's' : ''})` : 'Honneur et saisons enregistrés'
+      }
       default: {
         // A kind from an app newer than this page (the protocol was not bumped): kept for a page that
         // knows it, never acknowledged as done.

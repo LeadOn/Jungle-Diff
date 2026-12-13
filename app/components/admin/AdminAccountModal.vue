@@ -23,6 +23,7 @@ import AdminButton from './AdminButton.vue'
 import AdminResult from './AdminResult.vue'
 import AdminRiotIdInput from './AdminRiotIdInput.vue'
 import AdminRoute from './AdminRoute.vue'
+import AdminSeasonEditor from './AdminSeasonEditor.vue'
 import AdminSwitch from './AdminSwitch.vue'
 
 /**
@@ -344,6 +345,8 @@ const clearLinkResult = () => { linkResult.value = null }
           </div>
           <AdminResult v-if="linkResult" :tone="linkResult.ok ? 'success' : 'error'">{{ linkResult.text }}</AdminResult>
         </div>
+
+        <AdminSeasonEditor :player-id="id" />
 
         <div class="flex flex-col gap-1 rounded-3 bg-sunken px-3 py-2.5">
           <AdminRoute v-for="route in routes" :key="route">{{ route }}</AdminRoute>
