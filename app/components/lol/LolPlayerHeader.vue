@@ -9,6 +9,7 @@ import { getProfileIconUrl } from '~/utils/ddragon'
 import { championSplashUrl } from '~/utils/lol-champion'
 import { playerDisplayName } from '~/utils/lol-ladder'
 import { isSmurf } from '~/utils/lol-smurf'
+import { challengesLabel } from '~/utils/lol-challenges'
 
 const props = defineProps<{
   player: LeaguePlayer
@@ -69,6 +70,10 @@ const heroStyle = computed(() => (heroChampion.value
   ? { backgroundImage: `url('${championSplashUrl(heroChampion.value)}')` }
   : {}))
 
+/** Challenges and honor: read by the API from Riot and from the desktop app; nothing until then. */
+const challenges = computed(() => challengesLabel(props.player))
+const honorLevel = computed(() => props.player.lolHonorLevel ?? null)
+
 const externalSlug = computed(() => (props.player.riotGamesNickname && props.player.riotGamesTagLine
   ? `${encodeURIComponent(props.player.riotGamesNickname)}-${encodeURIComponent(props.player.riotGamesTagLine)}`
   : null))
@@ -103,6 +108,7 @@ const externalSlug = computed(() => (props.player.riotGamesNickname && props.pla
           <div class="flex min-w-0 flex-col items-start gap-1.5">
             <h1 class="type-d1 m-0 min-w-0 break-words text-on-night">{{ name }}</h1>
             <span v-if="player.riotGamesTagLine" class="type-mono text-[0.9375rem] text-on-night-2">#{{ player.riotGamesTagLine }}</span>
+            <span v-if="player.lolTitle" title="Titre porté dans le client LoL" class="text-[0.875rem] font-semibold italic text-on-night">« {{ player.lolTitle }} »</span>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -123,6 +129,14 @@ const externalSlug = computed(() => (props.player.riotGamesNickname && props.pla
             <span :id="syncLabelId" class="inline-flex h-7 items-center gap-[7px] rounded-1 bg-night/80 px-2.5 text-[12.5px] font-semibold text-on-night tabular-nums">
               <Icon name="lucide:refresh-cw" class="size-3 text-on-night-win" :class="{ 'animate-spin': isRefreshing }" />
               {{ isRefreshing ? 'Synchronisation…' : syncedAgoLabel }}
+            </span>
+            <span v-if="challenges" title="Points de défis, et rang parmi les joueurs" class="inline-flex h-7 items-center gap-[7px] rounded-1 bg-night/80 px-2.5 text-[12.5px] font-semibold text-on-night tabular-nums">
+              <Icon name="lucide:trophy" class="size-3" />
+              {{ challenges }}
+            </span>
+            <span v-if="honorLevel != null" title="Niveau d'honneur lu dans le client LoL" class="inline-flex h-7 items-center gap-[7px] rounded-1 bg-night/80 px-2.5 text-[12.5px] font-semibold text-on-night tabular-nums">
+              <Icon name="lucide:heart-handshake" class="size-3" />
+              Honneur {{ honorLevel }}
             </span>
             <template v-if="externalSlug">
               <span aria-hidden="true" class="mx-0.5 h-5 w-px bg-on-night-line" />

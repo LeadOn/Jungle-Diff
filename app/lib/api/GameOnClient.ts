@@ -2,7 +2,7 @@ import { BaseApiService, encodePathSegment as segment } from './BaseApiService'
 import type { RequestOptions } from './BaseApiService'
 import { AppError } from '../types/error'
 import { profilePictureProblem } from '~/utils/player-profile'
-import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolGameLinkDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolTradePartnerDto, LoLNuzlolTradeOfferRequest, LoLNuzlolTradeAnswer, LoLNuzlolAdminRunDto, LoLNuzlolAdminRunDocumentDto, LoLNuzlolAdminRunEditRequest } from '../types'
+import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolGameLinkDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolTradePartnerDto, LoLNuzlolTradeOfferRequest, LoLNuzlolTradeAnswer, LoLNuzlolAdminRunDto, LoLNuzlolAdminRunDocumentDto, LoLNuzlolAdminRunEditRequest, LoLMasteryDto, LoLApexDto, LoLCollectionDto, LoLRankedSeasonsDto, LoLRankedSeasonUpdateDto, LoLClientProfileReportDto, LoLClientProfileResultDto } from '../types'
 
 /**
  * What either coach route may answer.
@@ -104,6 +104,42 @@ export class GameOnClient extends BaseApiService {
     const params = new URLSearchParams({ queue, limit: String(limit) })
     if (days != null) params.set('days', String(days))
     return this.get<LoLRankChangeEntryDto[]>(`/lol/summoner/${segment(id)}/rank/changes?${params.toString()}`, GameOnClient.opts(signal))
+  }
+
+  /**
+   * An account's champion mastery, as the API's job last read it from Riot (every six hours). `null` on a
+   * `204`: never read, or an API before 8.12.0 (a `404` then, mapped by the caller).
+   */
+  public async getSummonerMastery(id: string | number, limit = 10, signal?: AbortSignal): Promise<LoLMasteryDto | null> {
+    return (await this.get<LoLMasteryDto | null>(`/lol/summoner/${segment(id)}/mastery?limit=${limit}`, GameOnClient.opts(signal))) || null
+  }
+
+  /** The champions and skins the desktop app read for an account; `null` when it never did. */
+  public async getSummonerCollection(id: string | number, signal?: AbortSignal): Promise<LoLCollectionDto | null> {
+    return (await this.get<LoLCollectionDto | null>(`/lol/summoner/${segment(id)}/collection`, GameOnClient.opts(signal))) || null
+  }
+
+  /** An account's ranks season by season (peak, end, lowest, each with its source); `null` for an unknown one. */
+  public async getSummonerSeasons(id: string | number, signal?: AbortSignal): Promise<LoLRankedSeasonsDto | null> {
+    return (await this.get<LoLRankedSeasonsDto | null>(`/lol/summoner/${segment(id)}/seasons`, GameOnClient.opts(signal))) || null
+  }
+
+  /** What Grandmaster and Challenger take in a queue; `null` before the API's first reading. */
+  public async getApexCutoffs(queueType: 'RANKED_SOLO_5x5' | 'RANKED_FLEX_SR', signal?: AbortSignal): Promise<LoLApexDto | null> {
+    return (await this.get<LoLApexDto | null>(`/lol/ranked/apex?queue=${queueType}`, GameOnClient.opts(signal))) || null
+  }
+
+  /**
+   * What the League client says of the signed-in player's own account (honor, the splits' peaks and ends),
+   * relayed from the desktop app's outbox. A `400` (unreadable report) or `403` (not their account) is final.
+   */
+  public reportClientProfile(report: LoLClientProfileReportDto, signal?: AbortSignal) {
+    return this.post<LoLClientProfileResultDto>('/lol/summoner/client-profile', report, GameOnClient.opts(signal))
+  }
+
+  /** Admin: writes one season of one account by hand; the League client never overwrites it. Answers the account's seasons. */
+  public updateRankedSeason(update: LoLRankedSeasonUpdateDto, signal?: AbortSignal) {
+    return this.put<LoLRankedSeasonsDto>('/lol/ranked/seasons', update, GameOnClient.opts(signal))
   }
 
   public refreshPlayer(id: string | number, signal?: AbortSignal) {

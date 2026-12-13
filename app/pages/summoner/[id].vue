@@ -14,7 +14,7 @@ import { longDayLabel, parisDayKey } from '~/utils/date'
 import { formatSigned } from '~/utils/number'
 import { buildFeed } from '~/utils/lol-feed'
 import type { FeedEntry } from '~/utils/lol-feed'
-import type { LeagueOfLegendsRank, LoLRankChangeEntryDto, LoLRankHistoryGranularity, LoLGameDto, LoLStatsPeriod, LoLNuzlolRunCardDto } from '~/lib/types'
+import type { LeagueOfLegendsRank, LoLRankChangeEntryDto, LoLRankHistoryGranularity, LoLGameDto, LoLStatsPeriod, LoLNuzlolRunCardDto, LoLMasteryDto, LoLRankedSeasonsDto, LoLApexDto, LoLCollectionDto } from '~/lib/types'
 import { nuzlolRunInProgress } from '~/utils/lol-nuzlol'
 import LolGameTabs from '~/components/lol/game/LolGameTabs.vue'
 import type { GameTab } from '~/components/lol/game/LolGameTabs.vue'
@@ -30,6 +30,11 @@ import DuosAside from '~/components/lol/DuosAside.vue'
 import PlayerNotFound from '~/components/lol/PlayerNotFound.vue'
 import LolGameCard from '~/components/lol/LolGameCard.vue'
 import LolLpBadge from '~/components/lol/LolLpBadge.vue'
+import MasteryAside from '~/components/lol/MasteryAside.vue'
+import SeasonsAside from '~/components/lol/SeasonsAside.vue'
+import LolCollection from '~/components/lol/LolCollection.vue'
+import { useDdragonChampions } from '~/composables/useDdragonChampions'
+import { APEX_TIERS } from '~/utils/lol-tier'
 
 type Period = '7j' | '30j' | 'all-time'
 
@@ -84,11 +89,16 @@ let nuzlolRequest: AbortController | null = null
 /** The history's games that one of the player's runs recorded (the API links them): a badge on their card. */
 const { links: nuzlolLinks, load: loadNuzlolLinks } = useNuzlolGameLinks()
 const nuzlolLinksRequest = new AbortController()
+/** Mastery, seasons, apex cutoffs and collection (API 8.12.0): read once after mount, whatever the filters. */
+const extrasRequest = new AbortController()
+/** Champion and skin names for the mastery and the collection, which the API sends by id. */
+const ddragonChampions = useDdragonChampions()
 
 onBeforeUnmount(() => {
   pageRequests.abort()
   nuzlolRequest?.abort()
   nuzlolLinksRequest.abort()
+  extrasRequest.abort()
 })
 
 /**
@@ -99,6 +109,7 @@ onBeforeUnmount(() => {
 onMounted(async () => {
   // Read at once, not on opening the tab: the tab says whether a run is in progress.
   void loadNuzlolRuns()
+  void loadProfileExtras()
   // Every game the history shows, as it grows or changes: only the new ones are asked about.
   watch(() => historyEntries.value.map(entry => entry.game.matchId), (matchIds) => {
     if (player.value) void loadNuzlolLinks(matchIds, player.value.id, nuzlolLinksRequest.signal)
@@ -138,11 +149,12 @@ const selectedQueueIds = ref<number[]>(initialQueues)
 const selectedRole = ref<string | null>(route.query.role as string || null)
 
 // --- Tabs: the games (KPIs, history, rail) and NuzLoL ---
-type ProfileTab = 'games' | 'nuzlol'
-const activeTab = ref<ProfileTab>(route.query.tab === 'nuzlol' ? 'nuzlol' : 'games')
+type ProfileTab = 'games' | 'nuzlol' | 'collection'
+const asProfileTab = (id: unknown): ProfileTab => (id === 'nuzlol' || id === 'collection' ? id : 'games')
+const activeTab = ref<ProfileTab>(asProfileTab(route.query.tab))
 
 function onTabChange(id: string) {
-  activeTab.value = id === 'nuzlol' ? 'nuzlol' : 'games'
+  activeTab.value = asProfileTab(id)
   updateQueryParams()
 }
 
@@ -235,7 +247,70 @@ const profileTabs = computed<GameTab[]>(() => [
     badge: nuzlolLive.value > 0 ? `${nuzlolLive.value} en cours` : null,
     live: nuzlolLive.value > 0,
   },
+  {
+    id: 'collection',
+    label: 'Collection',
+    icon: 'lucide:gem',
+    badge: collection.value ? `${collection.value.skinCount} skins` : null,
+  },
 ])
+
+// --- Beyond the games: mastery, seasons, apex cutoffs, collection (anonymous, after mount) ---
+const mastery = ref<LoLMasteryDto | null>(null)
+const seasons = ref<LoLRankedSeasonsDto | null>(null)
+const apex = ref<Record<string, LoLApexDto | null>>({})
+const collection = ref<LoLCollectionDto | null>(null)
+const collectionLoading = ref(false)
+const collectionFailed = ref(false)
+
+/**
+ * Each read on its own: one failing (or an API before 8.12.0 answering 404) leaves the others, and its
+ * block simply does not show. The apex cutoffs are only asked for an account ranked Master or above.
+ */
+/** A read whose failure only hides its block: `null` then, logged unless cancelled or an older API's 404. */
+async function quiet<T>(read: () => Promise<T | null>, what: string): Promise<T | null> {
+  try {
+    return await read()
+  } catch (e) {
+    if (!isAbortError(e) && errorStatusCode(e) !== 404) console.error(`[summoner] ${what} indisponible:`, e)
+    return null
+  }
+}
+
+async function loadProfileExtras() {
+  if (!player.value) return
+  const id = player.value.id
+  const signal = extrasRequest.signal
+  const apexQueues = [player.value.leagueOfLegendsSoloRank, player.value.leagueOfLegendsFlexRank]
+    .filter(rank => rank && APEX_TIERS.has(rank.tier.toUpperCase()))
+    .map(rank => rank!.queueType as 'RANKED_SOLO_5x5' | 'RANKED_FLEX_SR')
+  await Promise.all([
+    quiet(() => gameOnApi.getSummonerMastery(id, 10, signal), 'Maîtrise').then((value) => { mastery.value = value }),
+    quiet(() => gameOnApi.getSummonerSeasons(id, signal), 'Saisons').then((value) => { seasons.value = value }),
+    ...apexQueues.map(queue => quiet(() => gameOnApi.getApexCutoffs(queue, signal), 'Seuils apex')
+      .then((value) => { apex.value = { ...apex.value, [queue]: value } })),
+    loadCollection(),
+  ])
+}
+
+async function loadCollection() {
+  if (!player.value) return
+  collectionLoading.value = true
+  collectionFailed.value = false
+  try {
+    collection.value = await gameOnApi.getSummonerCollection(player.value.id, extrasRequest.signal)
+  } catch (e) {
+    if (isAbortError(e)) return
+    // An API before 8.12.0 lacks the route: no collection known, not a failure.
+    if (errorStatusCode(e) === 404) collection.value = null
+    else {
+      console.error('[summoner] Collection indisponible:', e)
+      collectionFailed.value = true
+    }
+  } finally {
+    if (!extrasRequest.signal.aborted) collectionLoading.value = false
+  }
+}
 
 async function loadNuzlolRuns() {
   if (!player.value) return
@@ -558,7 +633,7 @@ const groupedGames = computed(() => {
         @refresh="handleRefresh"
       />
 
-      <LolPlayerRanks :player="player" class="mt-4" />
+      <LolPlayerRanks :player="player" :seasons="seasons" :apex="apex" class="mt-4" />
 
       <LolGameTabs
         :tabs="profileTabs"
@@ -576,6 +651,16 @@ const groupedGames = computed(() => {
         :owner="player.riotGamesNickname || player.nickname"
         class="mt-3"
         @retry="loadNuzlolRuns"
+      />
+
+      <LolCollection
+        v-if="activeTab === 'collection'"
+        :collection="collection"
+        :champions="ddragonChampions"
+        :loading="collectionLoading"
+        :failed="collectionFailed"
+        class="mt-3"
+        @retry="loadCollection"
       />
 
       <!-- v-show, not v-if: the history keeps its pages and filters while NuzLoL is open. -->
@@ -731,6 +816,8 @@ const groupedGames = computed(() => {
             :loading="rankHistoryLoading"
             :changes-loading="rankChangesLoading"
           />
+          <SeasonsAside v-if="seasons && seasons.queues.length" :seasons="seasons" />
+          <MasteryAside v-if="mastery" :mastery="mastery" :champions="ddragonChampions" />
           <ChampionsAside :period="period" :stats="player.performanceStats" />
           <RolesAside :period="period" :stats="player.performanceStats" />
           <DuosAside :period="period" :stats="player.performanceStats" />

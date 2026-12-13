@@ -3,7 +3,7 @@
 //! Read fresh on every call and never stored here. Read-only toward the client, like the watcher.
 
 use crate::lcu::{self, Credentials, Reply};
-use crate::model::{ClientAccount, ClientData, CustomGamePayload};
+use crate::model::{ClientAccount, ClientData, ClientProfile, CustomGamePayload};
 use crate::parse;
 use serde_json::Value;
 
@@ -41,6 +41,30 @@ pub async fn read_custom_game(client: &reqwest::Client, credentials: &Credential
     CustomRead::Ready(CustomGamePayload { game, timeline })
 }
 
+/// Honor, the split running, the split before and each ranked queue's peaks and ends: what the profile report
+/// carries. None when the client gave none of it (still loading).
+pub async fn read_profile(client: &reqwest::Client, credentials: &Credentials) -> Option<ClientProfile> {
+    let get = |path: &'static str| async move {
+        match lcu::get(client, credentials, path).await {
+            Reply::Ok(value) => Some(value),
+            _ => None,
+        }
+    };
+    let (ranked, season, eos, honor) = tokio::join!(
+        get("/lol-ranked/v1/current-ranked-stats"),
+        get("/lol-seasons/v1/season/product/LOL"),
+        get("/lol-summoner-profiles/v1/get-lol-eos-rewards-view"),
+        get("/lol-honor-v2/v1/profile"),
+    );
+    let profile = ClientProfile {
+        honor: honor.as_ref().and_then(parse::honor),
+        season: season.as_ref().and_then(parse::client_season),
+        previous_season_id: eos.as_ref().and_then(parse::previous_season_id),
+        queues: ranked.as_ref().map(parse::client_profile_queues).unwrap_or_default(),
+    };
+    (profile.honor.is_some() || profile.season.is_some() || !profile.queues.is_empty()).then_some(profile)
+}
+
 async fn connect() -> Result<(reqwest::Client, Credentials, Value), String> {
     let credentials = lcu::find_credentials().await.ok_or(CLIENT_CLOSED)?;
     let client = lcu::http_client();
@@ -58,6 +82,8 @@ pub async fn read() -> Result<ClientData, String> {
         riot_id: parse::riot_id(&me),
         level: me.get("summonerLevel").and_then(Value::as_u64).unwrap_or(0) as u32,
         profile_icon_id: me.get("profileIconId").and_then(Value::as_u64).unwrap_or(0) as u32,
+        xp_since_last_level: me.get("xpSinceLastLevel").and_then(Value::as_u64).unwrap_or(0) as u32,
+        xp_until_next_level: me.get("xpUntilNextLevel").and_then(Value::as_u64).unwrap_or(0) as u32,
     };
     let summoner_id = me.get("summonerId").and_then(Value::as_u64).unwrap_or(0);
 
@@ -71,7 +97,7 @@ pub async fn read() -> Result<ClientData, String> {
             }
         }
     };
-    let (ranked, skins, champions, history) = tokio::join!(
+    let (ranked, skins, champions, history, profile) = tokio::join!(
         get("/lol-ranked/v1/current-ranked-stats".into()),
         get(format!("/lol-champions/v1/inventories/{summoner_id}/skins-minimal")),
         get(format!("/lol-champions/v1/inventories/{summoner_id}/champions-minimal")),
@@ -79,9 +105,16 @@ pub async fn read() -> Result<ClientData, String> {
             "/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex={}",
             HISTORY_DEPTH - 1
         )),
+        read_profile(&client, &credentials),
     );
 
     let custom_games = history.as_ref().map(|h| parse::client_custom_games(h, champions.as_ref())).unwrap_or_default();
+    let games = history.as_ref().map(parse::client_games).unwrap_or_default();
+    let owned_champion_ids = champions
+        .as_ref()
+        .and_then(parse::owned_champions)
+        .map(|keys| keys.iter().filter_map(|key| key.parse::<u32>().ok()).collect())
+        .unwrap_or_default();
     let (skins, champions_owned) = match (skins, champions) {
         (Some(skins), Some(champions)) => parse::client_skins(&skins, &champions),
         _ => (Vec::new(), 0),
@@ -93,6 +126,9 @@ pub async fn read() -> Result<ClientData, String> {
         skins,
         custom_games,
         history_depth: HISTORY_DEPTH,
+        owned_champion_ids,
+        games,
+        profile,
     })
 }
 

@@ -56,6 +56,156 @@ pub struct Status {
     pub update: Option<UpdateInfo>,
     /// This build draws the in-game overlays (`desktop_overlay_*`, from 1.2.0).
     pub overlays: bool,
+    /// The lobby the player is in (from 1.5.0), phase `Lobby`.
+    pub lobby: Option<Lobby>,
+    /// The queue search and its ready check (from 1.5.0), phases `Matchmaking` and `ReadyCheck`.
+    pub queue: Option<QueueSearch>,
+    /// The champion select (from 1.5.0), phase `ChampSelect`.
+    pub champ_select: Option<ChampSelect>,
+    /// The game in progress, beyond what `live` carries for the API (from 1.5.0): read from the same answer.
+    pub live_stats: Option<LiveStats>,
+    /// The game just ended (from 1.5.0), phases `WaitingForStats`, `PreEndOfGame` and `EndOfGame`.
+    pub end_of_game: Option<EndOfGame>,
+    /// League friends online (from 1.5.0), read every 30 s. The page shows those of the crew; it never sends them.
+    pub friends: Option<Vec<Friend>>,
+    /// `fullscreen`, `windowed` or `borderless` (from 1.5.0): the overlays need borderless.
+    pub window_mode: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lobby {
+    pub queue_id: Option<i64>,
+    pub members: Vec<LobbyMember>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LobbyMember {
+    /// "Name#TAG", None when the client hides it.
+    pub riot_id: Option<String>,
+    pub leader: bool,
+    /// The signed-in player.
+    pub me: bool,
+    /// The positions asked for, first choice first (`JUNGLE`, `FILL`…).
+    pub positions: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueSearch {
+    /// The client's `searchState`: `Searching`, `Found`…
+    pub state: String,
+    pub seconds_in_queue: u32,
+    pub estimated_seconds: Option<u32>,
+    /// A leaver penalty still to wait before the search starts.
+    pub penalty_seconds: u32,
+    pub ready_check: Option<ReadyCheck>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadyCheck {
+    /// `InProgress`, `EveryoneReady`, `StrangerNotReady`…
+    pub state: String,
+    /// `None`, `Accepted` or `Declined`: the player's own answer.
+    pub response: String,
+    /// Seconds since the game was found.
+    pub seconds: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChampSelect {
+    /// `PLANNING`, `BAN_PICK`, `FINALIZATION`, `GAME_STARTING`.
+    pub phase: Option<String>,
+    pub seconds_left: Option<u32>,
+    pub my_team: Vec<ChampSelectCell>,
+    pub their_team: Vec<ChampSelectCell>,
+    pub bans: ChampSelectBans,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChampSelectCell {
+    pub cell_id: i64,
+    /// The champion picked or hovered (the intent before the turn), None before.
+    pub champion_id: Option<u32>,
+    /// Locked in.
+    pub locked: bool,
+    /// `TOP`, `JUNGLE`, `MIDDLE`, `BOTTOM`, `UTILITY`, when the queue assigns positions.
+    pub position: Option<String>,
+    /// "Name#TAG", None when the client hides it (the other team, and allies in ranked).
+    pub riot_id: Option<String>,
+    pub me: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChampSelectBans {
+    pub mine: Vec<u32>,
+    pub theirs: Vec<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveStats {
+    pub level: u32,
+    pub gold: u32,
+    pub kills: u32,
+    pub deaths: u32,
+    pub assists: u32,
+    pub creep_score: u32,
+    pub ward_score: u32,
+    pub my_team: TeamScore,
+    pub their_team: TeamScore,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamScore {
+    pub kills: u32,
+    pub towers: u32,
+    pub dragons: u32,
+    pub barons: u32,
+    pub heralds: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EndOfGame {
+    pub game_id: i64,
+    pub champion_id: Option<u32>,
+    pub win: Option<bool>,
+    pub kills: u32,
+    pub deaths: u32,
+    pub assists: u32,
+    pub duration_seconds: u32,
+    pub mastery: Option<MasteryGain>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MasteryGain {
+    pub champion_id: u32,
+    pub level: u32,
+    pub points_gained: i64,
+    pub leveled_up: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Friend {
+    /// "Name#TAG": friends without both halves are left out, the page matches the crew on it.
+    pub riot_id: String,
+    /// `chat` (online), `away`, `dnd` (in game or busy), `mobile`.
+    pub availability: String,
+    /// The client's `gameStatus`: `outOfGame`, `inQueue`, `championSelect`, `inGame`…
+    pub game_status: Option<String>,
+    pub champion_id: Option<u32>,
+    pub queue_id: Option<i64>,
+    /// Epoch ms the status started (the game's start in game).
+    pub since: Option<u64>,
 }
 
 /// The in-game overlays, in the order `/desktop` lists them: the imposed build, a kill drop, an item outside
@@ -119,6 +269,52 @@ pub struct RankReport {
     pub after: RankReading,
 }
 
+/// What the client says of the account that Riot's API does not serve (from 1.5.0), relayed to
+/// `POST lol/summoner/client-profile`. Compared whole: an unchanged reading is not sent again.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientProfile {
+    pub honor: Option<ClientHonor>,
+    pub season: Option<ClientSeason>,
+    /// Riot's season id of the split before (the end-of-season view's).
+    pub previous_season_id: Option<i64>,
+    pub queues: Vec<ClientProfileQueue>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientHonor {
+    pub level: u32,
+    /// None when the client gives none (-1).
+    pub checkpoint: Option<u32>,
+}
+
+/// The split running now, as `/lol-seasons/v1/season/product/LOL` gives it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientSeason {
+    /// Riot's season id, which counts splits (23 = 2026 split 3).
+    pub id: i64,
+    pub split: Option<u32>,
+    pub total_splits: Option<u32>,
+    /// Epoch ms.
+    pub start: u64,
+    pub end: u64,
+}
+
+/// One ranked queue beyond its current rank. "Previous" is the split before, not the year before.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientProfileQueue {
+    pub queue_type: String,
+    pub highest_tier: Option<String>,
+    pub highest_division: Option<String>,
+    pub previous_end_tier: Option<String>,
+    pub previous_end_division: Option<String>,
+    pub previous_highest_tier: Option<String>,
+    pub previous_highest_division: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomGamePayload {
@@ -146,6 +342,9 @@ pub enum OutboxPayload {
     RankReport { match_id: String, report: RankReport },
     #[serde(rename_all = "camelCase")]
     CustomGame { match_id: String, payload: CustomGamePayload },
+    /// From 1.5.0: honor and the splits' peaks and ends, for the profile.
+    #[serde(rename_all = "camelCase")]
+    ClientProfile { puuid: String, riot_id: Option<String>, profile: ClientProfile },
 }
 
 impl OutboxPayload {
@@ -155,7 +354,7 @@ impl OutboxPayload {
             OutboxPayload::GameEnded { match_id, .. }
             | OutboxPayload::RankReport { match_id, .. }
             | OutboxPayload::CustomGame { match_id, .. } => Some(match_id),
-            OutboxPayload::Skins { .. } => None,
+            OutboxPayload::Skins { .. } | OutboxPayload::ClientProfile { .. } => None,
         }
     }
 }
@@ -187,6 +386,32 @@ pub struct ClientData {
     pub custom_games: Vec<ClientCustomGame>,
     /// How many games of history were looked through for them.
     pub history_depth: u32,
+    /// The champions owned by key (from 1.5.0).
+    pub owned_champion_ids: Vec<u32>,
+    /// Every game of the history read, newest first (from 1.5.0).
+    pub games: Vec<ClientGame>,
+    /// Honor, the split running and the one before (from 1.5.0): what the profile report carries.
+    pub profile: Option<ClientProfile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientGame {
+    pub match_id: String,
+    pub game_id: i64,
+    /// Epoch ms.
+    pub created_at: i64,
+    pub duration_seconds: u32,
+    pub queue_id: i64,
+    pub game_mode: String,
+    pub custom: bool,
+    /// A remake or an aborted game.
+    pub complete: bool,
+    pub champion_id: u32,
+    pub win: bool,
+    pub kills: u32,
+    pub deaths: u32,
+    pub assists: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -196,6 +421,9 @@ pub struct ClientAccount {
     pub riot_id: Option<String>,
     pub level: u32,
     pub profile_icon_id: u32,
+    /// From 1.5.0.
+    pub xp_since_last_level: u32,
+    pub xp_until_next_level: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -210,6 +438,8 @@ pub struct ClientRankedQueue {
     pub wins: u32,
     pub losses: u32,
     pub provisional_games_remaining: u32,
+    /// Days before inactivity starts costing LP (Diamond and above), None when the client gives none (from 1.5.0).
+    pub decay_days: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

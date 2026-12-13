@@ -234,6 +234,23 @@ télécharge WebView2 s'il manque.
    champion acheté dans le client (pas un loué ni la rotation gratuite) apparaît au relevé suivant (10 min au plus, ou au redémarrage).
 10. Fermer la fenêtre principale : l'application doit quitter (les overlays ne la gardent pas ouverte).
 
+### Vérifier le client en direct (depuis 1.5.0)
+
+Les formes du salon, de la file, de la sélection, des amis et de la fin de partie n'ont pas encore été
+relevées dans un vrai client : chaque lecture est optionnelle, et un champ manquant laisse son bloc vide sans
+rien casser. À vérifier une fois, en notant ce qui manque :
+
+1. `/desktop`, « Maintenant » : un salon à deux (membres, chef, postes demandés), la file (temps, estimation,
+   partie trouvée, acceptée), une sélection (cellules, survol puis verrouillage, bannis, minuteur, adversaire de
+   lane et jungler en draft), une partie (KDA, sbires, or, tours, dragons, hérauts, barons), l'écran de fin
+   (résultat, KDA, maîtrise gagnée).
+2. « Crew en ligne » : un membre du crew ami sur League apparaît, en partie avec son champion.
+3. « Application » : avec League en plein écran ou fenêtré, l'avertissement « Sans bordure » s'affiche.
+4. Journal des relais : « Honneur et saisons du client » part à la connexion, puis environ deux minutes après une
+   partie si un pic a changé, jamais deux fois à l'identique. Le profil montre ensuite le pic du split en cours,
+   la fin et le pic du précédent, et l'honneur (API 8.12.0).
+5. Un compte Diamond ou plus proche de l'inactivité : « perte de LP dans N j » sous son rang (onglet Compte).
+
 ---
 
 ## 3. Publier

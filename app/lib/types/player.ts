@@ -41,6 +41,20 @@ export interface LeaguePlayer {
    * (`GET /lol/summoner`); `null` when the account played nothing over the month.
    */
   mainChampionName?: string | null;
+  /** Challenges (challenges-v1), read every six hours by the API; absent from an API before 8.12.0. */
+  lolChallengePoints?: number | null;
+  /** IRON to CHALLENGER, the challenges' own tier. */
+  lolChallengeLevel?: string | null;
+  /** Share of players above, 0 to 1 (0.004 = top 0.4 %). */
+  lolChallengePercentile?: number | null;
+  lolTitleId?: string | null;
+  /** The title worn, in French, `null` when none or unknown to CommunityDragon. */
+  lolTitle?: string | null;
+  lolExtrasRefreshedOn?: string | null;
+  /** Honor, read by the desktop app from the League client (0 to 5). */
+  lolHonorLevel?: number | null;
+  lolHonorCheckpoint?: number | null;
+  lolHonorReadOn?: string | null;
   performanceStats: LoLSummonerPerformanceStats | null;
 }
 

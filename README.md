@@ -35,12 +35,12 @@ crew member can edit their own profile and play their own NuzLoL run.
 | | |
 | --- | --- |
 | **Accueil** `/` | The crew's week in one page: a headline written from the data ("Le crew a lâché 107 LP cette semaine."), the week day by day, who is in game right now, the ladder with its podium and rank scale, the recent games, the player of the week, the month's records and the crew's champions. |
-| **Profils** `/summoner/[id]` | A player's hero over their main champion's splash, Solo/Duo and Flex cards, performance KPIs over a period, LP progression with one bar per ranked game, champions, roles, duos and the match history; a NuzLoL tab lists the player's runs, in progress first. |
+| **Profils** `/summoner/[id]` | A player's hero over their main champion's splash, Solo/Duo and Flex cards, performance KPIs over a period, LP progression with one bar per ranked game, champions, roles, duos and the match history; under each rank the split's peak, the previous split's end and, from Master up, the distance to the next tier's cutoff; the ranked seasons (peak, end and lowest of every split), champion mastery, the title, challenges and honor; a Collection tab (skins and champions owned, read by the desktop app) and a NuzLoL tab listing the player's runs, in progress first. |
 | **Parties** `/game/[id]/[playerId]` | One game in five tabs: scoreboards with advanced stats, a film of the game (minimap, gold race, kill feed), performance charts, the AI coach's report and the raw data. LP won or lost, summoner spells and runes on every row; the whole rune page in its unfolded panel, drawn as the League client draws it. |
 | **Stats** `/stats` | The crew's all-time records, one award per card, filterable by queue, period and smurfs. |
 | **rAImmus** | The AI coach (Rammus + AI): a synthesis of a game, what went well, what to work on and a mark out of ten, generated on demand behind a queue. |
 | **NuzLoL** `/nuzlol` | A League Nuzlocke played on the crew's real ranked games: starters, a case-opening wheel, kill drops, fusion eggs, levels, evolutions, a shop and a memorial for the fallen. Its own game-like skin. |
-| **Application de bureau** `desktop/` | JungleDiff in its own window for macOS and Windows, reading the League client: owned skins, the game in progress, exact LP, custom games and missed games, relayed to the API with the player's session. |
+| **Application de bureau** `desktop/` | JungleDiff in its own window for macOS and Windows, reading the League client: the lobby, the queue, the champion select with the crew named, the game in progress and its end, the crew online, owned skins, exact LP, honor and each split's peak, custom games and missed games, relayed to the API with the player's session. |
 | **Nouveautés** `/changelog` | The players' changelog of the site and of the desktop app, written PR by PR and shipped with the site; a « Quoi de neuf » dialog shows what changed at the first visit after an update. |
 | **Admin** `/admin` | For `gameon_admin` holders: accounts, smurfs, crew membership, match resyncs, custom game imports, LP recomputes, coach regenerations and hand edits of NuzLoL runs. |
 
@@ -372,8 +372,8 @@ Normale, where no elo is readable).
 <img src="./desktop/src-tauri/icons/128x128.png" alt="" width="64" align="right" />
 
 A Tauri 2 app for macOS and Windows, version 1.1.0 released (1.2.0, the in-game overlays, 1.3.0,
-their close button and the assists read for support drops, and 1.4.0, the champions owned, written but not
-released yet): the live site
+their close button and the assists read for support drops, 1.4.0, the champions owned, and 1.5.0, the client
+live on `/desktop` with honor and the splits' peaks, written but not released yet): the live site
 in its own window, plus a native
 side (Rust) that reads the player's League client — which no web page can reach (random port and
 password, a certificate signed by Riot's own root, closed CORS). It replaces the Node bridge removed
@@ -408,9 +408,19 @@ on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.
   overlay until the next game (`/desktop` shows it again). `/desktop` turns them on or off and places all three at once
   (« Disposer les overlays »); the app remembers where they sit. League must run « Sans bordure ». One poll of `POST lol/nuzlol/me/live` in the main window feeds them and the live
   band.
-- **What the client knows can be browsed** on `/desktop` inside the app: ranks as the client reads them,
-  owned skins (searchable, with their French names), and the custom games of the client's last 100
-  games, each linked to JungleDiff when stored or importable in one click.
+- **`/desktop` follows the client** inside the app: a night hero (account, level and XP, state), « Maintenant »
+  phase by phase (closed, in the client, the lobby with its positions, the queue and its ready check, the champion
+  select with the crew named, the lane opponent, the allied jungler, the bans and the player's mastery, the game
+  with its scoreboard, the end of game with the mastery won), four tabs — Compte (ranks with the split's peak and
+  the previous split, inactivity, honor, challenges, mastery), Collection (owned skins), Historique (the client's
+  latest games, the custom games to import, the catch-up), Application (overlays, outbox, relay log, the
+  « Sans bordure » warning) — and a side column: the crew online (League friends who are crew members, matched by
+  Riot ID; the rest of the list never leaves the app), tonight's games with the next Solo/Duo's LP stakes, the
+  account's NuzLoL runs. Everything beyond the phase and the game in progress needs app 1.5.0; an older app keeps
+  the page, each block saying what it lacks.
+- **Honor and splits (1.5.0)**: at connection and two minutes after a game, the app reads honor, the split
+  running, the split before and each ranked queue's peaks and ends, and queues a `client-profile` item when they
+  changed; the page relays it to `POST lol/summoner/client-profile` (API 8.12.0), which keeps them on the profile.
 - **API routes it uses** (GameOn-API branch `features/desktop-client`): `POST lol/nuzlol/me/skins`
   (now any of the player's accounts, smurfs included), `POST lol/nuzlol/me/live`,
   `POST lol/match/{id}/import`, and two new ones — `POST lol/match/{id}/client-rank` (exact LP from the
