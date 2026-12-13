@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-2.1.0-2f6f5e" />
+  <img alt="Version" src="https://img.shields.io/badge/version-2.8.0-2f6f5e" />
   <img alt="Nuxt" src="https://img.shields.io/badge/Nuxt-4.7-00DC82?logo=nuxt&logoColor=white" />
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" />
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8D8?logo=tauri&logoColor=white" />
@@ -448,6 +448,15 @@ Each action prints the API route it calls. A few API behaviours shape the screen
   API has that route, a `404` from it falls back to `PATCH /Player`.
 - On `/settings`, `PATCH /Player/me` answers `409` when the Riot ID belongs to another account and
   saves nothing: the page says so, and uploads the profile picture only after a successful save.
+- Text fields have the API's column limits (nickname 50, full name 100, Riot name 150, tag 10,
+  `app/utils/player-profile.ts`), set as `maxlength` on the fields; beyond them `PATCH /Player/me`,
+  `PATCH /Player` and `PATCH /lol/Summoner/{id}/admin` answer `400` with an English sentence
+  (`nickname is longer than 50 characters.`), which `/settings` and the account dialog put in French.
+  A profile picture over 5 MB is refused before it is sent (the API answers `413`).
+- `PATCH /lol/Summoner/{id}` is throttled per account for anyone but `gameon_admin`: within two minutes
+  of a refresh it serves the stored data without calling Riot, and does not say so. The profile's
+  « Rafraîchir » waits as long after a refresh, per account, remembered in `localStorage`. The crew-wide
+  `PATCH /lol/Summoner/ranks` (five minutes) is only called from the admin space, which is not throttled.
 - `PATCH /lol/Summoner/{id}/admin` answers `200` even when it changed nothing (unknown Riot ID, or one
   already taken): the screen compares the Riot ID it gets back. It also looks the account up again by
   `keycloakId`, which on an account without one (a smurf) targets another account — so the Riot ID is
@@ -491,6 +500,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
+| 2.8.0 | 2026-12-13 | First release written by the players' changelog: « Quoi de neuf » after an update and the « Nouveautés » page, for the site and the desktop app. Settings, the admin account modal and the Riot ID fields stop at the GameOn API's column lengths, and a refused field is named in French; a profile picture over 5 MB is refused before upload; a summoner's « Rafraîchir » waits out the API's 2-minute delay (admins never wait). Every dependency updated to its latest version (Nuxt 4.7.1, Vue 3.5.47, Playwright 1.66, Tailwind 4.3.5…), except TypeScript, kept on 6.0.3; `h3` 1 is now a declared dependency. Desktop app: crates updated (Tauri 2.13.1, reqwest 0.13, sysinfo 0.40, base64 0.23), no new app version. |
 | 2.7.5 | 2026-12-12 | Unit tests: Vitest runs on the pure helpers (`npm run test:unit`, 48 tests over NuzLoL's rules display, rune pages, admin diff, picker search, the mountain's pace and the Data Dragon catalogue). NuzLoL fixes: on another run's page, the « Game en cours » band no longer shows the status of the run the game is played for; the mountain keeps its place when a re-read redraws it. Desktop app (still 1.4.0, unreleased): an overlay whose move was cut short by a placement gives its clicks back to the game. |
 | 2.7.4 | 2026-12-12 | NuzLoL code quality and accessibility. The run page's tabs are a real tablist (arrow keys), its run menu a plain list of actions, and the mountain is one stop for the Tab key, the arrows walking the trail. The champion sheet and the egg dialog keep the keyboard inside, and Escape closes only the dialog on top. The naming card puts the cursor in its field. A Normale run says « pts », not « LP », in the journal, the memorial and the sheet. An abandoned run reads « Abandonnée » everywhere; a kit set by an admin says so. Helpers the components had copied (item names, spell icons, art fallback, ownership, the rune page being built) live in one place; the wheel and rules tabs are components of their own; the NuzLoL types are split in two and the API's fixed values typed. |
 | 2.7.3 | 2026-12-12 | NuzLoL performance. The run page loads the adventure and the team first, the other tabs when opened (its first chunk goes from 181 to 83 kB). The run is held shallow, the mountain is rebuilt only when what it draws changed, and finds the trail's height by binary search. The journal shows 30 games or entries at a time. The pickers' search normalises each option once. The admin editor's change list visits the document once instead of re-serialising it at every level. The Data Dragon catalogue is kept a day by the browser. Outside the desktop app, the browser no longer downloads the live game poll. |

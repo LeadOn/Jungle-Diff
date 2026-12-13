@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { RIOT_NAME_MAX_LENGTH, RIOT_TAG_MAX_LENGTH } from '~/utils/player-profile'
+
 /** A Riot ID typed as its two halves, game name and tag, around the `#` that joins them. */
 withDefaults(defineProps<{
   name: string
@@ -32,6 +34,7 @@ const read = (event: Event) => (event.target as HTMLInputElement).value
       :value="name"
       :aria-label="nameLabel"
       :placeholder="namePlaceholder"
+      :maxlength="RIOT_NAME_MAX_LENGTH"
       :disabled="disabled"
       spellcheck="false"
       autocomplete="off"
@@ -45,6 +48,7 @@ const read = (event: Event) => (event.target as HTMLInputElement).value
       :value="tag"
       :aria-label="tagLabel"
       placeholder="EUW"
+      :maxlength="RIOT_TAG_MAX_LENGTH"
       :disabled="disabled"
       spellcheck="false"
       autocomplete="off"

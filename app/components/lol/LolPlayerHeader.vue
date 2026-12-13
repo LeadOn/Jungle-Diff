@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useRuntimeConfig } from '#app'
 import type { LeaguePlayer } from '~/lib/types'
 import { formatDistanceToNow } from 'date-fns'
@@ -14,6 +14,8 @@ const props = defineProps<{
   player: LeaguePlayer
   currentLoLPatch: string
   isRefreshing?: boolean
+  /** Wait before the account may be refreshed again (« 1 min 30 »), `null` when it may be now. */
+  refreshWait?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -25,8 +27,11 @@ const apiUrl = config.public.gameOnApiUrl
 const lolStore = useLolStore()
 
 const name = computed(() => playerDisplayName(props.player))
+const syncLabelId = useId()
 
 const syncedAgoLabel = computed(() => {
+  // Right after a refresh, the API would not call Riot again yet: say when the button comes back.
+  if (props.refreshWait) return `Déjà à jour · réessayez dans ${props.refreshWait}`
   if (props.player.lolRefreshedOn) {
     const date = new Date(props.player.lolRefreshedOn)
     if (!isNaN(date.getTime())) return 'Synchro il y a ' + formatDistanceToNow(date, { locale: fr })
@@ -115,7 +120,7 @@ const externalSlug = computed(() => (props.player.riotGamesNickname && props.pla
               <span class="size-[22px] rounded-full bg-night-2 bg-cover bg-center" :style="primaryIconStyle" />
               Smurf de {{ playerDisplayName(primaryPlayer) }} →
             </NuxtLink>
-            <span class="inline-flex h-7 items-center gap-[7px] rounded-1 bg-night/80 px-2.5 text-[12.5px] font-semibold text-on-night">
+            <span :id="syncLabelId" class="inline-flex h-7 items-center gap-[7px] rounded-1 bg-night/80 px-2.5 text-[12.5px] font-semibold text-on-night tabular-nums">
               <Icon name="lucide:refresh-cw" class="size-3 text-on-night-win" :class="{ 'animate-spin': isRefreshing }" />
               {{ isRefreshing ? 'Synchronisation…' : syncedAgoLabel }}
             </span>
@@ -149,7 +154,8 @@ const externalSlug = computed(() => (props.player.riotGamesNickname && props.pla
           variant="night"
           size="lg"
           :busy="isRefreshing"
-          :disabled="isRefreshing"
+          :disabled="isRefreshing || !!refreshWait"
+          :aria-describedby="refreshWait ? syncLabelId : undefined"
           @click="emit('refresh')"
         >
           <Icon name="lucide:refresh-cw" class="size-4" :class="{ 'animate-spin': isRefreshing }" />

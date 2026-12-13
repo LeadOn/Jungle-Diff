@@ -3,8 +3,11 @@ import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter, useAsyncData } from '#app'
 import { useGameOnLol } from '~/composables/useGameOnLol'
 import { errorStatusCode, isAbortError } from '~/lib/types/error'
+import { useAuthStore } from '~/stores/auth'
 import { useLolStore } from '~/stores/lol'
 import { usePatchStore } from '~/stores/patch'
+import { useRefreshCooldown } from '~/composables/useRefreshCooldown'
+import { SUMMONER_REFRESH_COOLDOWN_MS, SUMMONER_REFRESH_STORAGE_KEY, formatCooldown } from '~/utils/refresh-cooldown'
 import { roleIconUrl } from '~/utils/lol-role'
 import { formatQueue } from '~/lib/utils/lol'
 import { longDayLabel, parisDayKey } from '~/utils/date'
@@ -49,6 +52,19 @@ const isValidPlayerId = /^\d+$/.test(playerId)
 
 const isRefreshing = ref(false)
 const isRetrying = ref(false)
+
+/**
+ * The API skips Riot for two minutes after a visitor refreshed this account, without saying so: the
+ * button waits as long, per account (`useRefreshCooldown`). Admins are never held back upstream, so
+ * not here either. Created before the `await` below: it registers lifecycle hooks.
+ */
+const authStore = useAuthStore()
+const refreshCooldown = useRefreshCooldown(SUMMONER_REFRESH_STORAGE_KEY, SUMMONER_REFRESH_COOLDOWN_MS)
+const refreshWait = computed(() => {
+  if (authStore.isAdmin || !isValidPlayerId) return null
+  const left = refreshCooldown.remainingMs(playerId)
+  return left > 0 ? formatCooldown(left) : null
+})
 
 /**
  * Secondary requests (ranks, queues, match history) are triggered by hand and must be cancelled
@@ -278,10 +294,12 @@ async function retryLoadPlayer() {
 }
 
 async function handleRefresh() {
-  if (!player.value) return
+  if (!player.value || refreshWait.value) return
   isRefreshing.value = true
   try {
     await gameOnApi.refreshPlayer(player.value.id, pageRequests.signal)
+    // Held once the API answered: a call that failed may be tried again at once.
+    if (!authStore.isAdmin) refreshCooldown.record(playerId)
     await reloadPlayer()
     await loadSecondaryData()
   } catch (e) {
@@ -536,6 +554,7 @@ const groupedGames = computed(() => {
         :player="player"
         :current-lo-l-patch="patchStore.currentPatch"
         :is-refreshing="isRefreshing"
+        :refresh-wait="refreshWait"
         @refresh="handleRefresh"
       />
 

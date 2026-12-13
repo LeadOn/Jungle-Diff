@@ -1,7 +1,9 @@
 export interface PlayerDto {
   id: number;
-  keycloakId: string | null;
-  fullName: string | null;
+  /** Written by the API for `gameon_admin` tokens only; absent otherwise. */
+  keycloakId?: string | null;
+  /** Written by the API for signed-in users only; absent for an anonymous reader. */
+  fullName?: string | null;
   nickname: string;
   profilePictureUrl: string | null;
   riotGamesNickname: string | null;

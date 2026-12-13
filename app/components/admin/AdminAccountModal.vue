@@ -16,6 +16,7 @@ import {
   linkSmurfErrorMessage,
   sameRiotId,
 } from '~/utils/lol-admin'
+import { FULL_NAME_MAX_LENGTH, NICKNAME_MAX_LENGTH, inputRefusalMessage } from '~/utils/player-profile'
 import AdminModal from './AdminModal.vue'
 import AdminAccountIcon from './AdminAccountIcon.vue'
 import AdminButton from './AdminButton.vue'
@@ -127,7 +128,7 @@ const routes = computed(() => {
 const updatePlayer = (archived: boolean) => api.updatePlayer({
   id,
   // Sent back as read: the API overwrites it, and a blank one would detach the Keycloak user.
-  keycloakId: props.account.keycloakId,
+  keycloakId: props.account.keycloakId ?? null,
   nickname: form.nickname.trim(),
   fullName: form.fullName.trim(),
   archived,
@@ -184,9 +185,10 @@ const save = async () => {
   } catch (error) {
     if (isAbortError(error)) return
     console.error('[admin] Account update failed:', error)
+    // A 400 says which field is refused (too long, nickname empty): its reason, put in French.
     const reason = error instanceof Error && error.message === 'riot-id-rejected'
       ? 'Riot ID refusé : Riot ne le connaît pas, ou un autre compte l\'utilise déjà.'
-      : adminErrorMessage(error, 'L\'API a refusé la modification.')
+      : inputRefusalMessage(error) ?? adminErrorMessage(error, 'L\'API a refusé la modification.')
     saveError.value = done.length ? `${done.join(', ')} : enregistré. Ensuite, ${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : reason
   } finally {
     saving.value = false
@@ -254,11 +256,11 @@ const clearLinkResult = () => { linkResult.value = null }
           <div class="grid grid-cols-2 gap-2.5">
             <label class="flex flex-col gap-1.5">
               <span class="text-[13px] font-semibold text-ink">Pseudo</span>
-              <input v-model="form.nickname" class="field" autocomplete="off">
+              <input v-model="form.nickname" :maxlength="NICKNAME_MAX_LENGTH" class="field" autocomplete="off">
             </label>
             <label class="flex flex-col gap-1.5">
               <span class="text-[13px] font-semibold text-ink">Nom complet</span>
-              <input v-model="form.fullName" class="field" autocomplete="off">
+              <input v-model="form.fullName" :maxlength="FULL_NAME_MAX_LENGTH" class="field" autocomplete="off">
             </label>
           </div>
         </div>

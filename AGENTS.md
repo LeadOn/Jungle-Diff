@@ -673,6 +673,11 @@ Each of these is easy to reintroduce and hard to diagnose.
 - The profile hero's splash is read once (crew list's `mainChampionName`, else the first
   `championStats` captured at setup): it must not change with the period filter.
 - The game tabs are `<button role="tab">`: query them by the `tab` role.
+- « Rafraîchir » (`PATCH /lol/summoner/{id}`) is throttled by the API per account for anyone but
+  `gameon_admin`: within 2 minutes of a refresh it serves the stored data without calling Riot, in the same
+  shape. The button waits as long after a refresh (`useRefreshCooldown`, `app/utils/refresh-cooldown.ts`,
+  `localStorage['jd-summoner-refreshed']`), the sync chip saying when; not for an admin. The crew-wide
+  `PATCH /lol/summoner/ranks` (5 min) is called by the admin space only, which the API does not throttle.
 
 **Coach**
 - A first `404` means nobody asked yet (map it to `null` inside the handler); a `404` while polling
@@ -696,6 +701,12 @@ Each of these is easy to reintroduce and hard to diagnose.
   older API, `AdminAccountModal` falls back to `PATCH /player`.
 - `PATCH /player/me` answers `409` when the Riot ID is taken and then saves nothing; `/settings`
   uploads the picture only after a successful save.
+- Text fields carry the API's column limits as `maxlength` (`app/utils/player-profile.ts`: nickname 50,
+  full name 100, Riot name 150, tag 10). A longer or empty one is a `400` whose body is an English sentence
+  (`nickname is longer than 50 characters.`, in the error's `details`): `inputRefusalMessage` puts it in
+  French; any other sentence is never shown, the caller keeps its own French message. A picture over 5 MB is refused before it is sent (`profilePictureProblem`; upstream a `413`).
+- The API writes `keycloakId` only for a `gameon_admin` token and `fullName` only for a signed-in user,
+  wherever a player is embedded; otherwise the field is **absent**, not `null` (both optional in the types).
 - `PATCH /lol/summoner/{id}/admin` answers `200` even when it changed nothing: compare with
   `sameRiotId`. Never use it on an account without `keycloakId` (an API bug matches another smurf):
   the field is disabled there.
@@ -770,8 +781,12 @@ Each of these is easy to reintroduce and hard to diagnose.
   `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL` (default: the repository's latest GitHub release),
   `NUXT_DESKTOP_RELEASES_REPO` (default `LeadOn/Jungle-Diff`).
 - Keycloak must allow `<origin>/api/auth/callback` as a redirect URI.
-- `typescript` is pinned to `^6.0.3`: `typescript-eslint` still declares `<6.1.0`. Re-check before
-  bumping.
+- `typescript` is pinned to `^6.0.3`: `typescript-eslint` still declares `<6.1.0`, and TypeScript 7 (the
+  native port) ships no compiler API, which `vue-tsc` and `typescript-eslint` load (both crash on it).
+  Re-check before bumping.
+- `h3` is a direct dependency on Nitro's major (`^1.15.11`): the server routes import it, and `devframe`
+  (under `@nuxt/fonts` and `@nuxt/eslint`) brings h3 2, which npm may otherwise hoist to the top of
+  `node_modules` — the server's types (and imports) then follow the wrong major. Move it with Nitro.
 - `overrides` force `tar` `^8.1.5` (under `@mapbox/node-pre-gyp`) and `minimatch` `^11.0.11` (under
   `readdir-glob`) past advisories; both build-time only. Drop each once its parent allows the fixed
   range, then rerun `npm audit` and `npm run build`.
