@@ -1,6 +1,6 @@
 {
   "name": "junglediff",
-  "version": "2.7.5",
+  "version": "2.8.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -22,27 +22,28 @@
   },
   "dependencies": {
     "@pinia/nuxt": "^1.0.3",
-    "chart.js": "^4.6.1",
+    "chart.js": "^4.6.3",
     "date-fns": "^4.4.0",
-    "nuxt": "^4.6.2",
+    "h3": "^1.15.11",
+    "nuxt": "^4.7.1",
     "pinia": "^4.1.0",
-    "vue": "^3.5.44",
-    "vue-chartjs": "^5.3.4"
+    "vue": "^3.5.47",
+    "vue-chartjs": "^5.3.7"
   },
   "devDependencies": {
-    "@iconify-json/lucide": "^1.2.147",
+    "@iconify-json/lucide": "^1.2.166",
     "@nuxt/eslint": "^1.17.0",
-    "@nuxt/fonts": "^1.0.1",
-    "@nuxt/icon": "^2.5.1",
-    "@playwright/test": "^1.64.1",
-    "@tailwindcss/vite": "^4.3.3",
-    "@types/node": "^26.6.5",
-    "eslint": "^10.13.0",
-    "subset-font": "^2.9.0",
-    "tailwindcss": "^4.3.3",
+    "@nuxt/fonts": "^1.2.2",
+    "@nuxt/icon": "^2.6.5",
+    "@playwright/test": "^1.66.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "subset-font": "^2.10.0",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.3.13"
+    "vue-tsc": "^3.4.1"
   },
   "overrides": {
     "@mapbox/node-pre-gyp": {

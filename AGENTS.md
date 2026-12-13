@@ -781,8 +781,12 @@ Each of these is easy to reintroduce and hard to diagnose.
   `NUXT_PUBLIC_DESKTOP_DOWNLOAD_URL` (default: the repository's latest GitHub release),
   `NUXT_DESKTOP_RELEASES_REPO` (default `LeadOn/Jungle-Diff`).
 - Keycloak must allow `<origin>/api/auth/callback` as a redirect URI.
-- `typescript` is pinned to `^6.0.3`: `typescript-eslint` still declares `<6.1.0`. Re-check before
-  bumping.
+- `typescript` is pinned to `^6.0.3`: `typescript-eslint` still declares `<6.1.0`, and TypeScript 7 (the
+  native port) ships no compiler API, which `vue-tsc` and `typescript-eslint` load (both crash on it).
+  Re-check before bumping.
+- `h3` is a direct dependency on Nitro's major (`^1.15.11`): the server routes import it, and `devframe`
+  (under `@nuxt/fonts` and `@nuxt/eslint`) brings h3 2, which npm may otherwise hoist to the top of
+  `node_modules` — the server's types (and imports) then follow the wrong major. Move it with Nitro.
 - `overrides` force `tar` `^8.1.5` (under `@mapbox/node-pre-gyp`) and `minimatch` `^11.0.11` (under
   `readdir-glob`) past advisories; both build-time only. Drop each once its parent allows the fixed
   range, then rerun `npm audit` and `npm run build`.
