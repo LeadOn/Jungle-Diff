@@ -1,20 +1,13 @@
 import type { LoLNuzlolKit, LoLNuzlolMetaDto, LoLNuzlolMetaRuneDto, LoLNuzlolMetaRuneTreeDto, LoLNuzlolRunePage } from '~/lib/types'
-import { STAT_SHARDS } from '~/utils/lol-loadout'
+import { SHARD_ROWS, runeIconUrl, runePageView } from '~/utils/lol-rune-page'
+import type { RuneCell, RunePageView, RunePicks, RuneTree } from '~/utils/lol-rune-page'
 
 /**
  * A rune page built the way the League client builds it: a primary tree, its keystone and one rune per row, a
  * secondary tree (another one) and two runes from two of its rows, one stat shard per row. The pickers (the
- * level 2 change, the admin editor) only offer what fits; the API checks the page again and has the last word.
+ * level 2 change, the admin editor) only offer what fits; the API checks the page again and has the last word. Drawn by
+ * `LolRunePage`, like the match page's.
  */
-
-/** The stat shards by row, when the meta does not list them (an API before 8.7.0). */
-const NUZLOL_SHARD_ROWS: number[][] = [
-  [5008, 5005, 5007],
-  [5008, 5010, 5001],
-  [5011, 5013, 5001],
-]
-
-export const NUZLOL_SHARD_ROW_LABELS = ['Offensif', 'Flexible', 'Défensif']
 
 export interface NuzlolRuneDraft {
   primary: number | null
@@ -27,11 +20,6 @@ export interface NuzlolRuneDraft {
   shards: (number | null)[]
 }
 
-export interface NuzlolShardOption {
-  id: number
-  name: string
-}
-
 const emptyRuneDraft = (): NuzlolRuneDraft => ({ primary: null, keystone: null, primaryRunes: [null, null, null], sub: null, subRunes: [], shards: [null, null, null] })
 
 /** A tree's rows as runes; `null` when the meta does not give its rows (an API before 8.7.0). */
@@ -41,9 +29,24 @@ export function nuzlolTreeRows(tree: LoLNuzlolMetaRuneTreeDto | null | undefined
   return tree.rows.map(row => row.map(id => byId.get(id)).filter((r): r is LoLNuzlolMetaRuneDto => !!r))
 }
 
-export function nuzlolShardRows(meta: LoLNuzlolMetaDto | null): NuzlolShardOption[][] {
-  const rows = meta?.shardRows?.length ? meta.shardRows : NUZLOL_SHARD_ROWS
-  return rows.map(row => row.map(id => ({ id, name: STAT_SHARDS[id] ?? `Stat ${id}` })))
+/** The shard rows by id, the client's when the meta does not list them (an API before 8.7.0). */
+export function nuzlolShardRows(meta: LoLNuzlolMetaDto | null): number[][] {
+  return meta?.shardRows?.length ? meta.shardRows : SHARD_ROWS
+}
+
+const cellOf = (rune: LoLNuzlolMetaRuneDto): RuneCell => ({ id: rune.id, name: rune.name, icon: runeIconUrl(rune.icon) })
+
+/** The meta's trees as `LolRunePage` draws them: the keystones, then the rows (none before API 8.7.0). */
+export function nuzlolRuneTrees(trees: LoLNuzlolMetaRuneTreeDto[]): Map<number, RuneTree> {
+  return new Map(trees.map(t => [t.id, { tree: cellOf(t), rows: [t.keystones, ...(nuzlolTreeRows(t) ?? [])].map(row => row.map(cellOf)) }]))
+}
+
+export const nuzlolTreeCells = (trees: LoLNuzlolMetaRuneTreeDto[]): RuneCell[] => trees.map(cellOf)
+
+/** What a draft has chosen so far, for `runePageView`. */
+export function runeDraftPicks(draft: NuzlolRuneDraft): RunePicks {
+  const runes = [draft.keystone, ...draft.primaryRunes, ...draft.subRunes].filter((id): id is number => id != null)
+  return { primary: draft.primary, sub: draft.sub, runes, shards: draft.shards }
 }
 
 const rowOf = (tree: LoLNuzlolMetaRuneTreeDto | undefined, id: number) => (tree?.rows ?? []).findIndex(row => row.includes(id))
@@ -132,18 +135,11 @@ export function sameRunePage(a: LoLNuzlolRunePage | null | undefined, b: LoLNuzl
     && a.perks.join() === b.perks.join() && a.shards.join() === b.shards.join()
 }
 
-/** A kit's rune page as the meta names it. */
-export interface NuzlolRunePageView {
-  keystone: LoLNuzlolMetaRuneDto | null
-  /** The keystone's tree, when the page names it. */
-  primaryTree: LoLNuzlolMetaRuneDto | null
-  /** The primary tree's three runes under the keystone. */
-  primary: LoLNuzlolMetaRuneDto[]
-  secondaryTree: LoLNuzlolMetaRuneDto | null
-  /** The secondary tree's two runes. */
-  secondary: LoLNuzlolMetaRuneDto[]
-  /** The stat shards' French names. */
-  shards: string[]
+/** A kit's runes for display: its keystone, and its whole page when the run imposes one and it is known. */
+export interface NuzlolKitRunes {
+  keystone: RuneCell | null
+  /** `null` without a page, when the meta lacks its trees, or when `stale`. */
+  page: RunePageView | null
   /**
    * The page no longer goes with the kit's keystone (a keystone changed alone, before API 8.7.0): only the keystone
    * is shown, never runes from another tree under it.
@@ -151,28 +147,13 @@ export interface NuzlolRunePageView {
   stale: boolean
 }
 
-/** Resolves a kit's keystone and rune page against the meta; a rune it lacks keeps a placeholder name and no icon. */
-export function nuzlolRunePage(meta: LoLNuzlolMetaDto | null, kit: LoLNuzlolKit | null): NuzlolRunePageView {
-  const index = new Map<number, LoLNuzlolMetaRuneDto>()
-  const keystones = new Map<number, LoLNuzlolMetaRuneDto>()
-  for (const tree of meta?.runes ?? []) {
-    index.set(tree.id, { id: tree.id, name: tree.name, icon: tree.icon })
-    for (const rune of tree.keystones) keystones.set(rune.id, rune)
-    for (const rune of [...tree.keystones, ...(tree.runes ?? [])]) index.set(rune.id, rune)
-  }
-  const rune = (id: number): LoLNuzlolMetaRuneDto => index.get(id) ?? { id, name: `Rune ${id}`, icon: '' }
+export function nuzlolKitRunes(meta: LoLNuzlolMetaDto | null, kit: LoLNuzlolKit | null): NuzlolKitRunes {
+  const trees = meta?.runes ?? []
+  const keystone = kit?.keystone ? trees.flatMap(t => t.keystones).find(k => k.id === kit.keystone) ?? null : null
   const stale = !!(kit?.keystone && kit.page?.keystone && kit.page.keystone !== kit.keystone)
-  const page = stale ? null : kit?.page
-  const perks = page?.perks ?? []
-  const main = page?.primary
-  const sub = page?.sub
-  return {
-    stale,
-    keystone: kit?.keystone ? keystones.get(kit.keystone) ?? null : null,
-    primaryTree: main ? index.get(main) ?? null : null,
-    primary: perks.slice(1, 4).map(id => rune(id)),
-    secondaryTree: sub ? index.get(sub) ?? null : null,
-    secondary: perks.slice(4, 6).map(id => rune(id)),
-    shards: (page?.shards ?? []).map(id => STAT_SHARDS[id] ?? `Stat ${id}`),
-  }
+  const stored = stale ? null : kit?.page
+  const view = stored && stored.perks.length >= 6
+    ? runePageView(nuzlolRuneTrees(trees), { primary: stored.primary, sub: stored.sub, runes: stored.perks, shards: stored.shards }, nuzlolShardRows(meta))
+    : null
+  return { keystone: keystone ? cellOf(keystone) : null, page: view?.primary ? view : null, stale }
 }

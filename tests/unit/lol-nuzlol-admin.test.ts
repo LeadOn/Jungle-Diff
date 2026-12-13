@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cloneRunState, nuzlolPlaceOf, nuzlolRunChanges, setNuzlolPlace } from '~/utils/lol-nuzlol-admin'
+import { NUZLOL_CHAMPION_STATUS_LABELS, cloneRunState, nuzlolPlaceForStatus, nuzlolPlaceOf, nuzlolRunChanges, setNuzlolPlace } from '~/utils/lol-nuzlol-admin'
 import { makeRun } from './fixtures'
 
 describe('nuzlolRunChanges', () => {
@@ -49,5 +49,18 @@ describe('places', () => {
     const copy = cloneRunState(run)
     setNuzlolPlace(copy, 'a', 'pc')
     expect(run.team).toEqual(['a'])
+  })
+})
+
+describe('statuses', () => {
+  it('offers the traded status', () => {
+    expect(NUZLOL_CHAMPION_STATUS_LABELS.traded).toBe('Échangé')
+  })
+
+  it('takes a champion given in a trade out of the team and the PC, and leaves any other place alone', () => {
+    expect(nuzlolPlaceForStatus('traded', 'team')).toBe('none')
+    expect(nuzlolPlaceForStatus('traded', 'pc')).toBe('none')
+    expect(nuzlolPlaceForStatus('dead', 'team')).toBe('team')
+    expect(nuzlolPlaceForStatus('alive', 'pc')).toBe('pc')
   })
 })

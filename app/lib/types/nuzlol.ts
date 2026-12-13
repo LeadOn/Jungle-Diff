@@ -7,8 +7,12 @@
 export type LoLNuzlolMode = 'solo' | 'flex' | 'normal'
 /** `parked`: set aside for another run of its queue (one run is played per queue), taken back by `activate`. */
 export type LoLNuzlolRunStatus = 'starter' | 'active' | 'paused' | 'parked' | 'over' | 'abandoned'
-export type LoLNuzlolChampionStatus = 'alive' | 'dead' | 'gone'
-export type LoLNuzlolObtainedHow = 'starter' | 'wheel' | 'kill' | 'egg'
+/**
+ * `traded`: given to another player's run (API 8.11.0). It stays in `champions`, in neither `team` nor `pc`: it is
+ * neither fallen nor gone, and the run can never get it back.
+ */
+export type LoLNuzlolChampionStatus = 'alive' | 'dead' | 'gone' | 'traded'
+export type LoLNuzlolObtainedHow = 'starter' | 'wheel' | 'kill' | 'egg' | 'trade'
 
 export interface LoLNuzlolRank {
   tier: string
@@ -35,8 +39,6 @@ export interface LoLNuzlolKit {
   items: number[]
   keystone: number | null
   page: LoLNuzlolRunePage | null
-  /** The two summoner spells imposed, in any order; empty until a game fixes them. Absent before API 2026-12-09. */
-  spells?: number[]
   /**
    * `snapshot` (memorised OP.GG build), `archetype` (archetype alone, items filled in by games), `game`, `opgg` or
    * `kill`; `first-game` on runs from before; `admin` when the admin space set it.
@@ -90,8 +92,6 @@ export interface LoLNuzlolChampion {
   /** One slot per level from 2; 0 is an empty slot. */
   extraItems: number[]
   extraKeystone: number | null
-  /** Extra summoner spells, one slot at levels 3, 5 and 8; 0 is an empty slot. */
-  extraSpells?: number[]
   perksUsed: LoLNuzlolPerksUsed
   pendingRecord: string | null
   nickname: string
@@ -119,6 +119,10 @@ export interface LoLNuzlolChampion {
   deathCause: string | null
   deathAgainst: LoLNuzlolChampionRef | null
   deathKda: string | null
+  /** When a trade gave it to another player's run (UTC); null otherwise, absent from an API before 8.11.0's `traded`. */
+  tradedOn?: string | null
+  /** The nickname of the player whose run received it; null otherwise. */
+  tradedWith?: string | null
   revived: number
   /** The run's valid game count from which it may parent an egg again. */
   eggCooldownUntil: number
@@ -175,7 +179,6 @@ export interface LoLNuzlolEnemy {
   killedMe: number
   items: number[]
   perks: LoLNuzlolRunePage | null
-  spells?: number[]
   build: string | null
   position: string | null
 }
@@ -186,7 +189,6 @@ export interface LoLNuzlolBuildCheck {
   badKeystone: number | null
   /** The rest of the rune page (trees, runes, shards) differs from the one imposed. */
   badRunes?: boolean
-  badSpells?: number[]
   /** Items kept more than two minutes outside the build during the game (desktop app). */
   lateItems?: number[]
   archetype: string | null
@@ -401,6 +403,7 @@ export interface LoLNuzlolRules {
   obedienceLimit: number
   /** Games that count a champion at its affinity limit sits out. */
   restGames: number
+  /** A new champion's affinity: 0 from 2026-12-13, 1 before. */
   affinityStart: number
   affinityShiny: number
   neglectAfter: number
@@ -412,6 +415,8 @@ export interface LoLNuzlolRules {
    * `neglectAfter` + 1, the last held). Null or empty on rules saved before 2026-12-12: nothing before `leaveAfter`.
    */
   leaveChances?: number[] | null
+  /** Defaults the API brought these rules up to (4 from 2026-12-13); absent on older ones. Sent back as read. */
+  revision?: number | null
   /** Ignored since 2026-12-10: a champion never leaves the PC, its affinity only drops to 0 there. */
   pcLeaveAfter: number
   checkBuild: boolean
@@ -428,8 +433,12 @@ export interface LoLNuzlolRules {
   /** Valid games an egg's parents wait before parenting another. */
   eggCooldown: number
   mvpGold: number
-  /** Percent chance that a game is a double XP game. Unused since 2026-12-12: no game draws one any more. */
-  doubleXpChance: number
+  /** Chance, in percent, that a game which is not a capture game carries a double XP or a gold objective (API 8.11.0). */
+  eventChance?: number
+  /** Share, in percent, of those events that are a double XP; the others are gold objectives. */
+  doubleXpShare?: number
+  /** Valid games a run waits between two trades with another player. */
+  tradeEvery?: number
   prices: Record<string, number>
 }
 
@@ -482,4 +491,6 @@ export interface LoLNuzlolRunState {
   won?: boolean
   /** Started at Challenger: the tier stays and the points are simulated. */
   simulatedLp?: boolean
+  /** Valid games counted at the run's last trade with another player; absent before any. */
+  lastTradeGame?: number | null
 }

@@ -41,6 +41,11 @@ export interface LoLNuzlolLeaveRisk {
 export interface LoLNuzlolChampionStatusDto {
   /** Resting at its affinity limit: it cannot be played for `restLeft` games. */
   resting: boolean
+  /**
+   * Resting, yet played as usual: no other team champion can be picked, each resting or not owned in League
+   * (API 8.11.0; absent before).
+   */
+  restWaived?: boolean
   risks: LoLNuzlolLeaveRisk[]
 }
 
@@ -151,14 +156,69 @@ export interface LoLNuzlolRunDto {
   ownedChampions?: string[] | null
   /**
    * What the next ten games that count are worth, the next one first (empty unless the run is in progress): a
-   * capture game, or `null` for a game without an event (every other one since 2026-12-12; an API before drew a
-   * double XP or an objective there). A round opened by LP turns the game it falls on into a capture game. Absent
+   * capture game, a rare double XP or gold objective (from API 8.11.0; none from 2026-12-12 until then), or `null` for
+   * a game without an event. A round opened by LP turns the game it falls on into a capture game. Absent
    * on API builds before 2026-12-10.
    */
   upcoming?: (LoLNuzlolGameEvent | null)[]
   syncMessage: string | null
   lastSyncOn: string | null
+  /** Valid games the run waits before it may trade with another player again (0: it may). Absent before API 8.11.0. */
+  tradeWait?: number
+  /** Its trade offers, for its owner only: pending ones, made or received, then those answered in the last three days. */
+  trades?: LoLNuzlolTradeDto[]
 }
+
+/** A champion as a trade shows it. */
+export interface LoLNuzlolTradeChampionDto extends LoLNuzlolMateChampionDto {
+  uid: string
+  key: string
+  build: string | null
+  /** `traded`: the champion an accepted offer moved, still shown in the run that gave it. */
+  place: 'team' | 'pc' | 'traded'
+}
+
+/** A trade offer as one of its two runs sees it (`incoming`: made to this run, which answers it). */
+export interface LoLNuzlolTradeDto {
+  id: number
+  status: 'pending' | 'accepted' | 'refused' | 'cancelled'
+  incoming: boolean
+  createdOn: string
+  resolvedOn: string | null
+  /** The champion this run gives (`place: 'traded'` once accepted); null only from an API before the traded status. */
+  gives: LoLNuzlolTradeChampionDto | null
+  givesGold: number
+  /** The champion this run gets; null only from an API before the traded status. */
+  gets: LoLNuzlolTradeChampionDto | null
+  getsGold: number
+  otherRunId: number
+  otherRunNumber: number
+  otherPlayer: LoLNuzlolPlayerRefDto
+  /** Why a pending offer cannot be accepted now, the API's French sentence; null when it can. */
+  problem: string | null
+}
+
+/** Another player's run in progress in the same queue, which a run may trade with. */
+export interface LoLNuzlolTradePartnerDto {
+  runId: number
+  number: number
+  player: LoLNuzlolPlayerRefDto
+  gold: number
+  tradeWait: number
+  /** Its living champions, team then PC. */
+  champions: LoLNuzlolTradeChampionDto[]
+}
+
+/** A trade offered to another player's run: a champion for a champion, gold on top. */
+export interface LoLNuzlolTradeOfferRequest {
+  toRunId: number
+  give: string
+  want: string
+  giveGold: number
+  wantGold: number
+}
+
+export type LoLNuzlolTradeAnswer = 'accept' | 'refuse' | 'cancel'
 
 export interface LoLNuzlolActionResultDto {
   run: LoLNuzlolRunDto
@@ -328,8 +388,6 @@ export interface LoLNuzlolLiveBuild {
   /** 0 for an empty slot. */
   extraItems: number[]
   extraKeystone: number | null
-  /** 0 for a slot not chosen yet. */
-  extraSpells: number[]
 }
 
 export interface LoLNuzlolCreateRunRequest {
@@ -341,7 +399,7 @@ export type LoLNuzlolAction =
   | 'starter' | 'pause' | 'resume' | 'abandon' | 'rules' | 'undo'
   | 'wheel-spin' | 'wheel-confirm'
   | 'rename' | 'move' | 'swap' | 'extra-item' | 'keystone' | 'extra-keystone' | 'build-perk' | 'evolve'
-  | 'buy' | 'use' | 'spell' | 'park' | 'activate'
+  | 'buy' | 'use' | 'park' | 'activate' | 'order'
 
 export interface LoLNuzlolActionRequest {
   uid?: string
@@ -351,6 +409,8 @@ export interface LoLNuzlolActionRequest {
   nickname?: string | null
   reroll?: boolean
   to?: 'team' | 'pc'
+  /** `order`: every champion of `to`, by UID, in their new order (API 8.11.0). */
+  order?: string[]
   slot?: number
   itemId?: number
   keystone?: number
@@ -366,8 +426,6 @@ export interface LoLNuzlolActionRequest {
   parents?: string[]
   /** Evolution: the skin chosen, 0 for the base skin. */
   skin?: number
-  /** `spell`: the summoner spell allowed in `slot`. */
-  spellId?: number
 }
 
 /** A run in the admin list (`GET lol/nuzlol/admin/runs`, `gameon_admin`, API 8.6.0), any status. */

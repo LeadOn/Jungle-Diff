@@ -11,7 +11,7 @@ import type {
   LoLNuzlolMetaDto,
   LoLNuzlolRole,
 } from '~/lib/types'
-import { getSummonerSpellIconUrl } from '~/utils/ddragon'
+import { formatDayMonth } from '~/utils/date'
 import { TIER_ORDER } from '~/utils/lol-tier'
 
 /**
@@ -38,6 +38,7 @@ export const NUZLOL_HOW_LABELS: Record<LoLNuzlolChampion['obtainedHow'], string>
   wheel: 'Capture',
   kill: 'Drop',
   egg: 'Œuf',
+  trade: 'Échange',
 }
 
 /** The tiers, lowest first, as the API spells them: the site's own order. */
@@ -97,15 +98,8 @@ export function nuzlolItemName(meta: LoLNuzlolMetaDto | null | undefined, id: nu
   return names.get(id) ?? `Objet ${id}`
 }
 
-/** A summoner spell's icon on a patch, `''` when the spell or the patch is unknown. */
-export function nuzlolSpellIcon(id: number, version: string | null | undefined): string {
-  const spell = NUZLOL_SPELLS[id]
-  return version && spell ? getSummonerSpellIconUrl(spell.key, version) : ''
-}
-
 /**
- * Whether a run imposes the whole kit (rules version 2 and later): the whole rune page and the summoner spells.
- * A version-1 run imposes the keystone alone and no spell.
+ * Whether a run imposes the whole rune page (rules version 2 and later); a version-1 run imposes the keystone alone.
  */
 export function nuzlolWholeKit(run: Pick<LoLNuzlolRunState, 'version'>): boolean {
   return (run.version ?? 0) >= 2
@@ -115,11 +109,6 @@ export function nuzlolWholeKit(run: Pick<LoLNuzlolRunState, 'version'>): boolean
 export function nuzlolSplashArt(championId: string, skinNum = 0): string {
   if (!championId) return ''
   return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${championId}_${skinNum}.jpg`
-}
-
-/** A rune icon path from runesReforged, served unversioned by Data Dragon. */
-export function nuzlolRuneIcon(icon: string | null | undefined): string {
-  return icon ? `https://ddragon.leagueoflegends.com/cdn/img/${icon}` : ''
 }
 
 /**
@@ -152,6 +141,46 @@ export function nuzlolPc(run: LoLNuzlolRunState): LoLNuzlolChampion[] {
   return run.pc.map(uid => nuzlolChampion(run, uid)).filter((c): c is LoLNuzlolChampion => !!c)
 }
 
+/** Whether a champion has left the run for good: fallen or gone. A champion given in a trade has not fallen. */
+export function nuzlolHasFallen(c: Pick<LoLNuzlolChampion, 'status'>): boolean {
+  return c.status === 'dead' || c.status === 'gone'
+}
+
+/** The run's fallen champions, for the memorial and its count: dead or gone, never one given in a trade. */
+export function nuzlolFallen(run: Pick<LoLNuzlolRunState, 'champions'>): LoLNuzlolChampion[] {
+  return run.champions.filter(nuzlolHasFallen)
+}
+
+const time = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : 0)
+
+/** The champions the run gave to other players' runs, the latest trade first. */
+export function nuzlolTraded(run: Pick<LoLNuzlolRunState, 'champions'>): LoLNuzlolChampion[] {
+  return run.champions.filter(c => c.status === 'traded').sort((a, b) => time(b.tradedOn) - time(a.tradedOn))
+}
+
+/** "Échangé avec Pseudo le 13 déc.", each part only when the API knows it. */
+export function nuzlolTradedLine(c: Pick<LoLNuzlolChampion, 'tradedOn' | 'tradedWith'>): string {
+  return ['Échangé', c.tradedWith ? `avec ${c.tradedWith}` : '', c.tradedOn ? `le ${formatDayMonth(c.tradedOn)}` : '']
+    .filter(Boolean).join(' ')
+}
+
+/**
+ * The team or the PC with `uid` dropped on `target` (it takes its place: after it when moved down, before it when
+ * moved up) or at the end when `target` is null; `null` when nothing moves. Sent whole as the `order` action.
+ */
+export function nuzlolReorder(list: readonly string[], uid: string, target: string | null): string[] | null {
+  if (!list.includes(uid) || uid === target || (target !== null && !list.includes(target))) return null
+  const order = list.filter(id => id !== uid)
+  order.splice(target === null ? order.length : list.indexOf(target), 0, uid)
+  return order.join() === list.join() ? null : order
+}
+
+/** The list with `uid` one place earlier (-1) or later (1), for the keyboard; `null` at either end. */
+export function nuzlolShift(list: readonly string[], uid: string, delta: -1 | 1): string[] | null {
+  const neighbour = list[list.indexOf(uid) + delta]
+  return neighbour ? nuzlolReorder(list, uid, neighbour) : null
+}
+
 /**
  * The dot colour of a journal line, as the standalone app draws it: red for a loss of a champion,
  * amber for a warning, green for an arrival, gold for a capture or a reward, light for progress.
@@ -159,7 +188,7 @@ export function nuzlolPc(run: LoLNuzlolRunState): LoLNuzlolChampion[] {
 const EVENT_TONES: Record<string, string> = {
   death: 'bg-nz-red', gone: 'bg-nz-red', run_over: 'bg-nz-red', defeat: 'bg-nz-red/70', devolve: 'bg-nz-red/70',
   capture_lost: 'bg-nz-amber', warning: 'bg-nz-amber', neglect: 'bg-nz-amber', rest: 'bg-nz-amber', whim: 'bg-nz-amber',
-  capture: 'bg-nz-green', drop: 'bg-nz-green', hatch: 'bg-nz-green', revive: 'bg-nz-green',
+  capture: 'bg-nz-green', drop: 'bg-nz-green', hatch: 'bg-nz-green', revive: 'bg-nz-green', trade: 'bg-nz-teal',
   capture_postponed: 'bg-nz-gold', shiny: 'bg-nz-shiny', capture_ready: 'bg-nz-gold', badge: 'bg-nz-gold', round_open: 'bg-nz-gold', round: 'bg-nz-gold',
   streak: 'bg-nz-gold', egg: 'bg-nz-gold', objective: 'bg-nz-gold', mvp: 'bg-nz-gold', evolve: 'bg-nz-gold',
   level: 'bg-nz-text', team_change: 'bg-nz-text', victory: 'bg-nz-text',
@@ -177,19 +206,6 @@ export function nuzlolNotableEvent(type: string): boolean {
 /** How many extra item slots a level opens: one per level from 2, nine at most. */
 export function nuzlolExtraSlots(level: number): number {
   return Math.max(0, Math.min(9, level - 1))
-}
-
-/** The Rift's summoner spells, by Riot id: their French name and their Data Dragon id (for the icon). */
-export const NUZLOL_SPELLS: Record<number, { name: string, key: string }> = {
-  4: { name: 'Saut éclair', key: 'SummonerFlash' },
-  14: { name: 'Embrasement', key: 'SummonerDot' },
-  12: { name: 'Téléportation', key: 'SummonerTeleport' },
-  11: { name: 'Châtiment', key: 'SummonerSmite' },
-  7: { name: 'Soins', key: 'SummonerHeal' },
-  6: { name: 'Fantôme', key: 'SummonerHaste' },
-  21: { name: 'Barrière', key: 'SummonerBarrier' },
-  3: { name: 'Fatigue', key: 'SummonerExhaust' },
-  1: { name: 'Purge', key: 'SummonerBoost' },
 }
 
 const ownedSets = new WeakMap<readonly string[], Set<string>>()
@@ -217,22 +233,22 @@ export function nuzlolRunInProgress(run: { status: LoLNuzlolRunStatus }): boolea
   return run.status === 'starter' || run.status === 'active' || run.status === 'paused'
 }
 
-/** The levels that each unlock one extra summoner spell, as the API's `SpellSlotsAt`. */
-const NUZLOL_SPELL_LEVELS = [3, 5, 8] as const
-
-/** Extra summoner spell slots unlocked at a level. */
-export function nuzlolSpellSlots(level: number): number {
-  return NUZLOL_SPELL_LEVELS.filter(l => level >= l).length
-}
-
-/** A summoner spell's French name, or its id when unknown. */
-export function nuzlolSpellName(id: number): string {
-  return NUZLOL_SPELLS[id]?.name ?? `Sort ${id}`
-}
-
 /** Games a champion at its affinity limit still sits out; 0 when it can be played. */
 export function nuzlolRestLeft(c: LoLNuzlolChampion): number {
   return c.status === 'alive' ? Math.max(0, c.restLeft ?? 0) : 0
+}
+
+/**
+ * Whether a resting champion is played as usual anyway: no other team champion can be picked, each resting or not
+ * owned in League. The API's `restWaived`.
+ */
+export function nuzlolRestWaived(dto: LoLNuzlolRunDto, c: LoLNuzlolChampion): boolean {
+  return nuzlolRestLeft(c) > 0 && !!dto.championStatus[c.uid]?.restWaived
+}
+
+/** Games a champion still sits out, 0 when it can be played — its rest waived included. */
+export function nuzlolRestBlocking(dto: LoLNuzlolRunDto, c: LoLNuzlolChampion): number {
+  return nuzlolRestWaived(dto, c) ? 0 : nuzlolRestLeft(c)
 }
 
 /** "2 games" / "1 game": what a rest still lasts. */

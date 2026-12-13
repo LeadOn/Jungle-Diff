@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { LoLNuzlolChampionStatus } from '~/lib/types'
 import { nuzlolLoadingArt, nuzlolOnArtError } from '~/utils/lol-nuzlol'
 
 /**
  * A champion's loading-screen portrait, the card every NuzLoL list is made of. A fallen champion is
- * drawn in grey; a shiny wears the holographic sheen and frame of the standalone app, never gold.
+ * drawn in grey, one given in a trade dimmed under a teal « Échangé »; a shiny wears the holographic sheen and frame of the standalone app, never gold.
  */
 const props = withDefaults(defineProps<{
   championId: string
@@ -13,7 +14,7 @@ const props = withDefaults(defineProps<{
   sub?: string
   shiny?: boolean
   level?: number | null
-  status?: 'alive' | 'dead' | 'gone'
+  status?: LoLNuzlolChampionStatus
   size?: 'sm' | 'md' | 'lg'
   selected?: boolean
   /** Fills its grid cell instead of the size's fixed width; the size still picks the captions. */
@@ -36,8 +37,10 @@ const art = computed(() => nuzlolLoadingArt(props.championId, props.skinNum))
 
 // Data Dragon lacks the loading art of some recent skins: fall back to the base skin, then to the initials.
 const onArtError = (event: Event) => nuzlolOnArtError(event, props.championId)
-const fallen = computed(() => props.status !== 'alive')
-const resting = computed(() => !fallen.value && props.rest > 0)
+// Away from the team: fallen, gone or given in a trade. Only the first two are drawn as a loss.
+const away = computed(() => props.status !== 'alive')
+const traded = computed(() => props.status === 'traded')
+const resting = computed(() => !away.value && props.rest > 0)
 const initials = computed(() => props.name.slice(0, 2).toUpperCase())
 
 const WIDTHS = { sm: 'w-[84px]', md: 'w-[120px]', lg: 'w-[176px]' } as const
@@ -50,7 +53,7 @@ const WIDTHS = { sm: 'w-[84px]', md: 'w-[120px]', lg: 'w-[176px]' } as const
     :class="[
       fluid ? 'w-full' : WIDTHS[size],
       selected ? 'border-nz-red nz-glow-red'
-      : shiny && !fallen ? 'nz-shiny-frame'
+      : shiny && !away ? 'nz-shiny-frame'
         : 'border-nz-line-2 [button:hover>&]:-translate-y-0.5 [button:hover>&]:border-nz-gold [button:hover>&]:nz-lift',
     ]"
   >
@@ -63,10 +66,10 @@ const WIDTHS = { sm: 'w-[84px]', md: 'w-[120px]', lg: 'w-[176px]' } as const
         alt=""
         loading="lazy"
         class="absolute inset-0 size-full object-cover object-[50%_12%] transition-[filter] duration-200 ease-out"
-        :class="fallen ? 'opacity-60 grayscale brightness-75' : resting ? 'grayscale brightness-50' : ''"
+        :class="traded ? 'opacity-70 brightness-75' : away ? 'opacity-60 grayscale brightness-75' : resting ? 'grayscale brightness-50' : ''"
         @error="onArtError"
       >
-      <span v-if="shiny && !fallen" class="nz-holo absolute inset-0" aria-hidden="true" />
+      <span v-if="shiny && !away" class="nz-holo absolute inset-0" aria-hidden="true" />
       <div class="nz-art-fade absolute inset-0" />
       <span v-if="level != null" title="Niveau" class="nz-tag absolute top-1.5 left-1.5 text-nz-text">
         <template v-if="size !== 'sm'">Niv.</template> {{ level }}
@@ -76,7 +79,11 @@ const WIDTHS = { sm: 'w-[84px]', md: 'w-[120px]', lg: 'w-[176px]' } as const
         <template v-if="size !== 'sm'">Shiny</template>
       </span>
       <span
-        v-if="fallen"
+        v-if="traded"
+        class="nz-label absolute inset-x-1.5 top-[42%] inline-flex items-center justify-center gap-1 rounded-[3px] border border-nz-teal/60 bg-nz-deep/90 py-1 text-center text-nz-teal"
+      ><Icon name="lucide:arrow-left-right" class="size-3" aria-hidden="true" />Échangé</span>
+      <span
+        v-else-if="away"
         class="nz-label absolute inset-x-1.5 top-[42%] rounded-[3px] py-1 text-center text-nz-white"
         :class="status === 'dead' ? 'bg-nz-red/90' : 'bg-nz-deep/85 text-nz-text-2'"
       >{{ status === 'dead' ? 'Tombé' : 'Parti' }}</span>

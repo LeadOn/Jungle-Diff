@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useNuzlolDrag } from '~/composables/useNuzlolDrag'
 import { useNuzlolStore } from '~/stores/nuzlol'
+import { getChampionIconUrl } from '~/utils/ddragon'
 import { nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto, LoLNuzlolShopItem } from '~/lib/types'
 import NuzlolEggCard from './NuzlolEggCard.vue'
@@ -8,7 +10,8 @@ import NuzlolEggDialog from './NuzlolEggDialog.vue'
 
 /**
  * The shop, the bag and the incubator. Gold comes from games (the rules set how much); every
- * purchase and use goes through the API, which owns the prices the run was created with.
+ * purchase and use goes through the API, which owns the prices the run was created with. A bag item is used on one of
+ * the champions it may target, listed under it: picked then « Utiliser », or the item dragged onto the champion.
  */
 const props = defineProps<{
   dto: LoLNuzlolRunDto
@@ -55,11 +58,14 @@ const targetsOf = (item: LoLNuzlolShopItem): LoLNuzlolChampion[] => {
 
 const chosen = ref<Record<string, string>>({})
 
-const use = (item: LoLNuzlolShopItem) => {
-  const target = chosen.value[item.id]
+const use = (item: LoLNuzlolShopItem, target = chosen.value[item.id]) => {
   if (!target) return
   emit('act', 'use', { item: item.id, target })
 }
+
+const { dragged, source, target: dropOn, dropClass } = useNuzlolDrag<string>(() => editable.value && !props.busy)
+const dropTarget = (item: LoLNuzlolShopItem, c: LoLNuzlolChampion) => dropOn(`${item.id}:${c.uid}`, id => id === item.id, () => use(item, c.uid))
+const championIcon = (c: LoLNuzlolChampion) => (store.meta?.version ? getChampionIconUrl(c.championId, store.meta.version) : '')
 
 const incubating = computed(() => run.value.eggs.filter(e => e.status === 'incubating'))
 const hatched = computed(() => run.value.eggs.filter(e => e.status === 'hatched'))
@@ -141,22 +147,34 @@ const hatchedNames = computed(() => hatched.value.map(e => hatchedName(e.resultU
       <h2 class="nz-label m-0 text-[13px] text-nz-muted">Sac</h2>
       <ul class="m-0 flex list-none flex-col gap-2 p-0">
         <li v-for="item in bag" :key="item.id" class="nz-panel flex flex-wrap items-center gap-3 px-4 py-2.5">
-          <Icon :name="iconOf(item)" class="size-5 text-nz-gold-2" aria-hidden="true" />
+          <span
+            class="grid size-9 shrink-0 place-items-center rounded-1 border border-nz-gold/40 bg-nz-bg-2"
+            :class="[editable && item.id !== 'reroll' && targetsOf(item).length ? 'cursor-grab active:cursor-grabbing' : '', dragged === item.id ? 'opacity-45' : '']"
+            :title="editable && targetsOf(item).length ? `Glisse ${item.name} sur un champion pour l’utiliser` : undefined"
+            v-bind="item.id !== 'reroll' && targetsOf(item).length ? source(item.id) : {}"
+          ><Icon :name="iconOf(item)" class="size-5 text-nz-gold-2" aria-hidden="true" /></span>
           <span class="min-w-0 flex-1"><b class="nz-cond text-[17px] tracking-[0.03em]">{{ item.name }}</b> <span class="nz-num text-[15px] text-nz-muted">×{{ owned(item.id) }}</span></span>
           <template v-if="item.id === 'reroll'">
             <span class="text-[12.5px] text-nz-muted">S’utilise sur une roue déjà tournée.</span>
           </template>
           <template v-else-if="editable">
-            <select
-              v-model="chosen[item.id]"
-              :aria-label="`Cible de ${item.name}`"
-              class="nz-input h-9 min-w-[180px] cursor-pointer text-[13px]"
-              :disabled="!targetsOf(item).length"
-            >
-              <option :value="undefined" disabled>{{ targetsOf(item).length ? 'Sur qui ?' : 'Personne pour l’instant' }}</option>
-              <option v-for="c in targetsOf(item)" :key="c.uid" :value="c.uid">{{ nuzlolShortName(c) }}</option>
-            </select>
-            <button type="button" class="nz-btn nz-btn-sm" :disabled="busy || !chosen[item.id]" @click="use(item)">Utiliser</button>
+            <span v-if="!targetsOf(item).length" class="text-[12.5px] text-nz-muted">Personne pour l’instant.</span>
+            <template v-else>
+              <button type="button" class="nz-btn nz-btn-sm" :disabled="busy || !chosen[item.id]" @click="use(item)">Utiliser</button>
+              <ul class="m-0 flex w-full list-none flex-wrap gap-1.5 p-0" :aria-label="`Cible de ${item.name}`">
+                <li v-for="c in targetsOf(item)" :key="c.uid" :class="dropClass(`${item.id}:${c.uid}`, false)" v-bind="dropTarget(item, c)">
+                  <button
+                    type="button"
+                    class="nz-chip cursor-pointer gap-1.5 bg-transparent py-1 pl-1"
+                    :class="chosen[item.id] === c.uid ? 'border-nz-gold bg-nz-gold/12 text-nz-gold' : 'text-nz-text-2 hover:text-nz-text'"
+                    :aria-pressed="chosen[item.id] === c.uid"
+                    @click="chosen[item.id] = c.uid"
+                  >
+                    <img v-if="championIcon(c)" :src="championIcon(c)" alt="" class="size-6 rounded-full">{{ nuzlolShortName(c) }}
+                  </button>
+                </li>
+              </ul>
+            </template>
           </template>
         </li>
       </ul>

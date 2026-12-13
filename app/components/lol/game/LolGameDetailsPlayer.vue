@@ -28,7 +28,8 @@ import { championDisplayName } from '~/utils/lol-champion'
 import { isSmurf as isSmurfAccount } from '~/utils/lol-smurf'
 import LolRankChangeBadge from '~/components/lol/LolRankChangeBadge.vue'
 import LolGameLoadout from '~/components/lol/LolGameLoadout.vue'
-import { participantLoadout } from '~/utils/lol-loadout'
+import LolRunePage from '~/components/lol/LolRunePage.vue'
+import { participantLoadout, participantRunePage } from '~/utils/lol-loadout'
 import { useDdragonLoadout } from '~/composables/useDdragonLoadout'
 
 const props = defineProps<{
@@ -152,10 +153,7 @@ const csLabel = computed(() => `${creepScoreFor(props.player, props.timeline)} C
 /** Spells and runes: the compact block beside the champion, the whole page in the unfolded panel. */
 const loadout = computed(() => participantLoadout(props.player, loadoutTable.value))
 const loadoutSpells = computed(() => loadout.value?.spells.filter(spell => spell !== null) ?? [])
-const runeTrees = computed(() => {
-  const page = loadout.value?.page
-  return page ? [page.primary, page.sub].filter(tree => tree.runes.length > 0) : []
-})
+const runePage = computed(() => participantRunePage(props.player, loadoutTable.value))
 
 const itemSlots = computed(() => getItemSlots(props.player))
 const itemStyle = (item: number) => (item !== 0 ? { backgroundImage: `url('${getItemIconUrl(item, props.patch)}')` } : {})
@@ -442,7 +440,7 @@ const moreChallengeGroups = computed<{ title: string, stats: StatCell[] }[]>(() 
       v-if="showAdvancedStats"
       class="border-t border-dashed border-line-strong bg-paper px-3.5 pb-[18px] pt-4 sm:px-5"
     >
-      <template v-if="loadoutSpells.length > 0 || runeTrees.length > 0">
+      <template v-if="loadoutSpells.length > 0 || runePage">
         <div class="flex flex-wrap gap-x-7 gap-y-3.5">
           <div v-if="loadoutSpells.length > 0">
             <p class="type-label m-0 mb-2 text-ink-2">Sorts</p>
@@ -457,22 +455,9 @@ const moreChallengeGroups = computed<{ title: string, stats: StatCell[] }[]>(() 
               >
             </div>
           </div>
-          <div v-for="tree in runeTrees" :key="tree.tree?.id ?? tree.runes[0]?.id">
-            <p class="type-label m-0 mb-2 text-ink-2">{{ tree.tree?.name ?? 'Runes' }}</p>
-            <div class="flex gap-1.5">
-              <span
-                v-for="rune in tree.runes"
-                :key="rune.id"
-                :title="rune.name"
-                class="flex size-8 items-center justify-center rounded-2 bg-night"
-              >
-                <img :src="rune.url" :alt="rune.name" class="size-[78%] object-contain">
-              </span>
-            </div>
-          </div>
-          <div v-if="loadout?.page && loadout.page.shards.length > 0">
-            <p class="type-label m-0 mb-2 text-ink-2">Fragments</p>
-            <p class="m-0 flex h-8 items-center text-[12.5px] font-medium text-ink">{{ loadout.page.shards.join(' · ') }}</p>
+          <div v-if="runePage">
+            <p class="type-label m-0 mb-2 text-ink-2">Runes</p>
+            <LolRunePage :view="runePage" size="sm" />
           </div>
         </div>
         <div class="my-3.5 h-0 border-t border-dashed border-line-strong" />

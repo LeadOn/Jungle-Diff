@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LoLNuzlolKit, LoLNuzlolMetaDto, LoLNuzlolRunePage } from '~/lib/types'
 import {
-  nuzlolRunePage,
+  nuzlolKitRunes,
   nuzlolShardRows,
   nuzlolTreeRows,
   runeDraftMissing,
@@ -14,6 +14,7 @@ import {
   setDraftSub,
   toggleDraftSubRune,
 } from '~/utils/lol-nuzlol-runes'
+import { SHARD_ROWS } from '~/utils/lol-rune-page'
 import { TREES } from './fixtures'
 
 const PAGE: LoLNuzlolRunePage = {
@@ -102,30 +103,32 @@ describe('rows and shards', () => {
   })
 
   it('offers the client shard rows when the meta gives none', () => {
-    const rows = nuzlolShardRows(null)
-    expect(rows).toHaveLength(3)
-    expect(rows[0]?.every(s => s.name.length > 0)).toBe(true)
+    expect(nuzlolShardRows(null)).toEqual(SHARD_ROWS)
+    expect(nuzlolShardRows({ shardRows: [[5008]] } as unknown as LoLNuzlolMetaDto)).toEqual([[5008]])
   })
 })
 
-describe('nuzlolRunePage', () => {
+describe('nuzlolKitRunes', () => {
   const meta = { runes: TREES } as unknown as LoLNuzlolMetaDto
   const kit = (over: Partial<LoLNuzlolKit>) => ({ keystone: 8005, page: PAGE, ...over }) as LoLNuzlolKit
 
-  it('names the kit page against the meta', () => {
-    const view = nuzlolRunePage(meta, kit({}))
-    expect(view.stale).toBe(false)
-    expect(view.keystone?.name).toBe('Attaque soutenue')
-    expect(view.primary.map(r => r.name)).toEqual(['Triomphe', 'Légende : alacrité', 'Coup de grâce'])
-    expect(view.secondaryTree?.name).toBe('Domination')
-    expect(view.shards).toHaveLength(3)
+  it('draws the kit page as the client does: every option, the chosen ones picked', () => {
+    const { keystone, page, stale } = nuzlolKitRunes(meta, kit({}))
+    expect(stale).toBe(false)
+    expect(keystone?.name).toBe('Attaque soutenue')
+    expect(page?.primary?.tree.name).toBe('Précision')
+    // Keystones first, then the three rows; the secondary tree without its keystones.
+    expect(page?.primary?.rows.map(row => row.length)).toEqual([2, 2, 2, 2])
+    expect(page?.sub?.rows).toHaveLength(3)
+    expect([...page!.picked]).toEqual(PAGE.perks)
+    expect(page?.pickedShards).toEqual(PAGE.shards)
+    expect(page?.shards.flat().every(s => s.icon.startsWith('https://raw.communitydragon.org/'))).toBe(true)
   })
 
   it('shows the keystone alone under a page left by a keystone changed alone', () => {
-    const view = nuzlolRunePage(meta, kit({ keystone: 8008 }))
-    expect(view.stale).toBe(true)
-    expect(view.keystone?.name).toBe('Tempo mortel')
-    expect(view.primary).toEqual([])
-    expect(view.secondary).toEqual([])
+    const { keystone, page, stale } = nuzlolKitRunes(meta, kit({ keystone: 8008 }))
+    expect(stale).toBe(true)
+    expect(keystone?.name).toBe('Tempo mortel')
+    expect(page).toBeNull()
   })
 })

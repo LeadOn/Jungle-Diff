@@ -9,7 +9,7 @@ import { useNuzlolStore } from '~/stores/nuzlol'
  * The build overlay: the items the champion played may hold during the game, in three grids side by side — its
  * six imposed items and the second build of level 8 (3 × 2 each, like the in-game inventory), then the extra
  * items its levels unlocked (one per level from level 2, nine at level 10: 3 × 3, in gold). Up to 21 icons fit the
- * default window. Runes and summoner spells are left out on purpose: the player sets them before the game, the
+ * default window. Runes are left out on purpose: the player sets them before the game, the
  * items are what goes wrong in it. Sized in `em` off the window (`NuzlolOverlay`), so resizing the window scales
  * it. Without a build (placing the overlays before any game), the empty inventory.
  *
