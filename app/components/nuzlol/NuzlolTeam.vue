@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { nuzlolOwnsInLeague, nuzlolPc, nuzlolRestLeft, nuzlolRiskRed, nuzlolSadCount, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
+import { useNuzlolDrag } from '~/composables/useNuzlolDrag'
+import { nuzlolOwnsInLeague, nuzlolPc, nuzlolReorder, nuzlolRestBlocking, nuzlolRestWaived, nuzlolRiskRed, nuzlolSadCount, nuzlolShift, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolOwnedNote from './NuzlolOwnedNote.vue'
 import NuzlolOwnedTag from './NuzlolOwnedTag.vue'
@@ -9,7 +10,10 @@ import NuzlolPortrait from './NuzlolPortrait.vue'
 /**
  * The team and the PC. A card opens the champion's sheet; a swap trades a team member for a PC one
  * and spends a team change, which the API counts. Each living champion says whether the run's account
- * owns it in League (`NuzlolOwnedTag`), as far as its desktop app told the API.
+ * owns it in League (`NuzlolOwnedTag`), as far as its desktop app told the API. The owner drags the cards: within the
+ * team or the PC to reorder them (`order`, free; Alt + arrows on a card), a PC champion onto the team's free space to
+ * bring it in, a team member onto the PC to send it there (`move`), a PC champion onto a team member to prepare that
+ * swap, still confirmed with « Échanger » since it spends a team change.
  */
 const props = defineProps<{
   dto: LoLNuzlolRunDto
@@ -55,6 +59,35 @@ const confirmSwap = () => {
   swapping.value = false
 }
 
+type Place = 'team' | 'pc'
+interface Carried { uid: string, from: Place }
+
+const playing = computed(() => run.value.status === 'active' || run.value.status === 'paused')
+const draggable = computed(() => props.dto.canEdit && playing.value && !swapping.value)
+const { dragged, source, target, isOver, dropClass } = useNuzlolDrag<Carried>(() => draggable.value && !props.busy)
+
+const sendOrder = (place: Place, order: string[] | null) => {
+  if (order) emit('act', 'order', { to: place, order })
+}
+const move = (uid: string, to: Place) => emit('act', 'move', { uid, to })
+const prepareSwap = (outUid: string, inUid: string) => {
+  swapping.value = true
+  out.value = outUid
+  into.value = inUid
+}
+
+const onTeamCard = (c: LoLNuzlolChampion) => target(`team:${c.uid}`, p => p.uid !== c.uid, p => (p.from === 'team'
+  ? sendOrder('team', nuzlolReorder(run.value.team, p.uid, c.uid))
+  : prepareSwap(c.uid, p.uid)))
+const onTeamZone = () => target('team', p => p.from === 'team' || freeSlots.value > 0, p => (p.from === 'team'
+  ? sendOrder('team', nuzlolReorder(run.value.team, p.uid, null))
+  : move(p.uid, 'team')))
+const onPcCard = (c: LoLNuzlolChampion) => target(`pc:${c.uid}`, p => p.from === 'pc' && p.uid !== c.uid, p => sendOrder('pc', nuzlolReorder(run.value.pc, p.uid, c.uid)))
+const onPcZone = () => target('pc', p => p.from === 'team', p => move(p.uid, 'pc'))
+const shift = (place: Place, c: LoLNuzlolChampion, delta: -1 | 1) => {
+  if (draggable.value) sendOrder(place, nuzlolShift(run.value[place], c.uid, delta))
+}
+
 const ownsInLeague = (c: LoLNuzlolChampion) => nuzlolOwnsInLeague(props.dto.ownedChampions, c.key)
 /** Named in the tooltip when someone else reads the run. */
 const ownerName = computed(() => (props.dto.canEdit ? null : props.dto.player.nickname))
@@ -90,13 +123,20 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
         <span class="nz-ping" aria-hidden="true" />
         Choisis qui sort de l’équipe, puis qui entre depuis le PC.
       </p>
-      <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 p-0">
-        <li v-for="c in team" :key="c.uid" class="flex flex-col gap-1.5">
+      <p v-else-if="draggable" class="m-0 text-[12.5px] text-nz-muted">
+        Glisse les cartes pour réordonner l’équipe et le PC (ou Alt + ← → sur une carte), un champion du PC sur une place libre pour le faire entrer.
+      </p>
+      <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4 rounded-2 p-0 transition-[outline-color] duration-150 ease-out" :class="isOver('team') ? 'outline-2 outline-offset-4 outline-dashed outline-nz-gold' : ''" v-bind="onTeamZone()">
+        <li v-for="c in team" :key="c.uid" class="flex flex-col gap-1.5" :class="dropClass(`team:${c.uid}`, dragged?.uid === c.uid)" v-bind="{ ...source({ uid: c.uid, from: 'team' }), ...onTeamCard(c) }">
           <button
             type="button"
-            class="block cursor-pointer border-0 bg-transparent p-0 text-left"
+            class="block border-0 bg-transparent p-0 text-left"
+            :class="draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'"
             :aria-pressed="swapping ? out === c.uid : undefined"
+            :aria-keyshortcuts="draggable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined"
             @click="pick(c, 'team')"
+            @keydown.alt.left.prevent="shift('team', c, -1)"
+            @keydown.alt.right.prevent="shift('team', c, 1)"
           >
             <NuzlolPortrait
               :champion-id="c.championId"
@@ -107,14 +147,15 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
               :level="c.level"
               :status="c.status"
               :selected="swapping && out === c.uid"
-              :rest="nuzlolRestLeft(c)"
+              :rest="nuzlolRestBlocking(dto, c)"
               size="lg"
               fluid
             />
           </button>
           <div class="flex flex-wrap gap-1.5">
             <NuzlolOwnedTag :owned="ownsInLeague(c)" :owner="ownerName" />
-            <span v-if="nuzlolRestLeft(c)" class="nz-chip w-fit border-nz-amber/50 text-nz-amber"><Icon name="lucide:lock" class="size-3" aria-hidden="true" />Bloqué · {{ nuzlolRestLeft(c) }} game{{ nuzlolRestLeft(c) > 1 ? 's' : '' }}</span>
+            <span v-if="nuzlolRestWaived(dto, c)" class="nz-chip w-fit border-nz-amber/50 text-nz-amber" title="Aucun autre champion de l’équipe n’est jouable : il joue normalement"><Icon name="lucide:lock-open" class="size-3" aria-hidden="true" />Au repos · jouable</span>
+            <span v-else-if="nuzlolRestBlocking(dto, c)" class="nz-chip w-fit border-nz-amber/50 text-nz-amber"><Icon name="lucide:lock" class="size-3" aria-hidden="true" />Bloqué · {{ nuzlolRestBlocking(dto, c) }} game{{ nuzlolRestBlocking(dto, c) > 1 ? 's' : '' }}</span>
             <span v-else-if="c.sad" class="nz-chip w-fit border-nz-red bg-nz-red/15 text-nz-red-ink">Triste{{ nuzlolSadCount(run, c) ? ` ${nuzlolSadCount(run, c)}` : '' }}</span>
             <span v-else-if="riskOf(c.uid)" class="nz-chip w-fit border-nz-red/55 text-nz-red-ink">Risque de départ</span>
             <span v-else-if="c.preEvolution" class="nz-chip w-fit border-nz-gold/50 text-nz-gold-2">Évolué · 2e vie</span>
@@ -130,19 +171,23 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
       </ul>
     </section>
 
-    <section class="flex flex-col gap-3">
+    <section class="flex flex-col gap-3 rounded-2 transition-[outline-color] duration-150 ease-out" :class="isOver('pc') ? 'outline-2 outline-offset-4 outline-dashed outline-nz-gold' : ''" v-bind="onPcZone()">
       <h2 class="nz-label m-0 text-[13px] text-nz-muted">PC <span class="text-nz-text">· {{ pcAlive.length }}</span></h2>
       <p v-if="!pcAlive.length" class="m-0 rounded-2 border border-dashed border-nz-line-2 px-5 py-8 text-center text-[13.5px] text-nz-muted">
         <b class="nz-cond block text-[22px] text-nz-text">Le PC est vide</b>
         Les champions capturés quand l’équipe est pleine arrivent ici.
       </p>
       <ul v-else class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(108px,1fr))] gap-2.5 p-0">
-        <li v-for="c in pcAlive" :key="c.uid" class="flex flex-col gap-1.5">
+        <li v-for="c in pcAlive" :key="c.uid" class="flex flex-col gap-1.5" :class="dropClass(`pc:${c.uid}`, dragged?.uid === c.uid)" v-bind="{ ...source({ uid: c.uid, from: 'pc' }), ...onPcCard(c) }">
           <button
             type="button"
-            class="block w-full cursor-pointer border-0 bg-transparent p-0 text-left"
+            class="block w-full border-0 bg-transparent p-0 text-left"
+            :class="draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'"
             :aria-pressed="swapping ? into === c.uid : undefined"
+            :aria-keyshortcuts="draggable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined"
             @click="pick(c, 'pc')"
+            @keydown.alt.left.prevent="shift('pc', c, -1)"
+            @keydown.alt.right.prevent="shift('pc', c, 1)"
           >
             <NuzlolPortrait
               :champion-id="c.championId"
@@ -150,7 +195,7 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
               :name="nuzlolShortName(c)"
               :shiny="c.shiny"
               :level="c.level"
-              :rest="nuzlolRestLeft(c)"
+              :rest="nuzlolRestBlocking(dto, c)"
               size="sm"
               :selected="swapping && into === c.uid"
               fluid

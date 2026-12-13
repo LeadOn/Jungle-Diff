@@ -4,7 +4,7 @@ import { nuzlolPickerFilter } from '~/utils/lol-nuzlol-picker'
 import type { NuzlolPickerFilter, NuzlolPickerOption } from '~/utils/lol-nuzlol-picker'
 
 /**
- * A list of Data Dragon choices (items, runes, spells) in the admin editor: what is chosen as icons and
+ * A list of Data Dragon choices (items, runes) in the admin editor: what is chosen as icons and
  * names, each removable, and « Ajouter » opening a grid searched in French or English or by initials
  * (« IE », « BotRK »), narrowed by category. With `max` 1 a pick replaces the current one. An id the
  * options do not know (another patch, another mode) still shows, as « inconnu », and can be removed.

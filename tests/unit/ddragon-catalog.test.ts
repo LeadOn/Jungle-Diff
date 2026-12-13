@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildDdragonCatalog, ddragonItemDetails, ddragonPlain } from '../../server/utils/ddragon-catalog'
-import type { DdragonItemFile, DdragonSpellFile } from '../../server/utils/ddragon-catalog'
+import type { DdragonItemFile } from '../../server/utils/ddragon-catalog'
 
 describe('ddragonPlain', () => {
   it('strips the client markup and its entities', () => {
@@ -19,7 +19,6 @@ describe('ddragonItemDetails', () => {
 describe('buildDdragonCatalog', () => {
   const item = (name: string, maps: Record<string, boolean>) => ({ name, description: '', plaintext: '', tags: [], maps })
   const items = (data: Record<string, unknown>) => ({ data }) as unknown as DdragonItemFile
-  const spells = (data: Record<string, unknown>) => ({ data }) as unknown as DdragonSpellFile
 
   const catalog = buildDdragonCatalog(
     '15.1.1',
@@ -28,19 +27,10 @@ describe('buildDdragonCatalog', () => {
       en: items({ 3190: item('Locket', { 11: true }) }),
     },
     { fr: [], en: [] },
-    {
-      fr: spells({ SummonerFlash: { id: 'SummonerFlash', key: '4', name: 'Saut éclair', description: '', modes: ['CLASSIC'] }, SummonerSnowball: { id: 'SummonerSnowball', key: '32', name: 'Marque', description: '', modes: ['ARAM'] } }),
-      en: spells({ SummonerFlash: { name: 'Flash' } }),
-    },
   )
 
   it('keeps the Rift items only, never a six-digit copy from another mode', () => {
     expect(Object.keys(catalog.items)).toEqual(['3190'])
     expect(catalog.items['3190']).toMatchObject({ fr: 'Médaillon', en: 'Locket' })
-  })
-
-  it('keeps the spells a Rift game can take, by Riot key', () => {
-    expect(Object.keys(catalog.spells)).toEqual(['4'])
-    expect(catalog.spells['4']).toMatchObject({ fr: 'Saut éclair', en: 'Flash', key: 'SummonerFlash' })
   })
 })

@@ -1,29 +1,13 @@
 import type { DdragonLoadout } from '#shared/types/ddragon-loadout'
 import type { LoLGameParticipantDto } from '~/lib/types/match'
 import { getSummonerSpellIconUrl } from '~/utils/ddragon'
-
-/** The rune page's stat shards, by perk id: Data Dragon's rune file does not list them. */
-export const STAT_SHARDS: Record<number, string> = {
-  5008: 'Force adaptative',
-  5005: 'Vitesse d’attaque',
-  5007: 'Accélération de compétence',
-  5010: 'Vitesse de déplacement',
-  5001: 'PV croissants',
-  5011: 'PV',
-  5013: 'Ténacité',
-  5002: 'Armure',
-  5003: 'Résistance magique',
-}
+import { runeIconUrl, runePageView } from '~/utils/lol-rune-page'
+import type { RuneCell, RunePageView, RuneTree } from '~/utils/lol-rune-page'
 
 export interface LoadoutIcon {
   id: number
   name: string
   url: string
-}
-
-export interface LoadoutTree {
-  tree: LoadoutIcon | null
-  runes: LoadoutIcon[]
 }
 
 /** What a participant took into the game, resolved against the Data Dragon table. */
@@ -33,13 +17,6 @@ export interface ParticipantLoadout {
   keystone: LoadoutIcon | null
   /** The secondary tree, drawn beside the keystone. */
   secondary: LoadoutIcon | null
-  /** The whole page, for the detailed view; `null` when the API kept no rune for this game. */
-  page: { primary: LoadoutTree, sub: LoadoutTree, shards: string[] } | null
-}
-
-/** A rune or tree icon: Data Dragon serves them outside any patch folder. */
-export function runeIconUrl(icon: string): string {
-  return icon ? `https://ddragon.leagueoflegends.com/cdn/img/${icon}` : ''
 }
 
 const parseIds = (value: string | null | undefined): number[] =>
@@ -60,7 +37,7 @@ function spellOf(id: number | undefined, table: DdragonLoadout): LoadoutIcon | n
 /**
  * A participant's summoner spells and runes, or `null` when there is nothing to draw: the table is not
  * loaded yet, or the game predates the API keeping them (spells read 0, runes null). A custom game from
- * the client carries spells and no rune. Riot lists the four primary runes first, then the two secondary.
+ * the client carries spells and no rune.
  */
 export function participantLoadout(participant: LoLGameParticipantDto, table: DdragonLoadout | null | undefined): ParticipantLoadout | null {
   if (!table) return null
@@ -68,14 +45,26 @@ export function participantLoadout(participant: LoLGameParticipantDto, table: Dd
   const keystone = runeOf(participant.perkKeystone, table)
   if (!keystone && spells.every(spell => spell === null)) return null
 
-  const runes = parseIds(participant.perkIds).map(id => runeOf(id, table)).filter(rune => rune !== null)
-  const page = keystone
-    ? {
-        primary: { tree: runeOf(participant.perkPrimaryStyle, table), runes: runes.slice(0, 4) },
-        sub: { tree: runeOf(participant.perkSubStyle, table), runes: runes.slice(4) },
-        shards: parseIds(participant.statPerkIds).map(id => STAT_SHARDS[id] ?? `Fragment ${id}`),
-      }
-    : null
+  return { spells, keystone, secondary: runeOf(participant.perkSubStyle, table) }
+}
 
-  return { spells, keystone, secondary: runeOf(participant.perkSubStyle, table), page }
+/** The table's trees for `runePageView`; empty for a table cached before it listed their rows. */
+function ddragonRuneTrees(table: DdragonLoadout): Map<number, RuneTree> {
+  const cell = (id: number): RuneCell => ({ id, name: table.runes[id]?.name ?? `Rune ${id}`, icon: runeIconUrl(table.runes[id]?.icon) })
+  return new Map(Object.entries(table.trees ?? {}).map(([id, rows]) => [Number(id), { tree: cell(Number(id)), rows: rows.map(row => row.map(cell)) }]))
+}
+
+/**
+ * A participant's whole rune page as the client draws it, for the unfolded scoreboard row; `null` when the game kept
+ * no rune (before 2026-12-07, a custom game) or the table does not know the trees.
+ */
+export function participantRunePage(participant: LoLGameParticipantDto, table: DdragonLoadout | null | undefined): RunePageView | null {
+  if (!table || !participant.perkKeystone) return null
+  const view = runePageView(ddragonRuneTrees(table), {
+    primary: participant.perkPrimaryStyle ?? null,
+    sub: participant.perkSubStyle ?? null,
+    runes: parseIds(participant.perkIds),
+    shards: parseIds(participant.statPerkIds),
+  })
+  return view.primary ? view : null
 }

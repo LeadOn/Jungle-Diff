@@ -2,7 +2,7 @@ import { BaseApiService, encodePathSegment as segment } from './BaseApiService'
 import type { RequestOptions } from './BaseApiService'
 import { AppError } from '../types/error'
 import { profilePictureProblem } from '~/utils/player-profile'
-import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolGameLinkDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolAdminRunDto, LoLNuzlolAdminRunDocumentDto, LoLNuzlolAdminRunEditRequest } from '../types'
+import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolGameLinkDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolTradePartnerDto, LoLNuzlolTradeOfferRequest, LoLNuzlolTradeAnswer, LoLNuzlolAdminRunDto, LoLNuzlolAdminRunDocumentDto, LoLNuzlolAdminRunEditRequest } from '../types'
 
 /**
  * What either coach route may answer.
@@ -454,5 +454,20 @@ export class GameOnClient extends BaseApiService {
   /** An action on a run the signed-in player owns. A refusal comes back as an `AppError` with a French message. */
   public actOnNuzlolRun(runId: number, action: LoLNuzlolAction, request: LoLNuzlolActionRequest = {}, signal?: AbortSignal) {
     return this.post<LoLNuzlolActionResultDto>(`/lol/nuzlol/runs/${segment(runId)}/actions/${segment(action)}`, request, GameOnClient.opts(signal))
+  }
+
+  /** The other players' runs in progress in the same queue a run of the signed-in player may trade with (API 8.11.0). */
+  public getNuzlolTradePartners(runId: number, signal?: AbortSignal) {
+    return this.get<LoLNuzlolTradePartnerDto[]>(`/lol/nuzlol/runs/${segment(runId)}/trade-partners`, GameOnClient.opts(signal))
+  }
+
+  /** Offers a trade to another player's run; answers the run offering, its offers included. Refusals are French sentences. */
+  public offerNuzlolTrade(runId: number, request: LoLNuzlolTradeOfferRequest, signal?: AbortSignal) {
+    return this.post<LoLNuzlolActionResultDto>(`/lol/nuzlol/runs/${segment(runId)}/trades`, request, GameOnClient.opts(signal))
+  }
+
+  /** Accepts or refuses an offer made to the player's run, or cancels one it made; answers that run. */
+  public answerNuzlolTrade(tradeId: number, answer: LoLNuzlolTradeAnswer, signal?: AbortSignal) {
+    return this.post<LoLNuzlolActionResultDto>(`/lol/nuzlol/trades/${segment(tradeId)}/${segment(answer)}`, undefined, GameOnClient.opts(signal))
   }
 }

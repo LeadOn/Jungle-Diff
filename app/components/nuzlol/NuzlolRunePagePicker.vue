@@ -2,27 +2,18 @@
 import { computed, useId } from 'vue'
 import type { LoLNuzlolMetaRuneTreeDto, LoLNuzlolRunePage } from '~/lib/types'
 import { useNuzlolRuneDraft } from '~/composables/useNuzlolRuneDraft'
-import { nuzlolRuneIcon } from '~/utils/lol-nuzlol'
-import {
-  NUZLOL_SHARD_ROW_LABELS,
-  sameRunePage,
-  setDraftPrimary,
-  setDraftPrimaryRune,
-  setDraftShard,
-  setDraftSub,
-  toggleDraftSubRune,
-} from '~/utils/lol-nuzlol-runes'
-import type { NuzlolShardOption } from '~/utils/lol-nuzlol-runes'
+import { sameRunePage } from '~/utils/lol-nuzlol-runes'
+import LolRunePage from '~/components/lol/LolRunePage.vue'
 
 /**
- * A whole rune page, picked the way the League client builds one: the primary tree, its keystone and one rune per
- * row, another tree for two runes from two of its rows, one stat shard per row. Only what fits is offered, so the
+ * A whole rune page, picked on the client's own page (`LolRunePage`): the primary tree, its keystone and one rune
+ * per row, another tree for two runes from two of its rows, one stat shard per row. Only what fits is offered, so the
  * page is always one League accepts; the API checks it again. Starts from the champion's current page.
  */
 const props = withDefaults(defineProps<{
   title: string
   trees: LoLNuzlolMetaRuneTreeDto[]
-  shardRows: NuzlolShardOption[][]
+  shardRows: number[][]
   initial?: LoLNuzlolRunePage | null
   confirmLabel?: string
   busy?: boolean
@@ -38,17 +29,12 @@ const emit = defineEmits<{
 }>()
 
 const ids = useId()
-const { draft, known, primary, sub, primaryRows, subRows, missing, page, nameOf } = useNuzlolRuneDraft(() => props.trees, props.initial)
+const { known, missing, page, view, treeCells, onPrimary, onSub, onRune, onShard } = useNuzlolRuneDraft(() => props.trees, () => props.shardRows, props.initial)
 const unchanged = computed(() => !!page.value && sameRunePage(page.value, props.initial))
 
 const confirm = () => {
   if (page.value && !unchanged.value) emit('pick', page.value)
 }
-
-const runeButton = 'grid shrink-0 cursor-pointer place-items-center rounded-full border-2 bg-nz-deep p-0.5 transition-[border-color,opacity,filter] duration-150 ease-out disabled:cursor-not-allowed'
-const runeState = (on: boolean, anyOn: boolean) => (on
-  ? 'border-nz-gold shadow-[0_0_12px_color-mix(in_oklch,var(--nz-gold)_45%,transparent)]'
-  : anyOn ? 'border-nz-line-2 opacity-45 grayscale hover:opacity-90 hover:grayscale-0' : 'border-nz-line-2 hover:border-nz-gold/70')
 </script>
 
 <template>
@@ -67,116 +53,7 @@ const runeState = (on: boolean, anyOn: boolean) => (on
     <p v-if="!known" class="m-0 text-[13px] text-nz-muted">Les rangées de runes ne sont pas encore connues : il faut l’API 8.7.0.</p>
 
     <template v-else>
-      <div class="grid gap-4 md:grid-cols-2">
-        <!-- Primary tree -->
-        <div class="flex flex-col gap-3">
-          <span class="nz-label text-[11px] text-nz-muted">Arbre principal</span>
-          <div class="flex flex-wrap gap-1.5" role="group" aria-label="Arbre principal">
-            <button
-              v-for="t in trees"
-              :key="t.id"
-              type="button"
-              class="nz-chip cursor-pointer gap-1.5 bg-transparent"
-              :class="draft.primary === t.id ? 'border-nz-gold bg-nz-gold/12 text-nz-gold' : 'text-nz-text-2 hover:text-nz-text'"
-              :aria-pressed="draft.primary === t.id"
-              @click="draft = setDraftPrimary(draft, t.id)"
-            >
-              <img :src="nuzlolRuneIcon(t.icon)" alt="" class="size-4">{{ t.name }}
-            </button>
-          </div>
-          <template v-if="primary">
-            <div class="flex flex-col gap-1.5">
-              <span class="text-[12px] text-nz-text-2">Rune majeure <b v-if="draft.keystone" class="font-semibold text-nz-text">· {{ nameOf(primary, draft.keystone) }}</b></span>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  v-for="k in primary.keystones"
-                  :key="k.id"
-                  type="button"
-                  :class="[runeButton, runeState(draft.keystone === k.id, draft.keystone != null)]"
-                  :title="k.name"
-                  :aria-label="k.name"
-                  :aria-pressed="draft.keystone === k.id"
-                  @click="draft = { ...draft, keystone: k.id }"
-                >
-                  <img :src="nuzlolRuneIcon(k.icon)" alt="" class="size-11">
-                </button>
-              </div>
-            </div>
-            <div v-for="(row, r) in primaryRows" :key="r" class="flex flex-col gap-1.5">
-              <span class="text-[12px] text-nz-text-2">Rangée {{ r + 1 }} <b v-if="draft.primaryRunes[r]" class="font-semibold text-nz-text">· {{ nameOf(primary, draft.primaryRunes[r] ?? null) }}</b></span>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  v-for="rune in row"
-                  :key="rune.id"
-                  type="button"
-                  :class="[runeButton, runeState(draft.primaryRunes[r] === rune.id, draft.primaryRunes[r] != null)]"
-                  :title="rune.name"
-                  :aria-label="rune.name"
-                  :aria-pressed="draft.primaryRunes[r] === rune.id"
-                  @click="draft = setDraftPrimaryRune(draft, r, rune.id)"
-                >
-                  <img :src="nuzlolRuneIcon(rune.icon)" alt="" class="size-8">
-                </button>
-              </div>
-            </div>
-          </template>
-        </div>
-
-        <!-- Secondary tree -->
-        <div class="flex flex-col gap-3">
-          <span class="nz-label text-[11px] text-nz-muted">Arbre secondaire · 2 runes de 2 rangées</span>
-          <div class="flex flex-wrap gap-1.5" role="group" aria-label="Arbre secondaire">
-            <button
-              v-for="t in trees"
-              :key="t.id"
-              type="button"
-              class="nz-chip cursor-pointer gap-1.5 bg-transparent disabled:cursor-not-allowed disabled:opacity-35"
-              :class="draft.sub === t.id ? 'border-nz-gold bg-nz-gold/12 text-nz-gold' : 'text-nz-text-2 hover:text-nz-text'"
-              :disabled="draft.primary === t.id"
-              :aria-pressed="draft.sub === t.id"
-              @click="draft = setDraftSub(draft, t.id)"
-            >
-              <img :src="nuzlolRuneIcon(t.icon)" alt="" class="size-4">{{ t.name }}
-            </button>
-          </div>
-          <template v-if="sub">
-            <div v-for="(row, r) in subRows" :key="r" class="flex flex-col gap-1.5">
-              <span class="text-[12px] text-nz-text-2">Rangée {{ r + 1 }}</span>
-              <div class="flex flex-wrap gap-2">
-                <button
-                  v-for="rune in row"
-                  :key="rune.id"
-                  type="button"
-                  :class="[runeButton, runeState(draft.subRunes.includes(rune.id), row.some(x => draft.subRunes.includes(x.id)))]"
-                  :title="rune.name"
-                  :aria-label="rune.name"
-                  :aria-pressed="draft.subRunes.includes(rune.id)"
-                  @click="draft = toggleDraftSubRune(draft, trees, rune.id)"
-                >
-                  <img :src="nuzlolRuneIcon(rune.icon)" alt="" class="size-8">
-                </button>
-              </div>
-            </div>
-            <p v-if="draft.subRunes.length" class="m-0 text-[12px] text-nz-text-2">{{ draft.subRunes.map(id => nameOf(sub, id)).join(' · ') }}</p>
-          </template>
-
-          <div class="flex flex-col gap-2 border-t border-nz-line pt-3">
-            <span class="nz-label text-[11px] text-nz-muted">Fragments</span>
-            <div v-for="(row, r) in shardRows" :key="r" class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="`Fragment ${NUZLOL_SHARD_ROW_LABELS[r]?.toLowerCase()}`">
-              <span class="w-[68px] text-[11px] text-nz-muted">{{ NUZLOL_SHARD_ROW_LABELS[r] }}</span>
-              <button
-                v-for="s in row"
-                :key="`${r}-${s.id}`"
-                type="button"
-                class="nz-chip cursor-pointer bg-transparent text-[11.5px]"
-                :class="draft.shards[r] === s.id ? 'border-nz-gold bg-nz-gold/12 text-nz-gold' : 'text-nz-text-2 hover:text-nz-text'"
-                :aria-pressed="draft.shards[r] === s.id"
-                @click="draft = setDraftShard(draft, r, s.id)"
-              >{{ s.name }}</button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <LolRunePage :view="view" :trees="treeCells" interactive :label="title" class="self-center" @primary="onPrimary" @sub="onSub" @rune="onRune" @shard="onShard" />
 
       <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-nz-line pt-3">
         <span class="text-[12.5px]" :class="missing || unchanged ? 'text-nz-muted' : 'text-nz-text-2'" aria-live="polite">

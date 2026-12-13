@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { LoLNuzlolKit, LoLNuzlolMetaDto } from '~/lib/types'
+import type { LoLNuzlolChampion, LoLNuzlolKit, LoLNuzlolMetaDto, LoLNuzlolRunDto } from '~/lib/types'
 import {
   NUZLOL_STATUS_LABELS,
   nuzlolAbsLp,
@@ -10,10 +10,11 @@ import {
   nuzlolNextIsCapture,
   nuzlolOwnsInLeague,
   nuzlolPlainText,
+  nuzlolReorder,
+  nuzlolRestBlocking,
+  nuzlolRestWaived,
   nuzlolRunInProgress,
-  nuzlolSpellIcon,
-  nuzlolSpellName,
-  nuzlolSpellSlots,
+  nuzlolShift,
   nuzlolWholeKit,
 } from '~/utils/lol-nuzlol'
 import { makeRun } from './fixtures'
@@ -86,24 +87,12 @@ describe('kit and rules', () => {
     expect([1, 2, 5, 10, 30].map(nuzlolExtraSlots)).toEqual([0, 1, 4, 9, 9])
   })
 
-  it('opens a spell slot at levels 3, 5 and 8', () => {
-    expect([2, 3, 4, 5, 7, 8, 20].map(nuzlolSpellSlots)).toEqual([0, 1, 1, 2, 2, 3, 3])
-  })
-
   it('says where a kit comes from', () => {
     const kit = (over: Partial<LoLNuzlolKit>) => ({ from: 'snapshot', victim: null, game: null, ...over }) as LoLNuzlolKit
     expect(nuzlolKitSource(kit({ from: 'kill', victim: 'Zed' }))).toBe('Build exact du joueur tué (Zed)')
     expect(nuzlolKitSource(kit({ from: 'game', game: 4 }))).toBe('Fixé par une game (game 4)')
     expect(nuzlolKitSource(kit({ from: 'admin' }))).toBe('Fixé par un admin')
     expect(nuzlolKitSource(null)).toBe('')
-  })
-
-  it('names and draws the summoner spells', () => {
-    expect(nuzlolSpellName(4)).toBe('Saut éclair')
-    expect(nuzlolSpellName(99)).toBe('Sort 99')
-    expect(nuzlolSpellIcon(4, '15.1.1')).toContain('SummonerFlash')
-    expect(nuzlolSpellIcon(4, '')).toBe('')
-    expect(nuzlolSpellIcon(99, '15.1.1')).toBe('')
   })
 })
 
@@ -126,5 +115,41 @@ describe('runs', () => {
     expect(nuzlolNextIsCapture(makeRun({ validGames: 2 }))).toBe(true)
     expect(nuzlolNextIsCapture(makeRun({ validGames: 10 }))).toBe(false)
     expect(nuzlolNextIsCapture(makeRun({ validGames: 10, rounds: { pending: 1, progress: 0 } as never }))).toBe(true)
+  })
+})
+
+describe('team order', () => {
+  const list = ['a', 'b', 'c', 'd']
+
+  it('puts a dragged champion in the place of the one it lands on', () => {
+    expect(nuzlolReorder(list, 'a', 'c')).toEqual(['b', 'c', 'a', 'd'])
+    expect(nuzlolReorder(list, 'd', 'b')).toEqual(['a', 'd', 'b', 'c'])
+    expect(nuzlolReorder(list, 'b', null)).toEqual(['a', 'c', 'd', 'b'])
+  })
+
+  it('sends nothing when nothing moves or a champion is not in the list', () => {
+    expect(nuzlolReorder(list, 'a', 'a')).toBeNull()
+    expect(nuzlolReorder(list, 'd', null)).toBeNull()
+    expect(nuzlolReorder(list, 'x', 'a')).toBeNull()
+    expect(nuzlolReorder(list, 'a', 'x')).toBeNull()
+  })
+
+  it('shifts by one place with the keyboard, not past either end', () => {
+    expect(nuzlolShift(list, 'b', -1)).toEqual(['b', 'a', 'c', 'd'])
+    expect(nuzlolShift(list, 'b', 1)).toEqual(['a', 'c', 'b', 'd'])
+    expect(nuzlolShift(list, 'a', -1)).toBeNull()
+    expect(nuzlolShift(list, 'd', 1)).toBeNull()
+  })
+})
+
+describe('rest', () => {
+  const champion = { uid: 'a', status: 'alive', restLeft: 2 } as LoLNuzlolChampion
+  const dto = (restWaived?: boolean) => ({ championStatus: { a: { resting: true, restWaived, risks: [] } } }) as unknown as LoLNuzlolRunDto
+
+  it('blocks a resting champion until the API waives its rest', () => {
+    expect(nuzlolRestBlocking(dto(), champion)).toBe(2)
+    expect(nuzlolRestWaived(dto(), champion)).toBe(false)
+    expect(nuzlolRestBlocking(dto(true), champion)).toBe(0)
+    expect(nuzlolRestWaived(dto(true), champion)).toBe(true)
   })
 })

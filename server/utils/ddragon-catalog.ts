@@ -49,15 +49,14 @@ export function ddragonItemDetails(description: string | undefined): Pick<Ddrago
 
 /**
  * Builds the pickers' catalog from both locales of the three files. Items are those of the Rift (map 11),
- * runes every rune of every tree, spells those playable in a Rift game (`CLASSIC`).
+ * runes every rune of every tree.
  */
 export function buildDdragonCatalog(
   version: string,
   items: { fr: DdragonItemFile, en: DdragonItemFile },
   runes: { fr: DdragonRuneTree[], en: DdragonRuneTree[] },
-  spells: { fr: DdragonSpellFile, en: DdragonSpellFile },
 ): DdragonCatalog {
-  const catalog: DdragonCatalog = { version, items: {}, runes: {}, spells: {} }
+  const catalog: DdragonCatalog = { version, items: {}, runes: {} }
 
   for (const [id, item] of Object.entries(items.fr.data)) {
     // Six-digit ids are other modes' copies of Rift items (323190, a Locket at 2600 gold besides the real
@@ -83,16 +82,6 @@ export function buildDdragonCatalog(
       for (const rune of slot.runes) {
         catalog.runes[rune.id] = { fr: rune.name, en: english.get(rune.id) ?? rune.name, desc: ddragonPlain(rune.shortDesc) }
       }
-    }
-  }
-
-  for (const [name, spell] of Object.entries(spells.fr.data)) {
-    if (!spell.modes?.includes('CLASSIC')) continue
-    catalog.spells[spell.key] = {
-      fr: spell.name,
-      en: spells.en.data[name]?.name ?? spell.name,
-      key: spell.id,
-      desc: ddragonPlain(spell.description),
     }
   }
 

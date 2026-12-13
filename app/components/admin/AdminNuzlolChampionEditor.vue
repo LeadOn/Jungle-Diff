@@ -2,8 +2,7 @@
 import { computed } from 'vue'
 import type { LoLNuzlolChampion, LoLNuzlolChampionStatus, LoLNuzlolMetaRuneTreeDto, LoLNuzlolRules } from '~/lib/types'
 import { getChampionIconUrl } from '~/utils/ddragon'
-import type { NuzlolShardOption } from '~/utils/lol-nuzlol-runes'
-import { nuzlolExtraSlots, nuzlolSpellSlots } from '~/utils/lol-nuzlol'
+import { nuzlolExtraSlots } from '~/utils/lol-nuzlol'
 import { NUZLOL_ITEM_FILTERS } from '~/utils/lol-nuzlol-picker'
 import type { NuzlolPickerOption } from '~/utils/lol-nuzlol-picker'
 import {
@@ -20,7 +19,7 @@ import AdminRunePageField from './AdminRunePageField.vue'
 
 /**
  * One champion of a run in the admin editor, folded to a line until opened: where it stands, its state
- * (each setting says what the engine does with it), then its kit (items, keystone, rune page, spells)
+ * (each setting says what the engine does with it), then its kit (items, keystone, rune page)
  * and what its levels added, picked from Data Dragon. Every field writes into the editor's copy of the
  * run; nothing is sent before the page saves.
  */
@@ -33,10 +32,9 @@ const props = defineProps<{
   /** Rules version 2 and later impose the whole rune page; version 1 the keystone alone. */
   wholePage: boolean
   trees: LoLNuzlolMetaRuneTreeDto[]
-  shardRows: NuzlolShardOption[][]
+  shardRows: number[][]
   items: NuzlolPickerOption[]
   keystones: NuzlolPickerOption[]
-  spells: NuzlolPickerOption[]
 }>()
 
 const emit = defineEmits<{ remove: [] }>()
@@ -56,7 +54,6 @@ const keystone = computed(() => (champion.value.kit.keystone != null ? [champion
 const extraKeystone = computed(() => (champion.value.extraKeystone != null ? [champion.value.extraKeystone] : []))
 // The extras are slots the champion's level opens, a fixed place each (0 for an empty one), as the run sheet reads them.
 const itemSlots = computed(() => nuzlolExtraSlots(champion.value.level))
-const spellSlots = computed(() => nuzlolSpellSlots(champion.value.level))
 
 /** A number field: an empty one reads as 0, never NaN. */
 
@@ -147,14 +144,6 @@ const statusTone: Record<LoLNuzlolChampionStatus, string> = {
         <AdminPickerField v-model="champion.kit.items" label="Objets" :options="items" :filters="NUZLOL_ITEM_FILTERS" :max="6" hint="Les six objets à finir en game." />
         <div class="grid gap-4 lg:grid-cols-2">
           <AdminPickerField
-            :model-value="champion.kit.spells ?? []"
-            label="Sorts d’invocateur"
-            :options="spells"
-            :max="2"
-            hint="Vides sur une run de version 1 (sorts libres)."
-            @update:model-value="champion.kit.spells = $event"
-          />
-          <AdminPickerField
             v-if="!wholePage"
             :model-value="keystone"
             label="Rune majeure"
@@ -197,14 +186,6 @@ const statusTone: Record<LoLNuzlolChampionStatus, string> = {
             round
             hint="Une seconde rune principale autorisée."
             @update:model-value="champion.extraKeystone = $event[0] ?? null"
-          />
-          <AdminPickerField
-            :model-value="champion.extraSpells ?? []"
-            label="Sorts en plus"
-            :options="spells"
-            :slots="spellSlots"
-            :hint="`Sorts autorisés en plus des deux imposés : un emplacement aux niveaux 3, 5 et 8, ${spellSlots} au niveau ${champion.level}.`"
-            @update:model-value="champion.extraSpells = $event"
           />
         </div>
       </fieldset>

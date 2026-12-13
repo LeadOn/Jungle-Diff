@@ -77,7 +77,7 @@ const updated = (run: LoLNuzlolAdminRunDto) => (now.value ? timeAgo(parseApiDate
     <AdminSectionHeader
       heading-id="admin-nuzlol-title"
       title="NuzLoL"
-      description="Corriger une run à la main quand les règles n’ont pas prévu le cas : statut, équipe, champions, niveaux, builds, runes, sorts, or. Chaque modification s’écrit dans le journal de la run."
+      description="Corriger une run à la main quand les règles n’ont pas prévu le cas : statut, équipe, champions, niveaux, builds, runes, or. Chaque modification s’écrit dans le journal de la run."
     >
       <AdminButton variant="secondary" icon="lucide:refresh-cw" :busy="loading" @click="load">Relire</AdminButton>
     </AdminSectionHeader>

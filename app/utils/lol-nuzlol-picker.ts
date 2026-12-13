@@ -1,11 +1,12 @@
-import { getItemIconUrl, getSummonerSpellIconUrl } from '~/utils/ddragon'
-import { NUZLOL_SPELLS, nuzlolPlainText, nuzlolRuneIcon } from '~/utils/lol-nuzlol'
+import { getItemIconUrl } from '~/utils/ddragon'
+import { nuzlolPlainText } from '~/utils/lol-nuzlol'
+import { runeIconUrl } from '~/utils/lol-rune-page'
 import { normalizeSearchText } from '~/utils/player-search'
 import type { LoLNuzlolMetaDto } from '~/lib/types'
 import type { DdragonCatalog } from '#shared/types/ddragon-catalog'
 
 /**
- * The NuzLoL pickers (extra items, keystones, extra summoner spells): one option per choice, built from
+ * The NuzLoL pickers (extra items, keystones): one option per choice, built from
  * the API's meta (French names, the finished items, the keystones) and, once loaded, Data Dragon's
  * catalog (English names, stats, descriptions). Without the catalog an option still has its French
  * name and its icon.
@@ -102,29 +103,13 @@ export function nuzlolKeystoneOptions(meta: LoLNuzlolMetaDto | null, catalog: Dd
       id: rune.id,
       name: rune.name,
       nameEn: extra?.en ?? null,
-      icon: nuzlolRuneIcon(rune.icon),
+      icon: runeIconUrl(rune.icon),
       group: tree.name,
-      groupIcon: nuzlolRuneIcon(tree.icon),
+      groupIcon: runeIconUrl(tree.icon),
       description: extra?.desc ?? '',
       disabled: taken.get(rune.id) ?? null,
     })
   }))
-}
-
-/** The Rift's summoner spells; `taken` ones (imposed or already allowed) are shown but not pickable. */
-export function nuzlolSpellOptions(version: string, catalog: DdragonCatalog | null, taken: ReadonlySet<number>): NuzlolPickerOption[] {
-  return Object.entries(NUZLOL_SPELLS).map(([key, spell]) => {
-    const id = Number(key)
-    const extra = catalog?.spells[key]
-    return option({
-      id,
-      name: spell.name,
-      nameEn: extra?.en ?? null,
-      icon: version ? getSummonerSpellIconUrl(spell.key, version) : '',
-      description: extra?.desc ?? '',
-      disabled: taken.has(id) ? 'Déjà autorisé' : null,
-    })
-  })
 }
 
 /** Lowercase, accent-free, without apostrophes: "Rabadon's" and "Rabadons", "d’infini" and "d'infini" agree. */

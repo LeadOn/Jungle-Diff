@@ -138,14 +138,14 @@ node docs/canopee/tools/contrast-audit.mjs http://localhost:3000/ http://localho
     by exact path shape only (`DELETE_PATHS`, today `lol/summoner/smurfs/{id}`), anything else is a
     `405`.
   - `server/api/ddragon/versions.get.ts`: Riot's version list, cached 1 h with a 24 h stale window.
-  - `server/api/ddragon/catalog.get.ts?version=`: NuzLoL's picker catalogue (items, runes, summoner
-    spells in French and English, `DdragonCatalog` in `shared/types/`, built by
+  - `server/api/ddragon/catalog.get.ts?version=`: NuzLoL's picker catalogue (items and runes in French
+    and English, `DdragonCatalog` in `shared/types/`, built by
     `server/utils/ddragon-catalog.ts`), cached a day, one week stale. Only one of the 20 latest
     patches is accepted, else `404`: the route is anonymous, so nothing else may reach the CDN. Rift
     items only — a six-digit id is another mode's copy of a Rift item and is left out. A served catalogue tells the
     browser to keep it a day (`cache-control`); errors are not cached.
-  - `server/api/ddragon/loadout.get.ts`: French names and icons of every rune, tree and summoner spell
-    (`DdragonLoadout`), from the latest patch only — rune and spell ids are stable — so it takes no
+  - `server/api/ddragon/loadout.get.ts`: French names and icons of every rune, tree and summoner spell,
+    and each tree's rows (`DdragonLoadout`), from the latest patch only — rune and spell ids are stable — so it takes no
     parameter; cached a day, one week stale. Read through `useDdragonLoadout()` (one shared
     `useAsyncData` key, awaited during SSR).
   - `server/api/desktop/update.get.ts`: the desktop app's update manifest (see Desktop app).
@@ -240,7 +240,7 @@ values).
   `heading-tag`, `title-id`, `meta`, `link-to`), `UiStatus`, `UiSkeleton`, `UiEmptyState`,
   `UiErrorState` (`title`, `description`, `retry-label` or an `actions` slot), `UiStatusDot`, `UiDialog`
   (`size` md / lg, slot gets `titleId`, `data-autofocus` picks the first focus). Domain
-  indicators: `LolLpBadge`, `LolFormPills` (oldest game left), `LolRankEmblem`. The admin space keeps
+  indicators: `LolLpBadge`, `LolFormPills` (oldest game left), `LolRankEmblem`, `LolRunePage` (see Rune pages). The admin space keeps
   `AdminButton` / `AdminSwitch` (a `busy` `AdminButton` is also disabled).
 - **Theme**: light by default; `.dark` on `<html>` switches every raw value; `public/theme-init.js`
   applies a stored choice before first paint (`error.vue` loads it too). Read and write the theme
@@ -343,7 +343,7 @@ game-like look, which the players asked for.
   `perkPrimaryStyle` / `perkSubStyle`, `perkIds` and `statPerkIds`, resolved by `participantLoadout`
   (`app/utils/lol-loadout.ts`) and drawn by `LolGameLoadout` (spells left, keystone over the secondary
   tree right) on `LolGameCard` (from 600 px, `.has-loadout` adds the grid column) and each scoreboard row
-  (from `sm:`); the unfolded row lists the whole page. Spells read 0 before 2026-12-09 and runes `null`
+  (from `sm:`); the unfolded row draws the whole page as the client does (`participantRunePage`, see Rune pages). Spells read 0 before 2026-12-09 and runes `null`
   before 2026-12-07 or on a custom game: `participantLoadout` returns `null` and nothing is drawn.
 - **LP per game** — `LolRankChangeBadge` (« +18 LP », tooltip « Emerald II 27 LP → Emerald II 45 LP »,
   a tier-tinted chevron on promotion) on every scoreboard row; `LolGameCard` draws the same from
@@ -365,10 +365,10 @@ game-like look, which the players asked for.
   `/admin/nuzlol/[id]`, the editor for the cases the rules did not foresee: it works on a copy of the run's
   whole document (`cloneRunState`, `app/utils/lol-nuzlol-admin.ts`), forms for the state, rank, shop
   inventory and each champion (`AdminNuzlolChampionEditor`: place, status, level, affinity, kit, rune page,
-  spells, level additions, each setting explained from the run's own rules), the raw JSON for the rest, and sends
-  it back at once (`PUT`, with the `revision` it read and a reason for the run's journal). Items, keystones and spells
+  level additions, each setting explained from the run's own rules), the raw JSON for the rest, and sends
+  it back at once (`PUT`, with the `revision` it read and a reason for the run's journal). Items and keystones
   are picked from Data Dragon (`AdminPickerField`, over NuzLoL's picker options and catalogue), never typed as ids;
-  an id the patch does not know shows as « inconnu ». A champion's extra items and spells are slots the level opens,
+  an id the patch does not know shows as « inconnu ». A champion's extra items are slots the level opens,
   a fixed place each with 0 for an empty one (`slots` on `AdminPickerField`): a pick fills the first empty slot, a
   removal empties its own, never shifting the others. From rules version 2 the rune page is built row by row
   (`AdminRunePageField`, see Rune pages under NuzLoL) and written only once whole, the kit's keystone with it; the
@@ -419,8 +419,9 @@ the GameOn API's own instructions); every action is `POST runs/{id}/actions/{act
 run plus toasts. Types in `app/lib/types/nuzlol.ts` (the run document) and `nuzlol-api.ts` (what the routes answer
 and receive), helpers in `app/utils/lol-nuzlol.ts` (scene, picker, runes, admin and monsters in their own
 `lol-nuzlol-*.ts`), components in `app/components/nuzlol/`, shared state (meta, catalogue, toasts) in
-`useNuzlolStore`. A helper two components need lives there, never copied: an item's name (`nuzlolItemName`), a
-spell's icon (`nuzlolSpellIcon`), whether the whole kit is imposed (`nuzlolWholeKit`), the art fallback
+`useNuzlolStore`. A helper two components need lives there, never copied: an item's name (`nuzlolItemName`),
+whether the whole rune page is imposed (`nuzlolWholeKit`), a rest the API waived (`nuzlolRestWaived`,
+`nuzlolRestBlocking`), the team's order (`nuzlolReorder`, `nuzlolShift`, `useNuzlolTeamOrder`), the art fallback
 (`nuzlolOnArtError`), ownership in League (`nuzlolOwnsInLeague`), the points' unit (`nuzlolLpUnit`: « pts » on a
 Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlolRuneDraft`). Linked from the header and mobile bar with a
 « Bêta » chip.
@@ -435,16 +436,23 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
   pill and menu (all runs, undo, set aside, abandon), tabs, pause, voice, sync, rank — compact up to
   `2xl:` so an admin's eight tabs fit. While the run is in `starter`, the starter reveal; then the
   tabs: Aventure (banners, `NuzlolScene`, team, next round card, journal, eggs), **En game**
-  (`NuzlolInGame`, owner of an active or paused run: what a champion may take — spells, rune pages,
+  (`NuzlolInGame`, owner of an active or paused run: what a champion may take — rune pages and
   items — the live champion picked on its own, matched on uid *and* champion since uids are
   run-local), Équipe, Roue (`NuzlolWheelTab`), Mémorial (`NuzlolMemorial`), Boutique, Journal, Règles (`NuzlolRulesTab`,
   admins only). The run is a `shallowRef`, always replaced whole, never changed in place. Only Aventure and
   Équipe ship with the page; the other tabs, the champion sheet and the starter reveal are async components. The
   journal draws 30 games or entries at a time (« Voir N de plus »), and grows down to a game the mountain asks for.
-- Final choices (extra item, keystone, extra spell) go through `NuzlolPicker`: search in French or
+- Final choices (extra item, keystone) go through `NuzlolPicker`: search in French or
   English or by initials, Data Dragon categories, a detail panel. Options come from
   `lol-nuzlol-picker.ts` over the meta, enriched by the catalogue (`fetchCatalog()`, on first use). The search
   normalises each option once (a `WeakMap` index): options are never changed after they are built.
+- **Drag and drop** (`useNuzlolDrag`, HTML5, mouse only; the owner of an active or paused run): the team's cards
+  reorder the team in Aventure, Équipe and En game (`order`, API 8.11.0, free and kept in the undo); in Équipe the
+  PC reorders too, a PC card dropped on the team's free space comes in and a team card dropped on the PC goes out
+  (`move`), a PC card dropped on a team member opens the swap with both chosen — « Échanger » still confirms it,
+  since it spends a team change. A bag item dropped on one of its targets (listed under it in Boutique) is used
+  (`use`). Every drag keeps a click or keyboard way: Alt + ← → on a card, the swap mode, a target then
+  « Utiliser ». `order` sends the whole list (`run.team` or `run.pc`), never a single move.
 
 **Model the front must respect** (the API decides; the front only shows)
 - Several runs per player, **one played per queue**; starting or resuming (`activate`) parks the
@@ -454,19 +462,31 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
   others never see them. The API enforces it.
 - **Engine versions**: runs keep the version they were created under (`run.version`); an older run is
   badged « Ancienne version » (`dto.outdated`) and keeps its rule values. Version 2 adds the team wipe,
-  Challenger as a win (`run.won`, `run.simulatedLp` for a run started there), the whole rune page and
-  the summoner spells (`kit.spells`, `kit.page`, extra spells at levels 3, 5, 8). A version-1 run
-  imposes the keystone only and no spell — `NuzlolKit` and `NuzlolInGame` show it that way. Version 3
+  Challenger as a win (`run.won`, `run.simulatedLp` for a run started there), the whole rune page
+  (`kit.page`). A version-1 run imposes the keystone only — `NuzlolKit` and `NuzlolInGame` show it that way.
+  Summoner spells are free on every run since API 8.11.0 (2026-12-13): the engine no longer records nor judges
+  them, and nothing of them is left in the front or the catalogue. Version 3
   (2026-12-12) only lives in rule values (`killDropStep`, `supportAssistDrops`, `leaveChances`, affinity 3,
   sad at 6): they are null on an older run, which keeps playing as before — the form offers them anyway,
-  and sends `leaveChances: []` (none), never `null`, once edited.
-- **What a game is worth**: `run.nextEvent` is the capture game or `null` — since 2026-12-12 no game
-  draws a double XP or a gold objective (the events to come are the user's to design); each game keeps
-  its `event`, so older ones still show theirs. Every placement game is a capture game
-  (`nuzlolNextIsCapture`); `dto.upcoming` announces the next ten (`null` for a game without an event).
-  A win is one level, +1 for the MVP.
+  and sends `leaveChances: []` (none), never `null`, once edited. Version 4 (2026-12-13), minor too: a new
+  champion starts at 0 affinity (`affinityStart`, 1 before); the API brings an admin's saved defaults up once
+  (`rules.revision`, sent back as read by the form).
+- **What a game is worth**: `run.nextEvent` is the capture game, a double XP, a gold objective or `null`.
+  Double XP and objectives are rare (API 8.11.0: `rules.eventChance` % of the games, `doubleXpShare` % of those
+  double XP; the API draws them, deterministically). A wider events system is the user's to design: build none
+  unasked. Every placement game is a capture game (`nuzlolNextIsCapture`); `dto.upcoming` announces the next ten
+  (`null` for a game without an event). A win is one level, +1 for a double XP, +1 for the MVP.
+- **Trades** (API 8.11.0): a champion for a champion between two players' runs in progress in the same queue, gold
+  on either side. The owner offers from Équipe (`NuzlolTrades`, `NuzlolTradeDialog`, `GET runs/{id}/trade-partners`,
+  `POST runs/{id}/trades`); the other owner accepts or refuses, the one offering cancels (`POST trades/{id}/{answer}`).
+  `dto.trades` (owner only) lists pending offers and those answered in the last three days, a pending one with the
+  API's `problem` when it cannot be accepted now; `dto.tradeWait` is the games left before the run may trade again
+  (`rules.tradeEvery`, 5). The champion keeps everything but its affinity (a new champion's) and its skin unless
+  owned; the API checks it all again on acceptance. Aventure shows a banner for an offer received.
 - **Rest and sadness**: at `rules.obedienceLimit` affinity (3 from version 3) a champion rests
-  (`restLeft`, drawn locked); at 0 affinity it gets sad after `neglectAfter` games (6), may leave at each
+  (`restLeft`, drawn locked) — unless no other team champion can be picked, each resting or not owned in
+  League: then it plays as usual and its game counts (`championStatus[uid].restWaived`, API 8.11.0; drawn unlocked
+  with « Au repos · jouable »); at 0 affinity it gets sad after `neglectAfter` games (6), may leave at each
   game after (`leaveChances`, 10 / 20 / 50 %) and leaves for sure at `leaveAfter` (10)
   (`nuzlolRiskRed`, `nuzlolSadCount`; the risk's `short` and `reason` are the API's). A PC champion never
   leaves: its affinity drops to 0 (`pcLeaveAfter`, `pcIdle` are ignored).
@@ -477,12 +497,19 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
 - **Builds**: always fixed before the first game (memorised OP.GG build or the archetype); level 5
   changes the six items once; level 10 evolves (a second life, `preEvolution`). The build check is
   lenient and the API's: never re-implement it. The front never shows the kit's role.
-- **Rune pages**: from rules version 2 the level 2 change (`keystone`) sends the whole new `page` (API 8.7.0),
-  picked by `NuzlolRunePagePicker` the way the client builds one — primary tree, keystone and one rune per row,
+- **Rune pages** are drawn everywhere as the League client draws them, by `LolRunePage` (`app/components/lol/`, on
+  the night band so it reads the same in both themes and the NuzLoL skin): the primary tree's column (keystones, then
+  a rune per row), the secondary tree's rows, the three shard rows (icons from CommunityDragon's `statmods`), every
+  option shown, the chosen ones lit in their tree's colour (`runeTreeTint`, OKLCH data handed as `--tree`, like the
+  tier tints) and the others dimmed. The view is built by `runePageView` (`app/utils/lol-rune-page.ts`) from a
+  source's trees: `participantRunePage` (Data Dragon's table, its `trees` rows) on the match page,
+  `nuzlolKitRunes` (the meta) in `NuzlolKit` and En game. `interactive` makes it the pickers' page. From rules
+  version 2 the level 2 change (`keystone`) sends the whole new `page` (API 8.7.0), picked by
+  `NuzlolRunePagePicker` the way the client builds one — primary tree, keystone and one rune per row,
   another tree for two runes from two rows (a third pick drops the oldest), one shard per row — from the meta's
   `rows` and `shardRows` (logic in `app/utils/lol-nuzlol-runes.ts`, shared with the admin). It only offers what
   fits; the API's `NuzlolRunePages` judges. A version-1 run still changes the keystone alone. A page whose keystone
-  is not the kit's (a keystone changed alone before 8.7.0) is `stale` in `nuzlolRunePage`: only the keystone shows,
+  is not the kit's (a keystone changed alone before 8.7.0) is `stale` in `nuzlolKitRunes`: only the keystone shows,
   never another tree's runes under it.
 - **Live**: `POST me/live` says whether the game counts, its event, drops so far, an item outside the
   build (`itemWarning`, a warning only: the final items are judged), and the build to follow. A kill
@@ -498,8 +525,8 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
 - **Champions owned in League**: only the desktop app knows them (app 1.4.0, read with the skins and sent in
   the same `POST me/skins` as `champions`). `dto.ownedChampions` is the run account's list, `null` while
   unknown, absent from an older API; `nuzlolOwnsInLeague` reads it. `NuzlolOwnedTag` says « Possédé » (green) or
-  « Non possédé » (amber) on the starters (each card once revealed), the team, the PC and the wheel (the
-  champion drawn; the possible ones greyed when not owned), nothing while unknown, where `NuzlolOwnedNote` tells the owner once to open the app. An undo's
+  « Non possédé » (amber) on the starters (each card once revealed), the team, the PC, the champion sheet and the
+  wheel (the champion drawn; the possible ones greyed when not owned) — Aventure's compact team only marks a champion not owned, by an icon in its card's top-right corner, nothing while unknown, where `NuzlolOwnedNote` tells the owner once to open the app. An undo's
   answer is built without the owner's context (`ownedChampions: null`, no skins): the run page keeps what it
   knew. The rule `unownedHalfDecay` (new runs from 2026-12-12) halves the affinity lost by a champion not
   owned (`halfDecay` on the champion); the API decides it.
@@ -762,6 +789,7 @@ Each of these is easy to reintroduce and hard to diagnose.
 - The admin space lacks an operations log, the full coach queue, health and quota figures, Keycloak
   user management, a cache purge and the API's version.
 - NuzLoL's run lock and the token refresh sharing are in-process: single instance only.
+- NuzLoL's drag and drop is HTML5's: a mouse's only, a touch screen keeps the click and keyboard ways.
 - Only the desktop app reads the League client: in a browser, NuzLoL has no live status, no owned
   skins, no instant sync.
 - Desktop app: no release workflow (Windows built by hand), no champion-select advice, no tray icon;

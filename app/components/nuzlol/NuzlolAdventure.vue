@@ -1,25 +1,28 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useNuzlolTeamOrder } from '~/composables/useNuzlolDrag'
 import { timeAgo } from '~/utils/date'
-import { nuzlolEventTone, nuzlolLoadingArt, nuzlolLpUnit, nuzlolNextIsCapture, nuzlolNotableEvent, nuzlolPc, nuzlolPlainText, nuzlolRestLabel, nuzlolRestLeft, nuzlolRiskRed, nuzlolShortName, nuzlolTeam, nuzlolWholeKit } from '~/utils/lol-nuzlol'
+import { nuzlolEventTone, nuzlolLoadingArt, nuzlolLpUnit, nuzlolNextIsCapture, nuzlolNotableEvent, nuzlolOwnsInLeague, nuzlolPc, nuzlolPlainText, nuzlolRestBlocking, nuzlolRestLabel, nuzlolRestLeft, nuzlolRestWaived, nuzlolRiskRed, nuzlolShortName, nuzlolTeam, nuzlolWholeKit } from '~/utils/lol-nuzlol'
 import { nuzlolWinGain, nuzlolWinsToRound } from '~/utils/lol-nuzlol-scene'
-import type { LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
+import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolScene from './NuzlolScene.vue'
 
 /**
  * Aventure, laid out as the standalone app's: what needs the player now (an open wheel, a champion
  * about to leave, a finished run), the mountain across the whole width, then the team, the next
- * round and the latest journal lines.
+ * round and the latest journal lines. The owner reorders the team by dragging its cards (or Alt + arrows).
  */
 const props = defineProps<{
   dto: LoLNuzlolRunDto
   now: number
+  busy?: boolean
 }>()
 
 const emit = defineEmits<{
   open: [uid: string]
   tab: [tab: string]
   game: [no: number]
+  act: [action: LoLNuzlolAction, request: LoLNuzlolActionRequest]
 }>()
 
 const run = computed(() => props.dto.run)
@@ -30,7 +33,11 @@ const unit = computed(() => nuzlolLpUnit(run.value))
 const live = computed(() => run.value.status === 'active' || run.value.status === 'paused')
 const limit = computed(() => Math.max(0, run.value.rules.obedienceLimit))
 
+const playing = computed(() => run.value.status === 'active' || run.value.status === 'paused')
+const { card, cardClass, shift } = useNuzlolTeamOrder(() => run.value, () => props.dto.canEdit && playing.value && !props.busy, order => emit('act', 'order', { to: 'team', order }))
+
 const pendingWheels = computed(() => run.value.wheels.filter(w => w.status === 'ready' || w.status === 'spun'))
+const tradeOffers = computed(() => (props.dto.trades ?? []).filter(t => t.incoming && t.status === 'pending'))
 
 /** Champions that may leave: why, and what to do about it. */
 const risks = computed(() => (live.value
@@ -43,7 +50,9 @@ const riskTitle = computed(() => {
   return who > 1 ? `${who} champions risquent de partir` : `${firstRisk ? nuzlolShortName(firstRisk.c) : ''} risque de partir`
 })
 
-const resting = (c: LoLNuzlolChampion) => live.value && nuzlolRestLeft(c) > 0
+const resting = (c: LoLNuzlolChampion) => live.value && nuzlolRestBlocking(props.dto, c) > 0
+// The compact team says only what changes the game: a champion the account cannot pick in League.
+const notOwned = (c: LoLNuzlolChampion) => nuzlolOwnsInLeague(props.dto.ownedChampions, c.key) === false
 const cardRisk = (c: LoLNuzlolChampion) => props.dto.championStatus[c.uid]?.risks[0] ?? null
 const hearts = (c: LoLNuzlolChampion) => Array.from({ length: limit.value }, (_, i) => i < c.affinity)
 
@@ -67,9 +76,9 @@ const round = computed(() => {
   return { big: Math.max(0, r.roundEveryLP - got), label: `${unit.value} à gagner`, mode: 'lp' as const, got, sub: `Un round tous les ${r.roundEveryLP} ${unit.value} gagnés : les défaites ne retirent rien.${pace}` }
 })
 const modeChip = computed(() => (placement.value ? 'Placements' : unit.value === 'pts' ? 'Mode points' : 'Mode LP'))
-// A capture game has no other event: the card already says it.
+// A capture game has no other event: the card already says it. The others rarely carry a double XP or an objective.
 const nextEvent = computed(() => (nuzlolNextIsCapture(run.value) || run.value.nextEvent?.kind === 'capture' ? null : run.value.nextEvent))
-const restingTeam = computed(() => team.value.filter(resting))
+const restingTeam = computed(() => (live.value ? team.value.filter(c => nuzlolRestLeft(c) > 0) : []))
 
 const eggs = computed(() => run.value.eggs.filter(e => e.status === 'incubating'))
 const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlolNotableEvent(e.type)).slice(0, 5))
@@ -92,6 +101,20 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
         {{ pendingWheels.length > 1 ? `${pendingWheels.length} roues en attente` : `${pendingWheels[0]?.candidates.length ?? 0} champions jamais affrontés : va révéler ta capture` }}
       </span>
       <em class="nz-label text-[13px] whitespace-nowrap text-nz-gold not-italic">Ouvrir la roue →</em>
+    </button>
+
+    <button
+      v-if="tradeOffers.length"
+      type="button"
+      class="flex w-full cursor-pointer items-center gap-3.5 rounded-2 border border-nz-teal/55 bg-gradient-to-r from-nz-teal/14 to-nz-panel to-65% px-4 py-3 text-left"
+      @click="emit('tab', 'team')"
+    >
+      <Icon name="lucide:arrow-left-right" class="size-5 shrink-0 text-nz-teal" aria-hidden="true" />
+      <b class="nz-cond text-[15px] tracking-[0.08em] whitespace-nowrap uppercase">{{ tradeOffers.length > 1 ? `${tradeOffers.length} offres d’échange` : 'Offre d’échange' }}</b>
+      <span class="flex-1 text-[13.5px] text-nz-muted">
+        {{ tradeOffers.length > 1 ? 'D’autres joueurs te proposent un échange' : `${tradeOffers[0]?.otherPlayer.nickname} te propose ${tradeOffers[0]?.gets?.name ?? 'un champion'} contre ${tradeOffers[0]?.gives?.name ?? 'un des tiens'}` }}
+      </span>
+      <em class="nz-label text-[13px] whitespace-nowrap text-nz-teal not-italic">Voir l’offre →</em>
     </button>
 
     <div
@@ -138,18 +161,25 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
           <button v-if="pcCount" type="button" class="nz-label cursor-pointer border-0 bg-transparent p-0 text-[12.5px] text-nz-gold hover:text-nz-gold-2" @click="emit('tab', 'team')">PC · {{ pcCount }} →</button>
         </header>
         <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-2 p-0">
-          <li v-for="c in team" :key="c.uid">
+          <li v-for="c in team" :key="c.uid" :class="cardClass(c.uid)" v-bind="card(c.uid)">
             <button
               type="button"
               class="group relative block aspect-[2/3] w-full cursor-pointer overflow-hidden rounded-2 border bg-nz-deep p-0 text-left transition-[transform,border-color] duration-150 ease-out hover:-translate-y-[3px] focus-visible:-translate-y-[3px]"
               :class="[c.shiny ? 'nz-shiny-frame' : resting(c) ? 'border-nz-amber/70' : cardRisk(c) && nuzlolRiskRed(cardRisk(c)!) ? 'border-nz-red' : cardRisk(c) ? 'border-nz-amber' : 'border-nz-line-2 hover:border-nz-gold']"
-              :aria-label="`${nuzlolShortName(c)}, niveau ${c.level}${c.shiny ? ', shiny' : ''}${resting(c) ? `, au repos encore ${nuzlolRestLabel(c)}` : ''}`"
+              :aria-label="`${nuzlolShortName(c)}, niveau ${c.level}${c.shiny ? ', shiny' : ''}${resting(c) ? `, au repos encore ${nuzlolRestLabel(c)}` : ''}${notOwned(c) ? ', non possédé' : ''}`"
+              @keydown.alt.left.prevent="shift(c.uid, -1)"
+              @keydown.alt.right.prevent="shift(c.uid, 1)"
               @click="emit('open', c.uid)"
             >
               <img :src="nuzlolLoadingArt(c.championId, c.skinNum)" alt="" loading="lazy" class="absolute inset-0 size-full object-cover" :class="resting(c) ? 'brightness-50 grayscale' : ''">
               <span v-if="c.shiny" class="nz-holo absolute inset-0" aria-hidden="true" />
               <span class="nz-art-fade absolute inset-0" aria-hidden="true" />
               <span class="nz-label absolute top-[5px] left-[5px] z-[2] rounded-[3px] bg-nz-deep/75 px-[5px] py-0.5 text-[10px] text-nz-text">Niv. {{ c.level }}</span>
+              <span
+                v-if="notOwned(c)"
+                class="absolute top-[5px] right-[5px] z-[2] grid size-[18px] place-items-center rounded-full bg-nz-deep/75 text-nz-amber"
+                :title="dto.canEdit ? 'Non possédé : pas dans ta collection LoL' : `Non possédé : pas dans la collection LoL de ${dto.player.nickname}`"
+              ><Icon name="lucide:ban" class="size-3.5" aria-hidden="true" /></span>
               <span v-if="c.shiny" class="nz-shiny-tag absolute top-6 left-[5px] z-[3]">✦ Shiny</span>
               <span
                 v-if="resting(c)"
@@ -208,8 +238,9 @@ const recent = computed(() => [...run.value.journal].reverse().filter(e => nuzlo
           <span v-if="nextEvent.gold" class="nz-num inline-flex items-center gap-1.5 text-[17px] text-nz-gold-2"><span class="nz-coin" aria-hidden="true" />+{{ nextEvent.gold }}</span>
         </div>
         <p v-for="c in restingTeam" :key="c.uid" class="m-0 flex items-start gap-2 rounded-1 border border-nz-amber/40 bg-nz-amber/7 px-3 py-2 text-[12.5px] text-nz-amber">
-          <Icon name="lucide:lock" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          <span><b>{{ nuzlolShortName(c) }}</b> est au repos : encore {{ nuzlolRestLabel(c) }} sans lui. Joué, la game ne compte pas.</span>
+          <Icon :name="nuzlolRestWaived(dto, c) ? 'lucide:lock-open' : 'lucide:lock'" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span v-if="nuzlolRestWaived(dto, c)"><b>{{ nuzlolShortName(c) }}</b> est au repos, mais personne d’autre ne peut être joué (au repos ou non possédé) : il joue normalement.</span>
+          <span v-else><b>{{ nuzlolShortName(c) }}</b> est au repos : encore {{ nuzlolRestLabel(c) }} sans lui. Joué, la game ne compte pas.</span>
         </p>
         <p class="m-0 mt-auto text-[12px] text-nz-muted">MVP : un niveau de plus et +{{ run.rules.mvpGold }} or.</p>
       </section>

@@ -1,5 +1,5 @@
 import type { LoLNuzlolGameLinkDto, LoLNuzlolGameRecord, LoLNuzlolMode } from '~/lib/types'
-import { NUZLOL_MODE_LABELS, nuzlolPlainText, nuzlolSpellName } from '~/utils/lol-nuzlol'
+import { NUZLOL_MODE_LABELS, nuzlolPlainText } from '~/utils/lol-nuzlol'
 
 /** The engine's capture codes (`captureResult`), in words: they used to reach the journal raw. */
 const CAPTURE_RESULTS: Record<string, string> = {
@@ -18,7 +18,6 @@ function buildNotes(g: LoLNuzlolGameRecord): string[] {
   if (check.badItems.length) out.push('Objets hors build')
   if (check.badKeystone) out.push('Rune majeure hors build')
   if (check.badRunes) out.push('Page de runes différente')
-  if (check.badSpells?.length) out.push(`Sorts hors build (${check.badSpells.map(nuzlolSpellName).join(', ')})`)
   return out.length ? out : [g.whim ? 'Caprice non respecté' : 'Build non respecté']
 }
 

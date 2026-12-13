@@ -9,7 +9,7 @@ import { useNuzlolStore } from '~/stores/nuzlol'
 import { adminErrorMessage } from '~/utils/lol-admin'
 import { TIER_ORDER } from '~/utils/lol-tier'
 import { NUZLOL_DIVISIONS, NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS } from '~/utils/lol-nuzlol'
-import { nuzlolItemOptions, nuzlolKeystoneOptions, nuzlolSpellOptions } from '~/utils/lol-nuzlol-picker'
+import { nuzlolItemOptions, nuzlolKeystoneOptions } from '~/utils/lol-nuzlol-picker'
 import { nuzlolShardRows } from '~/utils/lol-nuzlol-runes'
 import {
   ADMIN_NUZLOL_FIELD as FIELD,
@@ -96,7 +96,6 @@ const NONE = new Set<number>()
 const itemOptions = computed(() => nuzlolItemOptions(meta.value, nuzlol.catalog, NONE))
 const keystoneOptions = computed(() => nuzlolKeystoneOptions(meta.value, nuzlol.catalog, new Map()))
 const shardRows = computed(() => nuzlolShardRows(meta.value))
-const spellOptions = computed(() => nuzlolSpellOptions(meta.value?.version ?? '', nuzlol.catalog, NONE))
 
 // --- Run fields ---
 const DIVISIONS = [...NUZLOL_DIVISIONS].reverse()
@@ -346,7 +345,6 @@ const title = computed(() => (doc.value ? `${doc.value.player.nickname} · Run #
           :keystones="keystoneOptions"
           :shard-rows="shardRows"
           :whole-page="(draft.version || 1) >= 2"
-          :spells="spellOptions"
           @update:place="setPlace(c.uid, $event)"
           @remove="removeChampion(c.uid)"
         />

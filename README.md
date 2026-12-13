@@ -36,7 +36,7 @@ crew member can edit their own profile and play their own NuzLoL run.
 | --- | --- |
 | **Accueil** `/` | The crew's week in one page: a headline written from the data ("Le crew a lâché 107 LP cette semaine."), the week day by day, who is in game right now, the ladder with its podium and rank scale, the recent games, the player of the week, the month's records and the crew's champions. |
 | **Profils** `/summoner/[id]` | A player's hero over their main champion's splash, Solo/Duo and Flex cards, performance KPIs over a period, LP progression with one bar per ranked game, champions, roles, duos and the match history; a NuzLoL tab lists the player's runs, in progress first. |
-| **Parties** `/game/[id]/[playerId]` | One game in five tabs: scoreboards with advanced stats, a film of the game (minimap, gold race, kill feed), performance charts, the AI coach's report and the raw data. LP won or lost, summoner spells and runes on every row; the whole rune page in its unfolded panel. |
+| **Parties** `/game/[id]/[playerId]` | One game in five tabs: scoreboards with advanced stats, a film of the game (minimap, gold race, kill feed), performance charts, the AI coach's report and the raw data. LP won or lost, summoner spells and runes on every row; the whole rune page in its unfolded panel, drawn as the League client draws it. |
 | **Stats** `/stats` | The crew's all-time records, one award per card, filterable by queue, period and smurfs. |
 | **rAImmus** | The AI coach (Rammus + AI): a synthesis of a game, what went well, what to work on and a mark out of ten, generated on demand behind a queue. |
 | **NuzLoL** `/nuzlol` | A League Nuzlocke played on the crew's real ranked games: starters, a case-opening wheel, kill drops, fusion eggs, levels, evolutions, a shop and a memorial for the fallen. Its own game-like skin. |
@@ -124,10 +124,10 @@ flowchart LR
   that blows the ceiling `504`, so a slow API is not reported as a dead one.
 - `server/api/ddragon/versions.get.ts` — Data Dragon versions, cached server-side for an hour with a
   24 h stale window.
-- `server/api/ddragon/catalog.get.ts` — one patch of items, runes and summoner spells in French and
+- `server/api/ddragon/catalog.get.ts` — one patch of items and runes in French and
   English, with stats and descriptions, for NuzLoL's pickers; only the 20 latest patches, cached a day per version, a week stale.
 - `server/api/ddragon/loadout.get.ts` — French names and icons of every rune, rune tree and summoner
-  spell, from the latest patch (ids do not change between patches), for the game cards and the match
+  spell, and each tree's rows, from the latest patch (ids do not change between patches), for the game cards and the match
   page; takes no parameter, cached a day, a week stale.
 - `server/middleware/security-headers.ts` and `server/plugins/csp.ts` — security headers and the
   per-render CSP nonce.
@@ -268,7 +268,7 @@ Normale, where no elo is readable).
   without one does not count, and that case cannot arise any more; no position is imposed; a champion
   left 20 games on the PC leaves at the 21st; nicknames only on arrival or on evolving; Rappel at 2000;
   a Lien d’amitié (+3 affinity) in the shop; shiny at 1/1000; another queue never counts, live included.
-- **Rules of 2026-12-09 (version 2)**: no more caprice — at affinity 5 a champion rests two games (it
+- **Rules of 2026-12-09 (version 2)** (its summoner spells were set free on 2026-12-13): no more caprice — at affinity 5 a champion rests two games (it
   cannot be played: a game with it does not count) and comes back at 4; a sad champion is counted to
   a sure leave (« Triste 4/10 », in red, gone at 10); the PC has no time limit for now; summoner spells
   are imposed like items (+1 at levels 3, 5 and 8) and so is the whole rune page; inside the desktop
@@ -283,7 +283,23 @@ Normale, where no elo is readable).
   the events to come are being designed. The leaderboard counts a score (above). Runs created before
   keep their own rule values with the « Ancienne version » badge; an admin can change them in their
   Règles tab.
-- **Choosing an extra item, a keystone or an extra spell** opens a picker in the champion sheet:
+- **Rules of 2026-12-13 (version 4)**: summoner spells are free again, for every run (nothing judges them); a
+  resting champion plays as usual, its game counting, when no other team champion can be picked (each resting
+  or not owned in League); a new champion starts at 0 affinity (new runs, the admins' saved defaults brought
+  up once). The team and the PC keep the order their owner drags them into. Double XP and gold objectives are
+  back for every run, rare this time (about one game in ten carries one, three in ten of those a double XP).
+- **Trades** (API 8.11.0): from the Équipe tab, offer one of your champions for one of another player's run in
+  the same queue, gold on either side; they accept or refuse it (a banner in Aventure tells them), you may cancel
+  it. The champion arrives with its level, builds, runes, shiny and nickname, at a new champion's affinity, in
+  the skin only when owned. One trade every five games per run.
+- **Rune pages** look like the League client's everywhere (match page, NuzLoL's builds, « En game », the
+  page pickers): both trees in columns, every rune of each row, the chosen ones lit in their tree's colour,
+  the stat shards as icons.
+- **Drag and drop** on a run's page (mouse): reorder the team in Aventure, Équipe and En game, bring a PC
+  champion onto a free place or send a team member to the PC, drop a PC champion on a team member to prepare
+  that swap (still confirmed), and in the shop drop a bag item on a champion to use it. Alt + arrows on a card
+  reorder from the keyboard.
+- **Choosing an extra item or a keystone** opens a picker in the champion sheet:
   icons, a search in French or English (« IE », « BotRK » work too), item categories, and the
   stats or description before the choice is fixed.
 
@@ -295,7 +311,7 @@ Normale, where no elo is readable).
   the three latest ended runs, the rest on demand) and
   `/nuzlol/run/[id]` (hero, starter reveal, then Aventure / En game / Équipe / Roue / Mémorial / Boutique /
   Journal / Règles, and a sheet per champion). « En game », for the owner of a run in progress, shows only
-  what a champion may take — summoner spells, rune pages, items — for champion select and the game itself;
+  what a champion may take — rune pages and items — for champion select and the game itself;
   inside the app it opens on the champion being played. The Mémorial tab draws the run's fallen champions on
   headstones, like the standalone app.
 - **Its own skin**: the NuzLoL pages look like the standalone NuzLoL app, not like Canopée — dark
@@ -382,7 +398,7 @@ on 2026-12-07. Building and publishing it: [`desktop/BUILD.md`](./desktop/BUILD.
   still reaches JungleDiff and the NuzLoL run.
 - **In-game overlays (1.2.0)**: three small transparent windows over the game, each loading the site's
   `/overlay/{kind}` — the imposed items (the six, the extra ones the champion's levels unlocked and the
-  level-8 build; runes and summoner spells stay out), a kill drop, an item outside the build. They show only during a NuzLoL game that
+  level-8 build; runes stay out), a kill drop, an item outside the build. They show only during a NuzLoL game that
   counts (the drop and the item only when there is one), compact and faint at rest (opacity set on `/desktop`),
   whole while the mouse rests on them. They let every click through to League: the app follows the mouse
   itself (reading only), and a left click on one already opened by the mouse makes it movable and resizable until the cursor leaves it,
@@ -433,7 +449,7 @@ crew or not, archived or not) and re-read after every write:
   it until the report lands.
 - **NuzLoL** — every run, any status, and an editor for the cases the rules did not foresee: status,
   counters, rank or MMR, shop inventory, and each champion (team or PC, status, level, affinity, rest,
-  sadness, skin, imposed items, keystone, rune page, summoner spells, what its levels added), plus the
+  sadness, skin, imposed items, keystone, rune page, what its levels added), plus the
   whole document as JSON for wheels, eggs, games, journal and rules. Saving replaces the document at
   once (`PUT /lol/nuzlol/admin/runs/{id}`, GameOn API 8.6.0): refused when the run changed since it
   was read, written in the run's journal with the reason given, and the undo point is dropped.

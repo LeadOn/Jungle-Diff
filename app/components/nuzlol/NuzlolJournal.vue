@@ -38,6 +38,7 @@ const FILTERS = [
   { value: 'objective', label: 'Objectifs' },
   { value: 'round', label: 'Rounds' },
   { value: 'build', label: 'Builds' },
+  { value: 'trade', label: 'Échanges' },
 ] as const
 const filter = ref<typeof FILTERS[number]['value']>('all')
 

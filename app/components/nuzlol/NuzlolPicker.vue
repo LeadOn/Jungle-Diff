@@ -4,7 +4,7 @@ import { nuzlolPickerFilter } from '~/utils/lol-nuzlol-picker'
 import type { NuzlolPickerFilter, NuzlolPickerOption } from '~/utils/lol-nuzlol-picker'
 
 /**
- * A NuzLoL choice that is final once made (an extra item, a keystone, an extra summoner spell): the
+ * A NuzLoL choice that is final once made (an extra item, a keystone): the
  * options as icons, searched in French or English (or by initials: « IE », « BotRK »), narrowed by
  * category, and a detail panel — stats, passives, description — with the button that fixes the choice.
  * Shown inline in the champion sheet, so Escape closes the picker, not the sheet.

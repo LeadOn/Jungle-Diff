@@ -7,6 +7,8 @@ export interface DdragonLoadout {
   version: string
   /** Rune trees and runes, by perk id. */
   runes: Record<string, DdragonLoadoutRune>
+  /** Each tree's rune ids, row by row, the keystones first, by tree id. Absent from a table cached before 2026-12-13. */
+  trees?: Record<string, number[][]>
   /** Every summoner spell, ARAM's included, by numeric id. */
   spells: Record<string, DdragonLoadoutSpell>
 }

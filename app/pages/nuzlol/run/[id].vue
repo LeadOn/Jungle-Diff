@@ -11,7 +11,7 @@ import { errorStatusCode, isAbortError } from '~/lib/types/error'
 import { timeAgo } from '~/utils/date'
 import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS, nuzlolChampion, nuzlolLpUnit, nuzlolPlainText } from '~/utils/lol-nuzlol'
 import { NUZLOL_TIER_COLOR, nuzlolRankLabel, nuzlolTier } from '~/utils/lol-nuzlol-scene'
-import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolActionResultDto, LoLNuzlolRules, LoLNuzlolRunDto } from '~/lib/types'
+import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolActionResultDto, LoLNuzlolRules, LoLNuzlolRunDto, LoLNuzlolTradeAnswer, LoLNuzlolTradeOfferRequest } from '~/lib/types'
 import NuzlolAdventure from '~/components/nuzlol/NuzlolAdventure.vue'
 import NuzlolDesktopCallout from '~/components/nuzlol/NuzlolDesktopCallout.vue'
 import NuzlolLiveBand from '~/components/nuzlol/NuzlolLiveBand.vue'
@@ -26,6 +26,7 @@ const NuzlolJournal = defineAsyncComponent(() => import('~/components/nuzlol/Nuz
 const NuzlolMemorial = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolMemorial.vue'))
 const NuzlolRulesTab = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolRulesTab.vue'))
 const NuzlolShop = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolShop.vue'))
+const NuzlolTrades = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolTrades.vue'))
 const NuzlolStarterReveal = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolStarterReveal.vue'))
 const NuzlolWheelTab = defineAsyncComponent(() => import('~/components/nuzlol/NuzlolWheelTab.vue'))
 
@@ -116,20 +117,27 @@ const refuse = (error: unknown, fallback: string) => {
   store.push([{ kind: 'warn', title: 'Action refusée', text, icon: null }])
 }
 
-const act = async (action: LoLNuzlolAction, request: LoLNuzlolActionRequest = {}) => {
-  if (busy.value) return
+/** Runs one change of the run, one at a time; whether the API took it. */
+const perform = async (call: () => Promise<LoLNuzlolActionResultDto>, quietToasts = false) => {
+  if (busy.value) return false
   busy.value = true
   changes++
   try {
-    // A laid egg reveals its parents in its own dialog, after the strip: its toast would give them away.
-    const egg = action === 'buy' && !!request.item?.startsWith('egg_')
-    apply(await api.actOnNuzlolRun(runId.value, action, request, requests.signal), egg)
+    apply(await call(), quietToasts)
+    return true
   } catch (error) {
     refuse(error, 'L’API n’a pas répondu. Réessaie dans un instant.')
+    return false
   } finally {
     busy.value = false
   }
 }
+
+// A laid egg reveals its parents in its own dialog, after the strip: its toast would give them away.
+const act = (action: LoLNuzlolAction, request: LoLNuzlolActionRequest = {}) =>
+  perform(() => api.actOnNuzlolRun(runId.value, action, request, requests.signal), action === 'buy' && !!request.item?.startsWith('egg_'))
+const offerTrade = (request: LoLNuzlolTradeOfferRequest) => perform(() => api.offerNuzlolTrade(runId.value, request, requests.signal))
+const answerTrade = (tradeId: number, answer: LoLNuzlolTradeAnswer) => perform(() => api.answerNuzlolTrade(tradeId, answer, requests.signal))
 
 const sync = async (refresh: boolean) => {
   // Not during an action: the later answer wins, and it may be the sync's, read before the action landed.
@@ -493,11 +501,14 @@ useSeoMeta({
         />
 
         <div v-else :id="`${tabsId}-panel`" role="tabpanel" :aria-labelledby="`${tabsId}-${tab}`">
-          <NuzlolAdventure v-if="tab === 'adventure'" :dto="dto" :now="now" @open="openUid = $event" @tab="setTab" @game="showGame" />
+          <NuzlolAdventure v-if="tab === 'adventure'" :dto="dto" :now="now" :busy="busy" @open="openUid = $event" @tab="setTab" @game="showGame" @act="act" />
 
-          <NuzlolInGame v-else-if="tab === 'ingame'" :dto="dto" :live-uid="liveUid" @open="openUid = $event" />
+          <NuzlolInGame v-else-if="tab === 'ingame'" :dto="dto" :live-uid="liveUid" :busy="busy" @open="openUid = $event" @act="act" />
 
-          <NuzlolTeam v-else-if="tab === 'team'" :dto="dto" :busy="busy" @open="openUid = $event" @act="act" />
+          <div v-else-if="tab === 'team'" class="flex flex-col gap-7">
+            <NuzlolTeam :dto="dto" :busy="busy" @open="openUid = $event" @act="act" />
+            <NuzlolTrades v-if="dto.canEdit && dto.trades" :dto="dto" :busy="busy" :offer="offerTrade" @answer="answerTrade" />
+          </div>
 
           <NuzlolWheelTab v-else-if="tab === 'wheel'" :dto="dto" :live="live" :busy="busy" @act="act" />
 

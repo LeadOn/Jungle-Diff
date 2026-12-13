@@ -25,7 +25,7 @@ const store = useNuzlolStore()
 // The rules added on 2026-12-12 are optional (null on a run started before): offered with their neutral value.
 type NumberKey = {
   [K in keyof LoLNuzlolRules]-?: LoLNuzlolRules[K] extends number ? K : never
-}[keyof LoLNuzlolRules] | 'killDropStep'
+}[keyof LoLNuzlolRules] | 'killDropStep' | 'eventChance' | 'doubleXpShare' | 'tradeEvery'
 type BooleanKey = {
   [K in keyof LoLNuzlolRules]-?: LoLNuzlolRules[K] extends boolean ? K : never
 }[keyof LoLNuzlolRules] | 'supportAssistDrops' | 'unownedHalfDecay'
@@ -60,6 +60,7 @@ const GROUPS = computed<Group[]>(() => [
       { key: 'maxLevel', label: 'Niveau maximum', hint: 'Il ouvre l’évolution.', min: 1, max: 10 },
       { key: 'maxEggs', label: 'Œufs en couveuse', min: 1, max: 6 },
       { key: 'eggCooldown', label: 'Parents d’œuf : attente en games', hint: 'Avant qu’un parent puisse donner un autre œuf.', min: 0, max: 50 },
+      { key: 'tradeEvery', label: 'Un échange avec un autre joueur toutes les … games', hint: 'Compté pour chacune des deux runs.', min: 0, max: 50 },
     ],
     switches: [
       { key: 'defeatKills', label: 'Une défaite tue le champion joué' },
@@ -87,6 +88,8 @@ const GROUPS = computed<Group[]>(() => [
       { key: 'lossGold', label: 'Or par défaite', min: 0, max: 5000 },
       { key: 'killGold', label: 'Or par kill', min: 0, max: 1000 },
       { key: 'mvpGold', label: 'Or bonus pour le MVP', min: 0, max: 1000 },
+      { key: 'eventChance', label: 'Games avec un événement', hint: 'Hors capture : un double XP ou un objectif payé en or. 0 désactive.', min: 0, max: 100, suffix: '%' },
+      { key: 'doubleXpShare', label: 'Part de double XP parmi ces événements', hint: 'Les autres sont des objectifs.', min: 0, max: 100, suffix: '%' },
     ],
     switches: [{ key: 'shopEnabled', label: 'Boutique activée' }],
   },
