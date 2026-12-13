@@ -92,7 +92,7 @@ pub fn http_client() -> reqwest::Client {
         .with_custom_certificate_verifier(Arc::new(RiotRootVerifier(webpki)))
         .with_no_client_auth();
     reqwest::Client::builder()
-        .use_preconfigured_tls(tls)
+        .tls_backend_preconfigured(tls)
         .timeout(Duration::from_secs(5))
         .no_proxy()
         .build()
@@ -160,8 +160,9 @@ fn parse_lockfile(content: &str) -> Option<Credentials> {
 /// outside the usual folders.
 fn credentials_from_process() -> Option<Credentials> {
     let system = System::new_with_specifics(
-        RefreshKind::new().with_processes(ProcessRefreshKind::new().with_cmd(UpdateKind::Always)),
-    );
+        RefreshKind::nothing().with_processes(ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always)),
+    )
+    .ok()?;
     for process in system.processes().values() {
         let name = process.name().to_string_lossy().to_lowercase();
         if !name.starts_with("leagueclientux") {
@@ -264,5 +265,12 @@ mod tests {
         let credentials = parse_lockfile("LeagueClient:12345:54321:s3cr3t:https\n").unwrap();
         assert_eq!(credentials, Credentials { port: 54321, password: "s3cr3t".into() });
         assert!(parse_lockfile("garbage").is_none());
+    }
+
+    #[test]
+    fn builds_the_league_client_http_client() {
+        // reqwest only recognises a preconfigured rustls config of its own rustls version, and says so at
+        // `build()`: a mismatch after a dependency update would panic at runtime, not fail to compile.
+        http_client();
     }
 }

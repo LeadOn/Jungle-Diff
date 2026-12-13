@@ -22,11 +22,11 @@ serde_json = "1"
 tokio = { version = "1", features = ["time", "sync", "fs", "macros"] }
 # rustls, not the system's TLS: macOS refuses the League client's certificate outright (its validity
 # period exceeds Apple's maximum). `lcu.rs` checks it against Riot's own root instead.
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-manual-roots"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-pki-types = { version = "1", features = ["std"] }
-base64 = "0.22"
-sysinfo = { version = "0.32", default-features = false, features = ["system"] }
+base64 = "0.23"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tauri-plugin-updater = "2"
 
 [profile.release]
