@@ -3,6 +3,20 @@
 Ce qui change pour les joueurs de JungleDiff, version par version. Écrit par
 `changelog.mjs release` à partir des fragments de `.changes/` : ne pas le modifier à la main.
 
+## 2.10.0 — 2026-12-13
+
+**Client LoL, maîtrise et saisons**
+
+### Nouveautés
+
+- *application* — La page **Client LoL** de l'application est refaite : ce que fait ton client en ce moment (salon, file, sélection des champions avec le crew nommé, ton adversaire de lane et ton jungler, partie en cours avec le tableau des scores, fin de partie), ton compte (rangs, pics de split, honneur, maîtrise), ta collection, ton historique, le crew en ligne, ta soirée et tes runs NuzLoL. Le détail en direct demande l'application 1.5.0.
+- *profil* — Le profil montre ta **maîtrise** (tes cinq meilleurs champions), tes **saisons** classées (pic, fin et plus bas rang de chaque split, en Solo/Duo et en Flex) et un onglet **Collection** avec tes skins et champions possédés. Sous chaque rang : le pic du split en cours, la fin du split précédent et, en Master et au-dessus, la distance au palier suivant.
+- *profil* — L'en-tête du profil affiche ton titre, ton niveau de défis (avec ton classement en pourcentage) et ton honneur, lu par l'application de bureau.
+
+### Améliorations
+
+- *admin* — Les admins peuvent corriger à la main le pic et la fin d'un split d'un compte ; une correction n'est plus jamais réécrite par le client.
+
 ## 2.9.0 — 2026-12-13
 
 **Échanges, événements rares et pages de runes**
