@@ -9,7 +9,7 @@ Ce qui change pour les joueurs de JungleDiff, version par version. Écrit par
 
 ### Nouveautés
 
-- *nuzlol* — **Échanges entre joueurs** : propose un de tes champions contre celui d'une autre run de la même file, avec de l'or en plus d'un côté ou de l'autre (onglet Équipe). Le champion arrive avec son niveau, ses builds, ses runes et son skin si tu le possèdes, mais repart de zéro en affinité. Un échange toutes les 5 games par run.
+- *nuzlol* — **Échanges entre joueurs** : propose un de tes champions contre celui d'une autre run de la même file, avec de l'or en plus d'un côté ou de l'autre (onglet Équipe). Le champion arrive avec son niveau, ses builds, ses runes et son skin si tu le possèdes, mais repart de zéro en affinité ; celui que tu donnes reste visible dans ta run, marqué « Échangé » et hors du mémorial. Un échange toutes les 5 games par run, et une run ne récupère jamais un champion qu'elle a déjà eu.
 - *nuzlol* — **Glisser-déposer dans NuzLoL** : réordonne ton équipe dans Aventure, Équipe et En game (ou Alt + ← → sur une carte), fais entrer un champion du PC en le glissant sur une place libre, envoie-en un au PC, ou prépare un échange en glissant un champion du PC sur un membre de l'équipe. Dans la Boutique, glisse un objet du sac sur un champion pour l'utiliser.
 
 ### Améliorations

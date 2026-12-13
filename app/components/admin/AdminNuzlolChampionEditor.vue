@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { LoLNuzlolChampion, LoLNuzlolChampionStatus, LoLNuzlolMetaRuneTreeDto, LoLNuzlolRules } from '~/lib/types'
 import { getChampionIconUrl } from '~/utils/ddragon'
-import { nuzlolExtraSlots } from '~/utils/lol-nuzlol'
+import { nuzlolExtraSlots, nuzlolTradedLine } from '~/utils/lol-nuzlol'
 import { NUZLOL_ITEM_FILTERS } from '~/utils/lol-nuzlol-picker'
 import type { NuzlolPickerOption } from '~/utils/lol-nuzlol-picker'
 import {
@@ -12,6 +12,7 @@ import {
   NUZLOL_CHAMPION_STATUS_LABELS,
   NUZLOL_PLACE_LABELS,
   adminNumber as num,
+  nuzlolPlaceForStatus,
 } from '~/utils/lol-nuzlol-admin'
 import type { NuzlolPlace } from '~/utils/lol-nuzlol-admin'
 import AdminPickerField from './AdminPickerField.vue'
@@ -48,6 +49,16 @@ const sadRule = computed(() => {
   return `Resté à 0 d’affinité ${neglectAfter} games de suite, ${chances}part à coup sûr après ${leaveAfter}. Le compteur « Games sans être joué » en décide aussi.`
 })
 
+// A champion given in a trade leaves the team and the PC with its new status.
+const status = computed({
+  get: () => champion.value.status,
+  set: (value: LoLNuzlolChampionStatus) => {
+    champion.value.status = value
+    const next = nuzlolPlaceForStatus(value, place.value)
+    if (next !== place.value) place.value = next
+  },
+})
+
 const icon = computed(() => (props.version ? getChampionIconUrl(champion.value.championId, props.version) : ''))
 const keystone = computed(() => (champion.value.kit.keystone != null ? [champion.value.kit.keystone] : []))
 
@@ -61,6 +72,7 @@ const statusTone: Record<LoLNuzlolChampionStatus, string> = {
   alive: 'bg-neutral-soft text-ink',
   dead: 'bg-sunken text-ink-2',
   gone: 'bg-sunken text-ink-2',
+  traded: 'bg-sunken text-ink-2',
 }
 </script>
 
@@ -90,10 +102,13 @@ const statusTone: Record<LoLNuzlolChampionStatus, string> = {
           <span :class="HINT">L’équipe se joue ; le PC attend un échange.</span>
         </label>
         <label :class="LABEL">Statut
-          <select v-model="champion.status" :class="[FIELD, 'cursor-pointer']">
+          <select v-model="status" :class="[FIELD, 'cursor-pointer']">
             <option v-for="(label, value) in NUZLOL_CHAMPION_STATUS_LABELS" :key="value" :value="value">{{ label }}</option>
           </select>
-          <span :class="HINT">« Tombé » : perdu sur une défaite. « Parti » : il a quitté la run, triste.</span>
+          <span :class="HINT">
+            « Tombé » : perdu sur une défaite. « Parti » : il a quitté la run, triste. « Échangé » : donné à la run d’un
+            autre joueur, il quitte l’équipe et le PC.<template v-if="champion.status === 'traded'"> {{ nuzlolTradedLine(champion) }}.</template>
+          </span>
         </label>
         <label :class="LABEL">Niveau
           <input :value="champion.level" type="number" min="1" :max="maxLevel" :class="[FIELD, 'fig']" @change="champion.level = num($event)">

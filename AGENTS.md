@@ -482,7 +482,13 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
   `dto.trades` (owner only) lists pending offers and those answered in the last three days, a pending one with the
   API's `problem` when it cannot be accepted now; `dto.tradeWait` is the games left before the run may trade again
   (`rules.tradeEvery`, 5). The champion keeps everything but its affinity (a new champion's) and its skin unless
-  owned; the API checks it all again on acceptance. Aventure shows a banner for an offer received.
+  owned; the API checks it all again on acceptance. Aventure shows a banner for an offer received. A champion given
+  away stays in the run that gave it, `status: 'traded'` with `tradedOn` and `tradedWith`, in neither `team` nor
+  `pc`; an accepted offer's `gives` / `gets` keep it with `place: 'traded'`. It is neither fallen nor gone:
+  `nuzlolFallen` (the memorial and its count) leaves it out, Équipe lists it under « Échangés », its portrait and
+  sheet say « Échangé avec … » (`nuzlolTradedLine`). A run never gets back a champion it ever had (the API's refusal,
+  shown as is): the wheel and the eggs read every champion of the run, the traded ones included. The admin editor
+  offers the status and takes the champion out of the team and the PC with it (`nuzlolPlaceForStatus`).
 - **Rest and sadness**: at `rules.obedienceLimit` affinity (3 from version 3) a champion rests
   (`restLeft`, drawn locked) — unless no other team champion can be picked, each resting or not owned in
   League: then it plays as usual and its game counts (`championStatus[uid].restWaived`, API 8.11.0; drawn unlocked

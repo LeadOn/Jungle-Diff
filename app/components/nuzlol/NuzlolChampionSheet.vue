@@ -16,6 +16,7 @@ import {
   nuzlolRestWaived,
   nuzlolRiskRed,
   nuzlolSadCount,
+  nuzlolTradedLine,
   nuzlolWholeKit,
 } from '~/utils/lol-nuzlol'
 import { NUZLOL_ITEM_FILTERS, nuzlolItemOptions, nuzlolKeystoneOptions } from '~/utils/lol-nuzlol-picker'
@@ -174,7 +175,7 @@ const rename = () => {
               </div>
 
               <div class="flex flex-wrap gap-2">
-                <span class="nz-chip border-nz-line-2 text-nz-text">{{ inTeam ? 'Équipe' : 'PC' }}</span>
+                <span class="nz-chip border-nz-line-2 text-nz-text">{{ inTeam ? 'Équipe' : c.status === 'traded' ? 'Échangé' : 'PC' }}</span>
                 <NuzlolOwnedTag v-if="c.status === 'alive'" :owned="nuzlolOwnsInLeague(dto.ownedChampions, c.key)" :owner="dto.canEdit ? null : dto.player.nickname" />
                 <span v-if="nuzlolRestWaived(dto, c)" class="nz-chip border-nz-amber/60 text-nz-amber" title="Aucun autre champion de l’équipe n’est jouable (au repos ou non possédé) : il joue normalement"><Icon name="lucide:lock-open" class="size-3" aria-hidden="true" />Au repos · jouable</span>
                 <span v-else-if="nuzlolRestBlocking(dto, c)" class="nz-chip border-nz-amber/60 text-nz-amber" title="Affinité au maximum : il ne peut pas être joué, une game avec lui ne compte pas"><Icon name="lucide:lock" class="size-3" aria-hidden="true" />Au repos · encore {{ nuzlolRestLabel(c) }}</span>
@@ -198,6 +199,10 @@ const rename = () => {
                   </li>
                 </ul>
               </div>
+
+              <p v-else-if="c.status === 'traded'" class="m-0 flex items-center gap-2 rounded-1 border border-nz-teal/40 bg-nz-teal/8 px-3 py-2.5 text-[13px] text-nz-teal">
+                <Icon name="lucide:arrow-left-right" class="size-4 shrink-0" aria-hidden="true" />{{ nuzlolTradedLine(c) }}. Il continue sa route dans sa nouvelle run et ne reviendra pas dans celle-ci.
+              </p>
 
               <p v-else-if="c.status !== 'alive'" class="m-0 rounded-1 border border-nz-red/30 bg-nz-red/8 px-3 py-2.5 text-[13px] text-nz-red-ink">
                 {{ c.status === 'dead' ? 'Tombé au combat' : 'Parti' }}{{ c.deathGame ? ` à la game ${c.deathGame}` : '' }}{{ c.deathAgainst ? `, face à ${c.deathAgainst.name}` : '' }}{{ c.deathKda ? ` (${c.deathKda})` : '' }}.

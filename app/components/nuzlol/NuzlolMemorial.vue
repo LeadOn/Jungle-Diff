@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { getChampionIconUrl } from '~/utils/ddragon'
-import { nuzlolAbsLp, nuzlolLoadingArt, nuzlolLpUnit, nuzlolOnArtError, nuzlolShortName } from '~/utils/lol-nuzlol'
+import { nuzlolAbsLp, nuzlolFallen, nuzlolLoadingArt, nuzlolLpUnit, nuzlolOnArtError, nuzlolShortName } from '~/utils/lol-nuzlol'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolChampionRef, LoLNuzlolRunDto } from '~/lib/types'
 
 /**
@@ -26,10 +26,8 @@ const unit = computed(() => nuzlolLpUnit(run.value))
 const version = computed(() => store.meta?.version ?? '')
 
 const time = (iso: string | null) => (iso ? new Date(iso).getTime() : 0)
-const fallen = computed(() => run.value.champions
-  .filter(c => c.status !== 'alive')
-  .slice()
-  .sort((a, b) => time(b.diedOn) - time(a.diedOn)))
+// Dead or gone only: a champion given in a trade lives on in another run (the Équipe tab lists it).
+const fallen = computed(() => nuzlolFallen(run.value).sort((a, b) => time(b.diedOn) - time(a.diedOn)))
 const valid = computed(() => run.value.games.filter(g => g.valid))
 const deaths = computed(() => fallen.value.filter(c => c.status === 'dead').length)
 

@@ -1,7 +1,21 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useNuzlolDrag } from '~/composables/useNuzlolDrag'
-import { nuzlolOwnsInLeague, nuzlolPc, nuzlolReorder, nuzlolRestBlocking, nuzlolRestWaived, nuzlolRiskRed, nuzlolSadCount, nuzlolShift, nuzlolShortName, nuzlolTeam } from '~/utils/lol-nuzlol'
+import {
+  nuzlolFallen,
+  nuzlolOwnsInLeague,
+  nuzlolPc,
+  nuzlolReorder,
+  nuzlolRestBlocking,
+  nuzlolRestWaived,
+  nuzlolRiskRed,
+  nuzlolSadCount,
+  nuzlolShift,
+  nuzlolShortName,
+  nuzlolTeam,
+  nuzlolTraded,
+  nuzlolTradedLine,
+} from '~/utils/lol-nuzlol'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto } from '~/lib/types'
 import NuzlolOwnedNote from './NuzlolOwnedNote.vue'
 import NuzlolOwnedTag from './NuzlolOwnedTag.vue'
@@ -29,7 +43,9 @@ const run = computed(() => props.dto.run)
 const team = computed(() => nuzlolTeam(run.value))
 const pc = computed(() => nuzlolPc(run.value))
 const pcAlive = computed(() => pc.value.filter(c => c.status === 'alive'))
-const fallen = computed(() => run.value.champions.filter(c => c.status !== 'alive'))
+const fallen = computed(() => nuzlolFallen(run.value))
+// Given to another player's run: neither fallen nor gone, shown apart.
+const traded = computed(() => nuzlolTraded(run.value))
 const freeSlots = computed(() => Math.max(0, props.dto.teamSize - team.value.length))
 const canSwap = computed(() => props.dto.canEdit && props.dto.canEditTeam && run.value.teamChanges > 0 && team.value.length > 0 && pcAlive.value.length > 0)
 
@@ -221,6 +237,32 @@ const riskOf = (uid: string) => props.dto.championStatus[uid]?.risks.some(r => r
               size="sm"
               fluid
             />
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <section v-if="traded.length" class="flex flex-col gap-3">
+      <h2 class="nz-label m-0 text-[13px] text-nz-muted">Échangés <span class="text-nz-teal">· {{ traded.length }}</span></h2>
+      <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2.5 p-0">
+        <li v-for="c in traded" :key="c.uid">
+          <button
+            type="button"
+            class="block w-full cursor-pointer border-0 bg-transparent p-0 text-left"
+            :title="nuzlolTradedLine(c)"
+            @click="emit('open', c.uid)"
+          >
+            <NuzlolPortrait
+              :champion-id="c.championId"
+              :skin-num="c.skinNum"
+              :name="nuzlolShortName(c)"
+              :shiny="c.shiny"
+              :level="c.level"
+              :status="c.status"
+              size="sm"
+              fluid
+            />
+            <span v-if="c.tradedWith" class="mt-1 block truncate text-[11.5px] text-nz-text-2">à {{ c.tradedWith }}</span>
           </button>
         </li>
       </ul>

@@ -15,6 +15,15 @@ export const NUZLOL_CHAMPION_STATUS_LABELS: Record<LoLNuzlolChampionStatus, stri
   alive: 'En vie',
   dead: 'Tombé',
   gone: 'Parti',
+  traded: 'Échangé',
+}
+
+/**
+ * The place a champion must hold with a status: one given in a trade is in neither the team nor the PC (the API
+ * refuses it there). Any other status keeps its place.
+ */
+export function nuzlolPlaceForStatus(status: LoLNuzlolChampionStatus, place: NuzlolPlace): NuzlolPlace {
+  return status === 'traded' ? 'none' : place
 }
 
 /** The editor's form classes, shared by the run page and the champion editor. */

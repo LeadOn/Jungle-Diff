@@ -9,7 +9,7 @@ import { useAuthStore } from '~/stores/auth'
 import { useNuzlolStore } from '~/stores/nuzlol'
 import { errorStatusCode, isAbortError } from '~/lib/types/error'
 import { timeAgo } from '~/utils/date'
-import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS, nuzlolChampion, nuzlolLpUnit, nuzlolPlainText } from '~/utils/lol-nuzlol'
+import { NUZLOL_MODE_LABELS, NUZLOL_STATUS_LABELS, nuzlolChampion, nuzlolFallen, nuzlolLpUnit, nuzlolPlainText } from '~/utils/lol-nuzlol'
 import { NUZLOL_TIER_COLOR, nuzlolRankLabel, nuzlolTier } from '~/utils/lol-nuzlol-scene'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolActionResultDto, LoLNuzlolRules, LoLNuzlolRunDto, LoLNuzlolTradeAnswer, LoLNuzlolTradeOfferRequest } from '~/lib/types'
 import NuzlolAdventure from '~/components/nuzlol/NuzlolAdventure.vue'
@@ -214,7 +214,8 @@ const liveUid = computed(() => {
  */
 const liveElsewhere = computed(() => !!liveStatus.value?.build && !liveUid.value)
 
-const fallenCount = computed(() => run.value?.champions.filter(c => c.status !== 'alive').length ?? 0)
+// The memorial's count: dead or gone, never a champion given in a trade.
+const fallenCount = computed(() => (run.value ? nuzlolFallen(run.value).length : 0))
 
 /** The tab bar, drawn like the standalone app's header tabs; an open wheel gets a pulsing dot. */
 interface RunTab { value: Tab, label: string, count?: number, alert?: boolean }

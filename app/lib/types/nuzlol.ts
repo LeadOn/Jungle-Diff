@@ -7,7 +7,11 @@
 export type LoLNuzlolMode = 'solo' | 'flex' | 'normal'
 /** `parked`: set aside for another run of its queue (one run is played per queue), taken back by `activate`. */
 export type LoLNuzlolRunStatus = 'starter' | 'active' | 'paused' | 'parked' | 'over' | 'abandoned'
-export type LoLNuzlolChampionStatus = 'alive' | 'dead' | 'gone'
+/**
+ * `traded`: given to another player's run (API 8.11.0). It stays in `champions`, in neither `team` nor `pc`: it is
+ * neither fallen nor gone, and the run can never get it back.
+ */
+export type LoLNuzlolChampionStatus = 'alive' | 'dead' | 'gone' | 'traded'
 export type LoLNuzlolObtainedHow = 'starter' | 'wheel' | 'kill' | 'egg' | 'trade'
 
 export interface LoLNuzlolRank {
@@ -115,6 +119,10 @@ export interface LoLNuzlolChampion {
   deathCause: string | null
   deathAgainst: LoLNuzlolChampionRef | null
   deathKda: string | null
+  /** When a trade gave it to another player's run (UTC); null otherwise, absent from an API before 8.11.0's `traded`. */
+  tradedOn?: string | null
+  /** The nickname of the player whose run received it; null otherwise. */
+  tradedWith?: string | null
   revived: number
   /** The run's valid game count from which it may parent an egg again. */
   eggCooldownUntil: number

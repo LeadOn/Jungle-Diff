@@ -174,7 +174,8 @@ export interface LoLNuzlolTradeChampionDto extends LoLNuzlolMateChampionDto {
   uid: string
   key: string
   build: string | null
-  place: 'team' | 'pc'
+  /** `traded`: the champion an accepted offer moved, still shown in the run that gave it. */
+  place: 'team' | 'pc' | 'traded'
 }
 
 /** A trade offer as one of its two runs sees it (`incoming`: made to this run, which answers it). */
@@ -184,10 +185,10 @@ export interface LoLNuzlolTradeDto {
   incoming: boolean
   createdOn: string
   resolvedOn: string | null
-  /** The champion this run gives; null once it left the run. */
+  /** The champion this run gives (`place: 'traded'` once accepted); null only from an API before the traded status. */
   gives: LoLNuzlolTradeChampionDto | null
   givesGold: number
-  /** The champion this run gets; null once it left the other run. */
+  /** The champion this run gets; null only from an API before the traded status. */
   gets: LoLNuzlolTradeChampionDto | null
   getsGold: number
   otherRunId: number

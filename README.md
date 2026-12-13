@@ -291,7 +291,9 @@ Normale, where no elo is readable).
 - **Trades** (API 8.11.0): from the Équipe tab, offer one of your champions for one of another player's run in
   the same queue, gold on either side; they accept or refuse it (a banner in Aventure tells them), you may cancel
   it. The champion arrives with its level, builds, runes, shiny and nickname, at a new champion's affinity, in
-  the skin only when owned. One trade every five games per run.
+  the skin only when owned. One trade every five games per run. The champion given stays in the run that gave it,
+  marked « Échangé avec … » under « Échangés » in Équipe, out of the memorial; a run never gets back a champion it
+  ever had, even by trading back.
 - **Rune pages** look like the League client's everywhere (match page, NuzLoL's builds, « En game », the
   page pickers): both trees in columns, every rune of each row, the chosen ones lit in their tree's colour,
   the stat shards as icons.
@@ -448,7 +450,7 @@ crew or not, archived or not) and re-read after every write:
 - **rAImmus** — read the state of an analysis, launch it, or regenerate an existing one, then follow
   it until the report lands.
 - **NuzLoL** — every run, any status, and an editor for the cases the rules did not foresee: status,
-  counters, rank or MMR, shop inventory, and each champion (team or PC, status, level, affinity, rest,
+  counters, rank or MMR, shop inventory, and each champion (team or PC, status — « Échangé » included —, level, affinity, rest,
   sadness, skin, imposed items, keystone, rune page, what its levels added), plus the
   whole document as JSON for wheels, eggs, games, journal and rules. Saving replaces the document at
   once (`PUT /lol/nuzlol/admin/runs/{id}`, GameOn API 8.6.0): refused when the run changed since it
@@ -516,7 +518,7 @@ The Keycloak client must allow `<origin>/api/auth/callback` as a redirect URI.
 
 | Version | Date | What changed |
 | --- | --- | --- |
-| 2.9.0 | 2026-12-13 | Needs GameOn API 8.11.0 (deploy it first, with its `Added_NuzlolTrade` migration). NuzLoL rules version 4: summoner spells free, a resting champion playable when no other can be, a new champion at 0 affinity. Trades between two players' runs of the same queue, gold on either side (`NuzlolTrades`, `NuzlolTradeDialog`). Double XP and gold objectives back, rare. Drag and drop on a run's page (`useNuzlolDrag`): team and PC order, moves, swaps, items. Rune pages drawn as the League client draws them, everywhere (`LolRunePage`, `lol-rune-page.ts`). « Non possédé » on the champion sheet and Aventure's team cards. |
+| 2.9.0 | 2026-12-13 | Needs GameOn API 8.11.0 (deploy it first, with its `Added_NuzlolTrade` migration). NuzLoL rules version 4: summoner spells free, a resting champion playable when no other can be, a new champion at 0 affinity. Trades between two players' runs of the same queue, gold on either side (`NuzlolTrades`, `NuzlolTradeDialog`); the champion given stays in its run as `traded` (« Échangés » in Équipe, out of the memorial, a status in the admin editor). Double XP and gold objectives back, rare. Drag and drop on a run's page (`useNuzlolDrag`): team and PC order, moves, swaps, items. Rune pages drawn as the League client draws them, everywhere (`LolRunePage`, `lol-rune-page.ts`). « Non possédé » on the champion sheet and Aventure's team cards. |
 | 2.8.0 | 2026-12-13 | First release written by the players' changelog: « Quoi de neuf » after an update and the « Nouveautés » page, for the site and the desktop app. Settings, the admin account modal and the Riot ID fields stop at the GameOn API's column lengths, and a refused field is named in French; a profile picture over 5 MB is refused before upload; a summoner's « Rafraîchir » waits out the API's 2-minute delay (admins never wait). Every dependency updated to its latest version (Nuxt 4.7.1, Vue 3.5.47, Playwright 1.66, Tailwind 4.3.5…), except TypeScript, kept on 6.0.3; `h3` 1 is now a declared dependency. Desktop app: crates updated (Tauri 2.13.1, reqwest 0.13, sysinfo 0.40, base64 0.23), no new app version. |
 | 2.7.5 | 2026-12-12 | Unit tests: Vitest runs on the pure helpers (`npm run test:unit`, 48 tests over NuzLoL's rules display, rune pages, admin diff, picker search, the mountain's pace and the Data Dragon catalogue). NuzLoL fixes: on another run's page, the « Game en cours » band no longer shows the status of the run the game is played for; the mountain keeps its place when a re-read redraws it. Desktop app (still 1.4.0, unreleased): an overlay whose move was cut short by a placement gives its clicks back to the game. |
 | 2.7.4 | 2026-12-12 | NuzLoL code quality and accessibility. The run page's tabs are a real tablist (arrow keys), its run menu a plain list of actions, and the mountain is one stop for the Tab key, the arrows walking the trail. The champion sheet and the egg dialog keep the keyboard inside, and Escape closes only the dialog on top. The naming card puts the cursor in its field. A Normale run says « pts », not « LP », in the journal, the memorial and the sheet. An abandoned run reads « Abandonnée » everywhere; a kit set by an admin says so. Helpers the components had copied (item names, spell icons, art fallback, ownership, the rune page being built) live in one place; the wheel and rules tabs are components of their own; the NuzLoL types are split in two and the API's fixed values typed. |

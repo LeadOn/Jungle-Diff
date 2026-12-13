@@ -4,6 +4,8 @@ import {
   NUZLOL_STATUS_LABELS,
   nuzlolAbsLp,
   nuzlolExtraSlots,
+  nuzlolFallen,
+  nuzlolHasFallen,
   nuzlolItemName,
   nuzlolKitSource,
   nuzlolLpUnit,
@@ -15,6 +17,8 @@ import {
   nuzlolRestWaived,
   nuzlolRunInProgress,
   nuzlolShift,
+  nuzlolTraded,
+  nuzlolTradedLine,
   nuzlolWholeKit,
 } from '~/utils/lol-nuzlol'
 import { makeRun } from './fixtures'
@@ -151,5 +155,37 @@ describe('rest', () => {
     expect(nuzlolRestWaived(dto(), champion)).toBe(false)
     expect(nuzlolRestBlocking(dto(true), champion)).toBe(0)
     expect(nuzlolRestWaived(dto(true), champion)).toBe(true)
+  })
+})
+
+describe('traded champions', () => {
+  const champion = (uid: string, status: LoLNuzlolChampion['status'], tradedOn: string | null = null) =>
+    ({ uid, status, tradedOn, tradedWith: tradedOn ? 'Pseudo' : null }) as LoLNuzlolChampion
+  const run = makeRun({
+    champions: [
+      champion('a', 'alive'),
+      champion('b', 'dead'),
+      champion('c', 'traded', '2026-12-01T10:00:00Z'),
+      champion('d', 'gone'),
+      champion('e', 'traded', '2026-12-12T23:30:00Z'),
+    ],
+  })
+
+  it('never counts a champion given in a trade among the fallen', () => {
+    expect(nuzlolFallen(run).map(c => c.uid)).toEqual(['b', 'd'])
+    expect(nuzlolHasFallen({ status: 'traded' })).toBe(false)
+    expect(nuzlolHasFallen({ status: 'gone' })).toBe(true)
+  })
+
+  it('lists the champions given away, the latest trade first', () => {
+    expect(nuzlolTraded(run).map(c => c.uid)).toEqual(['e', 'c'])
+  })
+
+  it('says who received it and when, in Paris time, each part only when known', () => {
+    // 23:30 UTC on the 12th is already the 13th in Paris.
+    expect(nuzlolTradedLine({ tradedWith: 'Pseudo', tradedOn: '2026-12-12T23:30:00Z' })).toBe('Échangé avec Pseudo le 13 déc.')
+    expect(nuzlolTradedLine({ tradedWith: 'Pseudo', tradedOn: null })).toBe('Échangé avec Pseudo')
+    expect(nuzlolTradedLine({ tradedWith: null, tradedOn: null })).toBe('Échangé')
+    expect(nuzlolTradedLine({})).toBe('Échangé')
   })
 })

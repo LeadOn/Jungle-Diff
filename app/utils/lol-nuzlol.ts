@@ -11,6 +11,7 @@ import type {
   LoLNuzlolMetaDto,
   LoLNuzlolRole,
 } from '~/lib/types'
+import { formatDayMonth } from '~/utils/date'
 import { TIER_ORDER } from '~/utils/lol-tier'
 
 /**
@@ -138,6 +139,29 @@ export function nuzlolTeam(run: LoLNuzlolRunState): LoLNuzlolChampion[] {
 
 export function nuzlolPc(run: LoLNuzlolRunState): LoLNuzlolChampion[] {
   return run.pc.map(uid => nuzlolChampion(run, uid)).filter((c): c is LoLNuzlolChampion => !!c)
+}
+
+/** Whether a champion has left the run for good: fallen or gone. A champion given in a trade has not fallen. */
+export function nuzlolHasFallen(c: Pick<LoLNuzlolChampion, 'status'>): boolean {
+  return c.status === 'dead' || c.status === 'gone'
+}
+
+/** The run's fallen champions, for the memorial and its count: dead or gone, never one given in a trade. */
+export function nuzlolFallen(run: Pick<LoLNuzlolRunState, 'champions'>): LoLNuzlolChampion[] {
+  return run.champions.filter(nuzlolHasFallen)
+}
+
+const time = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : 0)
+
+/** The champions the run gave to other players' runs, the latest trade first. */
+export function nuzlolTraded(run: Pick<LoLNuzlolRunState, 'champions'>): LoLNuzlolChampion[] {
+  return run.champions.filter(c => c.status === 'traded').sort((a, b) => time(b.tradedOn) - time(a.tradedOn))
+}
+
+/** "Échangé avec Pseudo le 13 déc.", each part only when the API knows it. */
+export function nuzlolTradedLine(c: Pick<LoLNuzlolChampion, 'tradedOn' | 'tradedWith'>): string {
+  return ['Échangé', c.tradedWith ? `avec ${c.tradedWith}` : '', c.tradedOn ? `le ${formatDayMonth(c.tradedOn)}` : '']
+    .filter(Boolean).join(' ')
 }
 
 /**

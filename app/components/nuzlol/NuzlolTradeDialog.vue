@@ -34,7 +34,9 @@ const wantGold = ref(0)
 const run = computed(() => props.dto.run)
 const partner = computed(() => partners.value?.find(p => p.runId === partnerId.value) ?? null)
 const mine = computed(() => [...nuzlolTeam(run.value), ...nuzlolPc(run.value)].filter(c => c.status === 'alive'))
-const wanted = computed(() => partner.value?.champions.find(c => c.uid === want.value) ?? null)
+// What may be asked: the partner's living champions. One it gave away (`place: 'traded'`) is never offered.
+const offered = computed(() => partner.value?.champions.filter(c => c.place !== 'traded') ?? [])
+const wanted = computed(() => offered.value.find(c => c.uid === want.value) ?? null)
 const given = computed(() => mine.value.find(c => c.uid === give.value) ?? null)
 const ready = computed(() => !!partner.value && !!wanted.value && !!given.value && !props.busy)
 
@@ -110,7 +112,7 @@ const send = async () => {
             <section class="flex flex-col gap-2">
               <h3 class="nz-label m-0 text-[13px] text-nz-muted">Tu demandes à {{ partner.player.nickname }}</h3>
               <ul class="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-2 p-0">
-                <li v-for="c in partner.champions" :key="c.uid">
+                <li v-for="c in offered" :key="c.uid">
                   <button type="button" class="block w-full cursor-pointer border-0 bg-transparent p-0" :aria-pressed="c.uid === want" @click="want = c.uid">
                     <NuzlolPortrait :champion-id="c.championId" :skin-num="c.skinNum" :name="portraitName(c)" :sub="c.place === 'pc' ? 'PC' : c.build ?? undefined" :level="c.level" :shiny="c.shiny" size="sm" fluid :selected="c.uid === want" />
                   </button>
