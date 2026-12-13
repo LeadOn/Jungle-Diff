@@ -77,22 +77,27 @@ const itemGroups = computed<ItemGroup[]>(() => {
 })
 
 interface PageView { key: string, label: string, runes: NuzlolKitRunes }
-/** A rune page per build: the whole page from rules version 2 (when the build knows it), its keystone before. */
+/**
+ * A rune page per build, then the second page its level 3 allowed: the whole page from rules version 2 (when it is
+ * known), its keystone before.
+ */
 const pages = computed<PageView[]>(() => {
   const c = champion.value
   if (!c) return []
-  const page = (key: string, label: string, kit: LoLNuzlolKit | null): PageView | null => {
+  const page = (key: string, label: string, kit: Pick<LoLNuzlolKit, 'keystone' | 'page'> | null): PageView | null => {
     return kit?.keystone ? { key, label, runes: nuzlolKitRunes(store.meta, kit) } : null
   }
   // The second build's page counts too (the engine's `PageOk` takes either): shown when it differs from the first.
   const kit2 = c.kit2
   const otherPage = whole.value && (kit2?.page?.perks.length ?? 0) >= 6 && !sameRunePage(kit2?.page, c.kit.page)
   const second = kit2?.keystone && (kit2.keystone !== c.kit.keystone || otherPage) ? page('kit2', '2e build', kit2) : null
-  return [page('kit', 'Build', c.kit), second].filter((p): p is PageView => !!p)
+  const extra = c.extraPage ? page('extra', '2e page · niv. 3', { keystone: c.extraKeystone, page: c.extraPage }) : null
+  return [page('kit', 'Build', c.kit), second, extra].filter((p): p is PageView => !!p)
 })
+/** A second keystone allowed alone: a version-1 run, or chosen before the second page existed. */
 const extraKeystone = computed(() => {
   const id = champion.value?.extraKeystone
-  if (!id) return null
+  if (!id || champion.value?.extraPage) return null
   const rune = (store.meta?.runes ?? []).flatMap(tree => tree.keystones).find(r => r.id === id)
   return { id, name: rune?.name ?? `Rune ${id}`, icon: runeIconUrl(rune?.icon) }
 })

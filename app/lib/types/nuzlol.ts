@@ -92,6 +92,11 @@ export interface LoLNuzlolChampion {
   /** One slot per level from 2; 0 is an empty slot. */
   extraItems: number[]
   extraKeystone: number | null
+  /**
+   * The second rune page allowed from level 3 (rules version 2 and later, API 8.13.0), whose keystone is
+   * `extraKeystone`; null on a version-1 run and on a second keystone chosen alone before. Absent from an older API.
+   */
+  extraPage?: LoLNuzlolRunePage | null
   perksUsed: LoLNuzlolPerksUsed
   pendingRecord: string | null
   nickname: string

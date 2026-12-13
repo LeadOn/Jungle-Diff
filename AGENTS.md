@@ -471,7 +471,9 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
   (`move`), a PC card dropped on a team member opens the swap with both chosen — « Échanger » still confirms it,
   since it spends a team change. A bag item dropped on one of its targets (listed under it in Boutique) is used
   (`use`). Every drag keeps a click or keyboard way: Alt + ← → on a card, the swap mode, a target then
-  « Utiliser ». `order` sends the whole list (`run.team` or `run.pc`), never a single move.
+  « Utiliser ». `order` sends the whole list (`run.team` or `run.pc`), never a single move. In the desktop app the
+  main window disables Tauri's drop handler (`disable_drag_drop_handler`): on Windows it replaces WebView2's and
+  kills every HTML5 drag.
 
 **Model the front must respect** (the API decides; the front only shows)
 - Several runs per player, **one played per queue**; starting or resuming (`activate`) parks the
@@ -517,11 +519,14 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
   leaves: its affinity drops to 0 (`pcLeaveAfter`, `pcIdle` are ignored).
 - **Drops**: `killDropChance` on the first takedown of a champion, `killDropStep` more on each next one
   in the game; in a game played support (`UTILITY`) assists roll too, after the kills. The live status
-  reads the assists and the position from app 1.3.0 (`assistsByMe`, `position`); an older app only
-  shows kill drops during the game, the end of the game reads Riot's data.
+  reads the assists and the position from app 1.3.0 (`assistsByMe`, `position`); when the live client gives no
+  position, `useNuzlolLive` sends the one the last champion select assigned (app 1.5.0). It is always the game's
+  position, never the kit's role. An older app only shows kill drops during the game, the end of the game reads
+  Riot's data.
 - **Builds**: always fixed before the first game (memorised OP.GG build or the archetype); level 5
   changes the six items once; level 10 evolves (a second life, `preEvolution`). The build check is
-  lenient and the API's: never re-implement it. The front never shows the kit's role.
+  lenient and the API's: never re-implement it — a game played support keeps its support item whatever the build
+  (API 8.13.0). The front never shows the kit's role.
 - **Rune pages** are drawn everywhere as the League client draws them, by `LolRunePage` (`app/components/lol/`, on
   the night band so it reads the same in both themes and the NuzLoL skin): the primary tree's column (keystones, then
   a rune per row), the secondary tree's rows, the three shard rows (icons from CommunityDragon's `statmods`), every
@@ -529,11 +534,13 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
   tier tints) and the others dimmed. The view is built by `runePageView` (`app/utils/lol-rune-page.ts`) from a
   source's trees: `participantRunePage` (Data Dragon's table, its `trees` rows) on the match page,
   `nuzlolKitRunes` (the meta) in `NuzlolKit` and En game. `interactive` makes it the pickers' page. From rules
-  version 2 the level 2 change (`keystone`) sends the whole new `page` (API 8.7.0), picked by
+  version 2 the level 2 change (`keystone`) sends the whole new `page` (API 8.7.0), and so does the level 3 addition
+  (`extra-keystone`, API 8.13.0: the champion's `extraPage`, its keystone in `extraKeystone`, shown in the sheet,
+  En game and the admin editor; a keystone chosen alone before keeps its keystone card), both picked by
   `NuzlolRunePagePicker` the way the client builds one — primary tree, keystone and one rune per row,
   another tree for two runes from two rows (a third pick drops the oldest), one shard per row — from the meta's
   `rows` and `shardRows` (logic in `app/utils/lol-nuzlol-runes.ts`, shared with the admin). It only offers what
-  fits; the API's `NuzlolRunePages` judges. A version-1 run still changes the keystone alone. A page whose keystone
+  fits; the API's `NuzlolRunePages` judges. A version-1 run still changes and adds a keystone alone. A page whose keystone
   is not the kit's (a keystone changed alone before 8.7.0) is `stale` in `nuzlolKitRunes`: only the keystone shows,
   never another tree's runes under it.
 - **Live**: `POST me/live` says whether the game counts, its event, drops so far, an item outside the
@@ -799,6 +806,8 @@ Each of these is easy to reintroduce and hard to diagnose.
 - Texts that describe a penalty must not assume one: `rules.buildPenalty` may be a mere warning.
 
 **Desktop**
+- The main window keeps `disable_drag_drop_handler()`: removing it breaks NuzLoL's drag and drop on Windows (Tauri
+  takes WebView2's drop handler to report file drops, which the app never reads).
 - The friends list never leaves the app's page: `/desktop` shows only crew members, matched by Riot ID, and sends
   nothing of it. Keep it that way.
 - The lobby, queue, champion select, friends and end-of-game shapes were not read from a real client when 1.5.0

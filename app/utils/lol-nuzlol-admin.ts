@@ -87,6 +87,7 @@ export function adminChampion(run: LoLNuzlolRunState, meta: LoLNuzlolMetaChampio
     kit2: null,
     extraItems: [],
     extraKeystone: null,
+    extraPage: null,
     perksUsed: { runes: false, build: false, second: false },
     pendingRecord: null,
     nickname: '',

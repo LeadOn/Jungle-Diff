@@ -289,6 +289,9 @@ pub fn run() {
                 .title("JungleDiff")
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(1024.0, 680.0)
+                // Tauri replaces WebView2's drag and drop handler on Windows to report file drops, which the app never
+                // reads: left on, it kills the site's HTML5 drag and drop (NuzLoL's team and items).
+                .disable_drag_drop_handler()
                 .on_navigation(move |url| {
                     if navigation_allowed(url, &guard_site) {
                         return true;
