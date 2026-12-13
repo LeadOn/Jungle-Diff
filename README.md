@@ -448,6 +448,15 @@ Each action prints the API route it calls. A few API behaviours shape the screen
   API has that route, a `404` from it falls back to `PATCH /Player`.
 - On `/settings`, `PATCH /Player/me` answers `409` when the Riot ID belongs to another account and
   saves nothing: the page says so, and uploads the profile picture only after a successful save.
+- Text fields have the API's column limits (nickname 50, full name 100, Riot name 150, tag 10,
+  `app/utils/player-profile.ts`), set as `maxlength` on the fields; beyond them `PATCH /Player/me`,
+  `PATCH /Player` and `PATCH /lol/Summoner/{id}/admin` answer `400` with an English sentence
+  (`nickname is longer than 50 characters.`), which `/settings` and the account dialog put in French.
+  A profile picture over 5 MB is refused before it is sent (the API answers `413`).
+- `PATCH /lol/Summoner/{id}` is throttled per account for anyone but `gameon_admin`: within two minutes
+  of a refresh it serves the stored data without calling Riot, and does not say so. The profile's
+  « Rafraîchir » waits as long after a refresh, per account, remembered in `localStorage`. The crew-wide
+  `PATCH /lol/Summoner/ranks` (five minutes) is only called from the admin space, which is not throttled.
 - `PATCH /lol/Summoner/{id}/admin` answers `200` even when it changed nothing (unknown Riot ID, or one
   already taken): the screen compares the Riot ID it gets back. It also looks the account up again by
   `keycloakId`, which on an account without one (a smurf) targets another account — so the Riot ID is

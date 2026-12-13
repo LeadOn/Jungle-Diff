@@ -7,8 +7,11 @@ import type { LeaguePlayer } from './player'
  * fields the crew-facing `LeaguePlayer` leaves out because no public page needs them.
  */
 export interface LoLAdminAccountDto extends LeaguePlayer {
-  /** Set once the owner has signed in through Keycloak; smurfs never have one. */
-  keycloakId: string | null
+  /**
+   * Set once the owner has signed in through Keycloak; smurfs never have one. Written by the API for
+   * `gameon_admin` tokens only: absent, it reads as no Keycloak user.
+   */
+  keycloakId?: string | null
   /** Crew accounts are refreshed every 20 min and counted by the ladders and the stats. */
   inCrew: boolean
   archived: boolean

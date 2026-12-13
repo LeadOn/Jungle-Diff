@@ -5,6 +5,13 @@ import { usePlayerStore } from '~/stores/player'
 import { useRuntimeConfig } from '#app'
 import { useGameOnLol } from '~/composables/useGameOnLol'
 import { errorStatusCode, isAbortError } from '~/lib/types/error'
+import {
+  FULL_NAME_MAX_LENGTH,
+  NICKNAME_MAX_LENGTH,
+  PROFILE_PICTURE_TOO_LARGE,
+  inputRefusalMessage,
+  profilePictureProblem,
+} from '~/utils/player-profile'
 
 definePageMeta({
   auth: true
@@ -45,6 +52,8 @@ const form = ref({
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const selectedFile = ref<File | null>(null)
+/** Why the picture picked would be refused (over 5 MB): it is dropped before anything is sent. */
+const pictureError = ref<string | null>(null)
 
 // Roles are resolved server-side and exposed by the session store: the page no longer digs through
 // token claims, which it has no way of reading any more anyway.
@@ -77,7 +86,15 @@ onMounted(async () => {
 const handleFileChange = (e: Event) => {
   const target = e.target as HTMLInputElement
   if (target.files && target.files.length > 0) {
-    selectedFile.value = target.files[0] || null
+    const file = target.files[0] || null
+    // Refused here rather than by the API's 413, after the profile itself was saved.
+    pictureError.value = file ? profilePictureProblem(file) : null
+    if (pictureError.value) {
+      selectedFile.value = null
+      target.value = ''
+      return
+    }
+    selectedFile.value = file
   }
 }
 
@@ -110,6 +127,7 @@ const saveProfile = async () => {
     if (successTimer) clearTimeout(successTimer)
     successTimer = setTimeout(() => { showSuccess.value = false }, 3000)
     selectedFile.value = null
+    pictureError.value = null
     if (fileInput.value) fileInput.value.value = ''
   } catch (e) {
     if (isAbortError(e)) return
@@ -119,10 +137,16 @@ const saveProfile = async () => {
     if (step === 'reload') {
       saveError.value = "Le profil et la photo sont enregistrés, mais la page n'a pas pu les relire. Rechargez-la."
     } else if (step === 'picture') {
-      saveError.value = "Le profil est enregistré, mais pas la photo. Réessayez dans un instant."
+      saveError.value = errorStatusCode(e) === 413
+        ? `Le profil est enregistré, mais pas la photo : ${PROFILE_PICTURE_TOO_LARGE.charAt(0).toLowerCase()}${PROFILE_PICTURE_TOO_LARGE.slice(1)}`
+        : "Le profil est enregistré, mais pas la photo. Réessayez dans un instant."
     } else if (errorStatusCode(e) === 409) {
       // Decided on the status alone: the body is an English sentence, not a contract.
       saveError.value = "Ce Riot ID est déjà utilisé par un autre compte. Rien n'a été enregistré."
+    } else if (errorStatusCode(e) === 400) {
+      // A field the API refuses (too long, nickname empty): its reason, put in French.
+      const reason = inputRefusalMessage(e) ?? "L'API a refusé la modification."
+      saveError.value = `${reason} Rien n'a été enregistré.`
     } else {
       saveError.value = "La mise à jour n'a pas pu être enregistrée. Réessayez dans un instant."
     }
@@ -254,14 +278,14 @@ const logout = () => {
               <label for="settings-full-name" class="text-[0.8125rem] font-semibold text-ink">
                 Nom complet <span class="text-loss-ink" aria-hidden="true">*</span>
               </label>
-              <input id="settings-full-name" v-model="form.fullName" type="text" required class="field" >
+              <input id="settings-full-name" v-model="form.fullName" type="text" required :maxlength="FULL_NAME_MAX_LENGTH" class="field" >
             </div>
 
             <div class="flex flex-col gap-1.5">
               <label for="settings-nickname" class="text-[0.8125rem] font-semibold text-ink">
                 Pseudo <span class="text-loss-ink" aria-hidden="true">*</span>
               </label>
-              <input id="settings-nickname" v-model="form.nickname" type="text" required class="field" >
+              <input id="settings-nickname" v-model="form.nickname" type="text" required :maxlength="NICKNAME_MAX_LENGTH" class="field" >
             </div>
           </div>
 
@@ -285,10 +309,15 @@ const logout = () => {
               type="file"
               accept="image/png, image/jpeg, image/webp, image/gif"
               aria-describedby="settings-avatar-hint"
+              :aria-invalid="pictureError ? 'true' : undefined"
               class="field-file"
               @change="handleFileChange"
             >
-            <p id="settings-avatar-hint" class="type-small m-0 text-ink-3">Formats autorisés : PNG, JPG, WebP ou GIF.</p>
+            <p v-if="pictureError" id="settings-avatar-hint" role="alert" class="type-small m-0 flex items-center gap-2 text-loss-ink">
+              <Icon name="lucide:triangle-alert" class="size-4 shrink-0" aria-hidden="true" />
+              {{ pictureError }} Choisissez une image plus légère.
+            </p>
+            <p v-else id="settings-avatar-hint" class="type-small m-0 text-ink-3">Formats autorisés : PNG, JPG, WebP ou GIF, 5 Mo au plus.</p>
           </div>
 
           <div class="mt-2 flex flex-col gap-3 md:flex-row md:items-center">

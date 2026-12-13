@@ -1,5 +1,7 @@
 import { BaseApiService, encodePathSegment as segment } from './BaseApiService'
 import type { RequestOptions } from './BaseApiService'
+import { AppError } from '../types/error'
+import { profilePictureProblem } from '~/utils/player-profile'
 import type { LoLQueue, LoLHomeStatsDto, LoLHomeWindow, LoLLiveGameDto, LeaguePlayer, PaginatedMatchResponse, LeagueOfLegendsRank, LoLRankHistoryGranularity, LoLRankChangeEntryDto, LoLRankChangeQueue, LoLStatsPeriod, LoLGameTimelineFrame, LoLGameDto, LoLGlobalStatsDto, LoLCoachReportDto, LoLCoachQueueStatusDto, LoLAdminAccountDto, GameOnPlayerDto, UpdatePlayerDto, LoLSetCrewMembershipResultDto, LoLLinkSmurfAccountResultDto, LoLRecomputeRankChangesResultDto, LoLCustomGameImportPayload, LoLImportCustomGameResultDto, LoLClientRankReportRequestDto, LoLClientRankReportResultDto, LoLNuzlolMetaDto, LoLNuzlolMeDto, LoLNuzlolOwnedSkinsRequest, LoLNuzlolLiveRequestDto, LoLNuzlolLiveStatusDto, LoLNuzlolLeaderboardEntryDto, LoLNuzlolRunCardDto, LoLNuzlolGameLinkDto, LoLNuzlolRunDto, LoLNuzlolCreateRunRequest, LoLNuzlolActionResultDto, LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolAdminRunDto, LoLNuzlolAdminRunDocumentDto, LoLNuzlolAdminRunEditRequest } from '../types'
 
 /**
@@ -347,8 +349,13 @@ export class GameOnClient extends BaseApiService {
   /**
     * The API's response body is not used: the new picture is picked up by re-reading the profile,
     * whose `profilePictureUrl` is what the UI renders.
+    *
+    * A picture over 5 MB is refused by the API with `413`; it is refused here the same way, before
+    * the bytes are sent.
     */
   public async uploadProfilePicture(file: File, signal?: AbortSignal): Promise<void> {
+    const tooLarge = profilePictureProblem(file)
+    if (tooLarge) throw new AppError(tooLarge, 413)
     const formData = new FormData()
     formData.append('profilePicture', file)
     await this.post<unknown>('/player/pp', formData, GameOnClient.opts(signal))
