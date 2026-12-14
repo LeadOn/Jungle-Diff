@@ -3,6 +3,19 @@
 Ce qui change pour les joueurs de JungleDiff, version par version. Écrit par
 `changelog.mjs release` à partir des fragments de `.changes/` : ne pas le modifier à la main.
 
+## 2.11.0 — 2026-12-14
+
+**2e page de runes et objet de support**
+
+### Améliorations
+
+- *nuzlol* — Au niveau 3, un champion gagne maintenant une **2e page de runes entière** (arbres, runes et fragments), choisie comme dans le client, et plus seulement une 2e rune majeure. Elle s'affiche dans sa fiche et dans « En game ».
+
+### Corrections
+
+- *nuzlol* — Pendant la game, les drops sur assist d'une game jouée support se lisent aussi quand le client de jeu ne donne pas ton poste : l'app reprend celui de la sélection des champions. C'est toujours le poste de la game qui compte, jamais le rôle prévu du champion.
+- *nuzlol* — Tomber support ne coûte plus le build : l'objet de support est toujours accepté dans une game jouée support, et il n'entre jamais dans le build imposé du champion.
+
 ## 2.10.0 — 2026-12-13
 
 **Client LoL, maîtrise et saisons**
