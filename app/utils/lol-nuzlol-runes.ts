@@ -147,7 +147,7 @@ export interface NuzlolKitRunes {
   stale: boolean
 }
 
-export function nuzlolKitRunes(meta: LoLNuzlolMetaDto | null, kit: LoLNuzlolKit | null): NuzlolKitRunes {
+export function nuzlolKitRunes(meta: LoLNuzlolMetaDto | null, kit: Pick<LoLNuzlolKit, 'keystone' | 'page'> | null): NuzlolKitRunes {
   const trees = meta?.runes ?? []
   const keystone = kit?.keystone ? trees.flatMap(t => t.keystones).find(k => k.id === kit.keystone) ?? null : null
   const stale = !!(kit?.keystone && kit.page?.keystone && kit.page.keystone !== kit.keystone)

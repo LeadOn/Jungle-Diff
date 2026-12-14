@@ -300,7 +300,12 @@ Normale, where no elo is readable).
 - **Drag and drop** on a run's page (mouse): reorder the team in Aventure, Équipe and En game, bring a PC
   champion onto a free place or send a team member to the PC, drop a PC champion on a team member to prepare
   that swap (still confirmed), and in the shop drop a bag item on a champion to use it. Alt + arrows on a card
-  reorder from the keyboard.
+  reorder from the keyboard. In the desktop app it needs the next app release (Tauri's drop handler, which
+  blocked it on Windows, is now off).
+- **A second rune page at level 3**: from rules version 2, a whole page picked like the level 2 change (GameOn
+  API 8.13.0), shown in the champion sheet and En game. A game played support keeps its support item whatever
+  the build, and support assists roll for drops on the game's position (champion select's when the live client
+  does not tell it).
 - **Choosing an extra item or a keystone** opens a picker in the champion sheet:
   icons, a search in French or English (« IE », « BotRK » work too), item categories, and the
   stats or description before the choice is fixed.

@@ -20,7 +20,7 @@ import {
   nuzlolWholeKit,
 } from '~/utils/lol-nuzlol'
 import { NUZLOL_ITEM_FILTERS, nuzlolItemOptions, nuzlolKeystoneOptions } from '~/utils/lol-nuzlol-picker'
-import { nuzlolShardRows } from '~/utils/lol-nuzlol-runes'
+import { nuzlolKitRunes, nuzlolShardRows } from '~/utils/lol-nuzlol-runes'
 import { runeIconUrl } from '~/utils/lol-rune-page'
 import { formatDecimal } from '~/utils/number'
 import type { LoLNuzlolAction, LoLNuzlolActionRequest, LoLNuzlolChampion, LoLNuzlolRunDto, LoLNuzlolRunePage } from '~/lib/types'
@@ -30,6 +30,7 @@ import NuzlolOwnedTag from './NuzlolOwnedTag.vue'
 import NuzlolPicker from './NuzlolPicker.vue'
 import NuzlolRunePagePicker from './NuzlolRunePagePicker.vue'
 import NuzlolPortrait from './NuzlolPortrait.vue'
+import LolRunePage from '~/components/lol/LolRunePage.vue'
 
 /**
  * A champion's sheet: its record, its imposed build, the extra items and runes its levels unlock,
@@ -80,13 +81,15 @@ const slots = computed(() => {
 })
 const itemName = (id: number) => nuzlolItemName(store.meta, id)
 
-// Rules version 2 and later impose the whole rune page: the level 2 change picks a whole page, never a keystone alone.
+// Rules version 2 and later impose the whole rune page: the level 2 change and the level 3 addition pick a whole
+// page, never a keystone alone.
 const wholeKit = computed(() => nuzlolWholeKit(run.value))
 
 const keystones = computed(() => (store.meta?.runes ?? []).flatMap(t => t.keystones.map(k => ({ ...k, tree: t.name }))))
 const shardRows = computed(() => nuzlolShardRows(store.meta))
+const extraPage = computed(() => (c.value.extraPage ? nuzlolKitRunes(store.meta, { keystone: c.value.extraKeystone, page: c.value.extraPage }).page : null))
 const pickPage = (page: LoLNuzlolRunePage) => {
-  act('keystone', { keystone: page.keystone ?? undefined, page })
+  act(picking.value?.kind === 'extra-keystone' ? 'extra-keystone' : 'keystone', { keystone: page.keystone ?? undefined, page })
   picking.value = null
 }
 const runeOf = (id: number | null) => keystones.value.find(k => k.id === id) ?? null
@@ -123,7 +126,7 @@ const pickerTitle = computed(() => {
   if (!p) return ''
   if (p.kind === 'item') return `Objet en plus · case ${p.slot + 1}`
   if (p.kind === 'keystone') return wholeKit.value ? 'Nouvelle page de runes (1 fois)' : 'Nouvelle rune majeure (1 fois)'
-  return '2e rune majeure autorisée'
+  return wholeKit.value ? '2e page de runes autorisée' : '2e rune majeure autorisée'
 })
 
 const pick = (id: number) => {
@@ -275,9 +278,10 @@ const rename = () => {
                 </span>
                 <span v-if="c.extraKeystone && runeOf(c.extraKeystone)" class="inline-flex items-center gap-1.5">
                   + <img :src="runeIconUrl(runeOf(c.extraKeystone)?.icon)" alt="" class="size-[30px] rounded-full border border-nz-gold/60 bg-nz-deep p-0.5">
-                  {{ runeOf(c.extraKeystone)?.name }}
+                  {{ runeOf(c.extraKeystone)?.name }}{{ extraPage ? ' (2e page)' : '' }}
                 </span>
               </div>
+              <LolRunePage v-if="extraPage" :view="extraPage" size="sm" label="2e page de runes autorisée" />
               <div v-if="editable && !c.shiny" class="flex flex-wrap gap-2">
                 <button
                   v-if="!c.perksUsed.runes"
@@ -297,16 +301,18 @@ const rename = () => {
                   :aria-expanded="isPicking('extra-keystone')"
                   @click="isPicking('extra-keystone') ? (picking = null) : openPicker({ kind: 'extra-keystone' })"
                 >
-                  <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />Autoriser une 2e rune majeure
+                  <Icon name="lucide:plus" class="size-3.5" aria-hidden="true" />{{ wholeKit ? 'Autoriser une 2e page de runes' : 'Autoriser une 2e rune majeure' }}
                 </button>
               </div>
               <NuzlolRunePagePicker
-                v-if="picking?.kind === 'keystone' && wholeKit"
+                v-if="(picking?.kind === 'keystone' || picking?.kind === 'extra-keystone') && wholeKit"
+                :key="picking.kind"
                 :title="pickerTitle"
                 :trees="store.meta?.runes ?? []"
                 :shard-rows="shardRows"
-                :initial="c.kit.page"
-                confirm-label="Changer pour cette page"
+                :initial="picking.kind === 'keystone' ? c.kit.page : null"
+                :taken="picking.kind === 'extra-keystone' ? [c.kit.page, c.kit2?.page] : []"
+                :confirm-label="picking.kind === 'keystone' ? 'Changer pour cette page' : 'Autoriser cette page'"
                 :busy="busy"
                 @pick="pickPage"
                 @close="picking = null"

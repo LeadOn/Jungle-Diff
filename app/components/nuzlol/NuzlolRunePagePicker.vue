@@ -8,17 +8,21 @@ import LolRunePage from '~/components/lol/LolRunePage.vue'
 /**
  * A whole rune page, picked on the client's own page (`LolRunePage`): the primary tree, its keystone and one rune
  * per row, another tree for two runes from two of its rows, one stat shard per row. Only what fits is offered, so the
- * page is always one League accepts; the API checks it again. Starts from the champion's current page.
+ * page is always one League accepts; the API checks it again. Starts from the champion's current page. `taken` lists
+ * pages the champion already has (the level 3 page must add one): picking one of them is refused, the choice being
+ * final.
  */
 const props = withDefaults(defineProps<{
   title: string
   trees: LoLNuzlolMetaRuneTreeDto[]
   shardRows: number[][]
   initial?: LoLNuzlolRunePage | null
+  taken?: (LoLNuzlolRunePage | null | undefined)[]
   confirmLabel?: string
   busy?: boolean
 }>(), {
   initial: null,
+  taken: () => [],
   confirmLabel: 'Fixer cette page',
   busy: false,
 })
@@ -31,9 +35,11 @@ const emit = defineEmits<{
 const ids = useId()
 const { known, missing, page, view, treeCells, onPrimary, onSub, onRune, onShard } = useNuzlolRuneDraft(() => props.trees, () => props.shardRows, props.initial)
 const unchanged = computed(() => !!page.value && sameRunePage(page.value, props.initial))
+const already = computed(() => !!page.value && !unchanged.value && props.taken.some(other => !!other && sameRunePage(page.value, other)))
+const refused = computed(() => unchanged.value || already.value)
 
 const confirm = () => {
-  if (page.value && !unchanged.value) emit('pick', page.value)
+  if (page.value && !refused.value) emit('pick', page.value)
 }
 </script>
 
@@ -56,10 +62,10 @@ const confirm = () => {
       <LolRunePage :view="view" :trees="treeCells" interactive :label="title" class="self-center" @primary="onPrimary" @sub="onSub" @rune="onRune" @shard="onShard" />
 
       <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-nz-line pt-3">
-        <span class="text-[12.5px]" :class="missing || unchanged ? 'text-nz-muted' : 'text-nz-text-2'" aria-live="polite">
-          {{ missing ?? (unchanged ? 'C’est sa page actuelle.' : 'Page complète : ce choix est définitif.') }}
+        <span class="text-[12.5px]" :class="missing || refused ? 'text-nz-muted' : 'text-nz-text-2'" aria-live="polite">
+          {{ missing ?? (unchanged ? 'C’est sa page actuelle.' : already ? 'Son build a déjà cette page : choisis-en une autre.' : 'Page complète : ce choix est définitif.') }}
         </span>
-        <button type="button" class="nz-btn nz-btn-sm" :disabled="!page || unchanged || busy" @click="confirm">{{ confirmLabel }}</button>
+        <button type="button" class="nz-btn nz-btn-sm" :disabled="!page || refused || busy" @click="confirm">{{ confirmLabel }}</button>
       </footer>
     </template>
   </section>

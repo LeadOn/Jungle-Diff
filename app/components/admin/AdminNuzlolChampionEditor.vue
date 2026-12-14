@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { LoLNuzlolChampion, LoLNuzlolChampionStatus, LoLNuzlolMetaRuneTreeDto, LoLNuzlolRules } from '~/lib/types'
+import type { LoLNuzlolChampion, LoLNuzlolChampionStatus, LoLNuzlolMetaRuneTreeDto, LoLNuzlolRunePage, LoLNuzlolRules } from '~/lib/types'
 import { getChampionIconUrl } from '~/utils/ddragon'
 import { nuzlolExtraSlots, nuzlolTradedLine } from '~/utils/lol-nuzlol'
 import { NUZLOL_ITEM_FILTERS } from '~/utils/lol-nuzlol-picker'
@@ -63,6 +63,14 @@ const icon = computed(() => (props.version ? getChampionIconUrl(champion.value.c
 const keystone = computed(() => (champion.value.kit.keystone != null ? [champion.value.kit.keystone] : []))
 
 const extraKeystone = computed(() => (champion.value.extraKeystone != null ? [champion.value.extraKeystone] : []))
+// From rules version 2 the level 3 addition is a whole page; a keystone chosen alone before it still shows, to be kept,
+// taken away or replaced by a page.
+const loneExtraKeystone = computed(() => props.wholePage && champion.value.extraKeystone != null && !champion.value.extraPage)
+// The level 3 second page: emptied, its keystone goes with it.
+const setExtraPage = (page: LoLNuzlolRunePage | null) => {
+  champion.value.extraPage = page
+  if (!page) champion.value.extraKeystone = null
+}
 // The extras are slots the champion's level opens, a fixed place each (0 for an empty one), as the run sheet reads them.
 const itemSlots = computed(() => nuzlolExtraSlots(champion.value.level))
 
@@ -192,17 +200,31 @@ const statusTone: Record<LoLNuzlolChampionStatus, string> = {
           :slots="itemSlots"
           :hint="`Objets autorisés en plus du build : un emplacement par niveau à partir du 2, ${itemSlots} au niveau ${champion.level}.`"
         />
-        <div class="grid gap-4 lg:grid-cols-2">
+        <div v-if="!wholePage || loneExtraKeystone" class="grid gap-4 lg:grid-cols-2">
           <AdminPickerField
             :model-value="extraKeystone"
             label="Rune principale en plus"
             :options="keystones"
             :max="1"
             round
-            hint="Une seconde rune principale autorisée."
+            :hint="loneExtraKeystone
+              ? 'Choisie seule, avant la 2e page de runes (API 8.13.0). Retirez-la, ou faites la 2e page ci-dessous : elle la remplace.'
+              : 'Une seconde rune principale autorisée (niveau 3).'"
             @update:model-value="champion.extraKeystone = $event[0] ?? null"
           />
         </div>
+      </fieldset>
+
+      <fieldset v-if="wholePage" class="m-0 flex flex-col gap-3 border-0 p-0">
+        <legend class="mb-2 type-label text-ink-2">2e page de runes (niveau 3)</legend>
+        <AdminRunePageField
+          :model-value="champion.extraPage ?? null"
+          :trees="trees"
+          :shard-rows="shardRows"
+          :keystone="champion.extraKeystone"
+          @update:model-value="setExtraPage"
+          @keystone="champion.extraKeystone = $event"
+        />
       </fieldset>
 
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">

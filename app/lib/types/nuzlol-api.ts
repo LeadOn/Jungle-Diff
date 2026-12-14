@@ -388,6 +388,8 @@ export interface LoLNuzlolLiveBuild {
   /** 0 for an empty slot. */
   extraItems: number[]
   extraKeystone: number | null
+  /** The second rune page allowed, if any (API 8.13.0). */
+  extraPage?: LoLNuzlolRunePage | null
 }
 
 export interface LoLNuzlolCreateRunRequest {
