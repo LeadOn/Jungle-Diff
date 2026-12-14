@@ -311,6 +311,7 @@ const rename = () => {
                 :trees="store.meta?.runes ?? []"
                 :shard-rows="shardRows"
                 :initial="picking.kind === 'keystone' ? c.kit.page : null"
+                :taken="picking.kind === 'extra-keystone' ? [c.kit.page, c.kit2?.page] : []"
                 :confirm-label="picking.kind === 'keystone' ? 'Changer pour cette page' : 'Autoriser cette page'"
                 :busy="busy"
                 @pick="pickPage"

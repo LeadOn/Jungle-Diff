@@ -520,8 +520,9 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
 - **Drops**: `killDropChance` on the first takedown of a champion, `killDropStep` more on each next one
   in the game; in a game played support (`UTILITY`) assists roll too, after the kills. The live status
   reads the assists and the position from app 1.3.0 (`assistsByMe`, `position`); when the live client gives no
-  position, `useNuzlolLive` sends the one the last champion select assigned (app 1.5.0). It is always the game's
-  position, never the kit's role. An older app only shows kill drops during the game, the end of the game reads
+  position, `useNuzlolLive` sends the one the last champion select assigned (app 1.5.0), for the game that follows
+  it only (a later game without a select, the practice tool, never inherits it). It is always the game's position,
+  never the kit's role. An older app only shows kill drops during the game, the end of the game reads
   Riot's data.
 - **Builds**: always fixed before the first game (memorised OP.GG build or the archetype); level 5
   changes the six items once; level 10 evolves (a second life, `preEvolution`). The build check is
@@ -536,7 +537,9 @@ Normale run, never a hard-coded « LP »), the rune page being built (`useNuzlol
   `nuzlolKitRunes` (the meta) in `NuzlolKit` and En game. `interactive` makes it the pickers' page. From rules
   version 2 the level 2 change (`keystone`) sends the whole new `page` (API 8.7.0), and so does the level 3 addition
   (`extra-keystone`, API 8.13.0: the champion's `extraPage`, its keystone in `extraKeystone`, shown in the sheet,
-  En game and the admin editor; a keystone chosen alone before keeps its keystone card), both picked by
+  En game and the admin editor; a keystone chosen alone before keeps its keystone card, and its admin field to be
+  removed or replaced by a page; the picker refuses a page either build already has, through `taken`, since the
+  choice is final and the API does not refuse it), both picked by
   `NuzlolRunePagePicker` the way the client builds one — primary tree, keystone and one rune per row,
   another tree for two runes from two rows (a third pick drops the oldest), one shard per row — from the meta's
   `rows` and `shardRows` (logic in `app/utils/lol-nuzlol-runes.ts`, shared with the admin). It only offers what

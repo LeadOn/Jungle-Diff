@@ -42,13 +42,17 @@ export const useNuzlolLive = () => {
     let lastAsk = 0
     let pushed = false
     // The position the queue gave in the last champion select (app 1.5.0), kept for the game that follows: the live
-    // client does not always tell it, and a game played support rolls its assists for drops.
+    // client does not always tell it, and a game played support rolls its assists for drops. It belongs to that one
+    // game (`assignedTo`, set when it starts): a later game without a champion select (practice tool) never takes it.
     let assigned: string | null = null
+    let assignedTo: string | null = null
     watch(() => {
       const select = desktop.status.value?.champSelect
       return select ? select.myTeam.find(cell => cell.me)?.position ?? null : undefined
     }, (position) => {
-      if (position !== undefined) assigned = position
+      if (position === undefined) return
+      assigned = position
+      assignedTo = null
     })
 
     const push = (payload: DesktopOverlayPayload | null) => {
@@ -89,6 +93,10 @@ export const useNuzlolLive = () => {
       lastAsk = 0
       status.value = null
       push(null)
+      if (gameId && assigned !== null) {
+        if (assignedTo === null) assignedTo = gameId
+        else if (assignedTo !== gameId) assigned = null
+      }
       if (gameId) schedule(0)
     }, { immediate: true })
 
