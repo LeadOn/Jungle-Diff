@@ -3,6 +3,12 @@
 Ce qui change pour les joueurs de l'application de bureau JungleDiff, version par version. Écrit par
 `changelog.mjs release` à partir des fragments de `.changes/` : ne pas le modifier à la main.
 
+## 1.5.1 — 2026-12-14
+
+### Corrections
+
+- *nuzlol* — Le glisser-déposer de NuzLoL (réordonner l'équipe, passer un champion au PC, utiliser un objet du sac) marche dans l'application : sous Windows, elle le bloquait.
+
 ## 1.5.0 — 2026-12-13
 
 ### Nouveautés
